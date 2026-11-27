@@ -894,26 +894,39 @@ export interface ScheduleSlot {
     location?: string;    // "河边"
     /** Only a POI selected from this generation's verified AMap candidates. */
     realPlace?: ScheduleRealPlace;
+    lifePlaceId?: string;
     homePosition?: { kind: 'home'; roomId: string } | { kind: 'away' };
     innerThought?: string; // 该时段的内心独白，生成时由AI写好，运行时直接注入
     theater?: SlotTheater; // 该时段的小剧场（窥视演出），按需生成并缓存
 }
 
 export interface ScheduleRealPlace {
-    source: 'amap';
+    source: 'amap' | 'geoapify';
     id: string;
     name: string;
     city: string;
     district?: string;
-    category: 'school' | 'work' | 'food' | 'shop' | 'park';
+    category: 'school' | 'work' | 'food' | 'shop' | 'park' | 'residence' | 'place';
+}
+
+export interface CharacterLifePlace {
+    id: string;
+    name: string;
+    purpose: string;
+    binding?: { place: ScheduleRealPlace; region?: CharacterRealPlaceSchedule['region'] };
 }
 
 export interface CharacterRealPlaceSchedule {
     enabled: boolean;
+    lifePlaces?: CharacterLifePlace[];
+    /** Independent of the device location provider; old records use AMap. */
+    provider?: ScheduleRealPlace['source'];
     /** A user-selected public administrative area, never device location. */
-    region?: { name: string; adcode: string };
+    region?: { name: string; adcode: string; label?: string; source?: ScheduleRealPlace['source']; placeId?: string; countryCode?: string };
     /** Long-lived places are chosen or confirmed by the user, not inferred as biography. */
-    anchors?: { school?: ScheduleRealPlace; work?: ScheduleRealPlace };
+    anchors?: { school?: ScheduleRealPlace; work?: ScheduleRealPlace; residence?: ScheduleRealPlace; favorites?: ScheduleRealPlace[] };
+    /** Keep each provider's region and confirmed anchors when switching. No keys. */
+    savedLocations?: Partial<Record<ScheduleRealPlace['source'], Pick<CharacterRealPlaceSchedule, 'region' | 'anchors'>>>;
 }
 
 export interface DailySchedule {

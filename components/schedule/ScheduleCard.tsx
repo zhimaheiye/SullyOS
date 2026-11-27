@@ -10,7 +10,7 @@ import ScheduleAppearanceButton, { ScheduleCustomCssStyle } from './ScheduleAppe
 import TokenImg from '../os/TokenImg';
 import ScheduleTheaterButton from './ScheduleTheaterButton';
 import {homePositionLabel} from '../../utils/homeSchedule';
-import { amapPlaceUrl } from '../../utils/scheduleRealPlaces';
+import { schedulePlaceUrl } from '../../utils/scheduleRealPlaces';
 
 import { putImageBlob } from '../../utils/blobRef';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -414,12 +414,12 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             <span className="sully-schedule-activity text-sm font-bold">{slot.activity}</span>
                                         </div>
                                         {(slot.homePosition || slot.location) && <p className="text-[11px] opacity-60 mt-1 break-words">{slot.homePosition ? homePositionLabel(slot, character) : slot.location}</p>}
-                                        {slot.realPlace && amapPlaceUrl(slot.realPlace) && <a
-                                            href={amapPlaceUrl(slot.realPlace)} target="_blank" rel="noopener noreferrer"
-                                            aria-label={`高德查看${slot.realPlace.name}`}
+                                        {slot.realPlace && schedulePlaceUrl(slot.realPlace) && <a
+                                            href={schedulePlaceUrl(slot.realPlace)} target="_blank" rel="noopener noreferrer"
+                                            aria-label={`在地图上查看${slot.realPlace.name}`}
                                             className="inline-flex mt-1 rounded-full bg-white/10 px-2 py-1 text-[10px] leading-none"
                                             onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}
-                                        >⌖ 高德地点</a>}
+                                        >⌖ {slot.realPlace.source === 'geoapify' ? 'Geoapify · © OpenStreetMap' : '高德地点'}</a>}
                                         {slot.description && (
                                             <p className="sully-schedule-description text-[11px] opacity-50 mt-0.5 leading-tight">{slot.description}</p>
                                         )}

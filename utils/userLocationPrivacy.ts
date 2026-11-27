@@ -14,6 +14,8 @@ export interface UserLocationConfig {
     provider?: 'basic' | 'amap';
     /** Device-only, sent solely to the selected AMap endpoint outside hidden areas. */
     amapKey?: string;
+    /** Device-only key for character schedule place searches. */
+    geoapifyKey?: string;
 }
 export interface LocationFix { latitude: number; longitude: number; accuracy: number }
 export const USER_LOCATION_STORAGE_KEY = 'os_user_location_privacy_v1';
@@ -33,6 +35,9 @@ export function validateUserLocationConfig(value: unknown): UserLocationConfig {
     if (input.provider !== undefined && input.provider !== 'basic' && input.provider !== 'amap') throw new Error('请选择定位方式');
     if (input.amapKey !== undefined && typeof input.amapKey !== 'string') throw new Error('高德 Key 格式不正确');
     const amapKey = input.amapKey?.trim();
+    if (input.geoapifyKey !== undefined && typeof input.geoapifyKey !== 'string') throw new Error('Geoapify Key 格式不正确');
+    const geoapifyKey = input.geoapifyKey?.trim();
+    if (geoapifyKey && !/^[a-zA-Z0-9_-]{1,128}$/.test(geoapifyKey)) throw new Error('Geoapify Key 格式不正确，请只粘贴 Key');
     if (amapKey && !/^[a-zA-Z0-9_-]{1,128}$/.test(amapKey)) throw new Error('高德 Key 格式不正确，请只粘贴 Key');
     if (input.enabled && input.provider === 'amap' && !amapKey) throw new Error('使用高德定位前，请填写高德 Key');
     if (input.characterIds !== undefined && (!Array.isArray(input.characterIds) || !input.characterIds.every(id => typeof id === 'string' && !!id.trim()))) throw new Error('定位可见角色设置有问题，请重新选择');
@@ -45,7 +50,7 @@ export function validateUserLocationConfig(value: unknown): UserLocationConfig {
         ids.add(region.id);
         return { id: region.id, name: region.name.trim(), latitude: region.latitude, longitude: region.longitude, radiusKm: region.radiusKm };
     });
-    return { enabled: input.enabled, regions, ...(input.characterIds !== undefined ? {characterIds: [...new Set(input.characterIds)]} : {}), ...(input.provider ? { provider: input.provider } : {}), ...(amapKey ? { amapKey } : {}) };
+    return { enabled: input.enabled, regions, ...(input.characterIds !== undefined ? {characterIds: [...new Set(input.characterIds)]} : {}), ...(input.provider ? { provider: input.provider } : {}), ...(amapKey ? { amapKey } : {}), ...(geoapifyKey ? { geoapifyKey } : {}) };
 }
 
 export function loadUserLocationConfig(): UserLocationConfig {

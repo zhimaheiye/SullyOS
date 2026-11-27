@@ -15,7 +15,7 @@ import { ChatPrompts } from './chatPrompts';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
 import { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
 import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} from './homeSchedule';
-import { fixedSchedulePlaceForSlot, isSchedulePlaceSafetyCurrent, prepareSchedulePlaces, verifiedSchedulePlace } from './scheduleRealPlaces';
+import { editableLifePlaces, fixedSchedulePlaceForSlot, isSchedulePlaceSafetyCurrent, prepareSchedulePlaces, verifiedSchedulePlace } from './scheduleRealPlaces';
 
 export { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
 
@@ -293,13 +293,24 @@ export async function generateDailyScheduleForChar(
     let prompt = (style === 'mindful'
         ? buildMindfulPrompt('', char, userProfile, today, dayOfWeek, chatHistoryBlock)
         : buildLifestylePrompt('', char, userProfile, today, dayOfWeek, chatHistoryBlock)) + homePrompt + visitPrompt;
-    const plainPrompt = prompt;
+    const lifePlaces = style === 'mindful' ? [] : editableLifePlaces(char.realPlaceSchedule).filter(place => place.name.trim());
+    const manualPlaces = lifePlaces.filter(place => !place.binding);
+    const placeList = (places: typeof lifePlaces) => places.length
+        ? `
+角色生活地点（配置数据）：${JSON.stringify(places.map(({ id, name, purpose }) => ({ id, name, purpose })))}。匹配活动时可填写 lifePlaceId。家园房间优先。
+`
+        : '';
+    const plainPrompt = prompt + placeList(manualPlaces);
 
     try {
         const featureApi = resolveFeatureApi('characterSchedule', { mainApi: apiConfig }).api;
         if (!isManualRelayReady() && !canRunTextTask('characterSchedule', featureApi)) return null;
         const placeLookup = await prepareSchedulePlaces(char);
         if (placeLookup.warning) onPlaceFallback?.(placeLookup.warning);
+        const checkedPlaces = lifePlaces.filter(({ binding }) => binding && placeLookup.candidates.some(candidate =>
+            candidate.source === binding.place.source && candidate.id === binding.place.id && candidate.name === binding.place.name));
+        let selectablePlaces = [...manualPlaces, ...checkedPlaces];
+        prompt += placeList(selectablePlaces);
         if (placeLookup.candidates.length) {
             const candidates = placeLookup.candidates.map(({ id, name, city, district, category }) => ({ id, name, city, district, category }));
             const anchors = char.realPlaceSchedule?.anchors;
@@ -311,6 +322,7 @@ export async function generateDailyScheduleForChar(
         let messages = await ContextBuilder.buildCharacterRequest(characterContextInput, [{ role: 'user', content: prompt }]);
         if (placeLookup.safetySnapshot && !isSchedulePlaceSafetyCurrent(placeLookup.safetySnapshot)) {
             placeLookup.candidates = [];
+            selectablePlaces = manualPlaces;
             onPlaceFallback?.('隐藏地点设置已变化，本次按普通日程生成');
             messages = await ContextBuilder.buildCharacterRequest(characterContextInput, [{ role: 'user', content: plainPrompt }]);
         }
@@ -329,17 +341,26 @@ export async function generateDailyScheduleForChar(
             console.error('[Schedule] Generation failed: 无法从模型输出解析出JSON');
             return null;
         }
+        if (placeLookup.safetySnapshot && !isSchedulePlaceSafetyCurrent(placeLookup.safetySnapshot)) {
+            // An already-generated response may repeat a now-hidden POI in free text.
+            onPlaceFallback?.('生成时隐藏地点设置已变化，请重新生成日程');
+            return null;
+        }
         const slots: ScheduleSlot[] = (parsed.slots || []).map((s: any) => {
             const homePosition = parseHomePosition(s.homePosition, char);
-            const realPlace = verifiedSchedulePlace(s.poiId, s.location, s.activity, s.description, homePosition, placeLookup.candidates)
-                || fixedSchedulePlaceForSlot(char, s.activity, s.location, homePosition, placeLookup.candidates);
+            const lifePlace = homePosition?.kind === 'home' ? undefined : selectablePlaces.find(place => place.id === s.lifePlaceId);
+            const anchor = lifePlace?.binding?.place;
+            const checkedAnchor = anchor ? verifiedSchedulePlace(anchor.id, anchor.name, s.activity, s.description, homePosition, placeLookup.candidates) : undefined;
+            const realPlace = checkedAnchor || (!lifePlace ? verifiedSchedulePlace(s.poiId, s.location, s.activity, s.description, homePosition, placeLookup.candidates)
+                || fixedSchedulePlaceForSlot(char, s.activity, s.location, homePosition, placeLookup.candidates) : undefined);
             return {
             startTime: s.startTime || '00:00',
             activity: s.activity || '',
             description: s.description,
             emoji: s.emoji,
-            location: homePosition?.kind === 'home' ? char.home3D?.rooms.find(room => room.id === homePosition.roomId)?.name : realPlace?.name || (typeof s.location === 'string' ? s.location : homePosition?.kind === 'away' ? '外出' : undefined),
+            location: homePosition?.kind === 'home' ? char.home3D?.rooms.find(room => room.id === homePosition.roomId)?.name : lifePlace?.name || realPlace?.name || (typeof s.location === 'string' ? s.location : homePosition?.kind === 'away' ? '外出' : undefined),
             ...(realPlace ? { realPlace } : {}),
+            ...(lifePlace ? { lifePlaceId: lifePlace.id } : {}),
             homePosition,
             innerThought: s.innerThought,
         };}).filter((s: ScheduleSlot) => s.activity);

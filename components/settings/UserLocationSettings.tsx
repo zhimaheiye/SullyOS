@@ -62,7 +62,7 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
         <nav aria-label="真实定位设置">
             {pageLink('characters', '可见角色', value.characterIds === undefined ? '所有角色可见 · 点击单独授权' : `仅选中的 ${characters.filter(c=>value.characterIds?.includes(c.id)).length} 位角色可见`)}
             {pageLink('regions', '隐藏地点', value.regions.length ? `已设置 ${value.regions.length} 个地点 · 点击修改` : '把家、公司等不想发送的地点隐藏')}
-            {pageLink('amap', '高德 API', value.amapKey?.trim() ? (value.provider === 'amap' ? '已填写 Key · 当前使用高德' : '已填写 Key · 当前使用免费方式') : '查街道和附近地点 · 申请并填写 Key')}
+            {pageLink('amap', '地图服务 Key', value.amapKey?.trim() ? (value.provider === 'amap' ? '已填写 Key · 当前使用高德' : '已填写 Key · 当前使用免费方式') : '查街道和附近地点 · 申请并填写 Key')}
             {pageLink('about', '定位说明', '位置怎么查，角色能知道什么')}
         </nav>
         <div className="space-y-3 rounded-xl bg-white/80 p-3">
@@ -84,14 +84,21 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
             </div>
             <label className="block text-xs font-bold text-slate-700">高德 Web服务 Key</label>
             <div className="flex items-center gap-2">
-                <input aria-label="高德 Key" type={showKey ? 'text' : 'password'} autoComplete="off" value={value.amapKey || ''} disabled={busy} onChange={event => { setMessage(''); onChange({ ...value, provider: 'amap', amapKey: event.target.value }); }} placeholder="粘贴高德 Web服务 Key" className="min-w-0 flex-1 rounded-xl border border-sky-200 bg-white p-3 text-sm" />
+                <input aria-label="高德 Key" type={showKey ? 'text' : 'password'} autoComplete="off" value={value.amapKey || ''} disabled={busy} onChange={event => { setMessage(''); onChange({ ...value, amapKey: event.target.value }); }} placeholder="粘贴高德 Web服务 Key" className="min-w-0 flex-1 rounded-xl border border-sky-200 bg-white p-3 text-sm" />
                 <button type="button" aria-label={showKey ? '隐藏高德 Key' : '显示高德 Key'} aria-pressed={showKey} disabled={busy} onClick={() => setShowKey(current => !current)} className="min-h-11 shrink-0 px-2 text-xs text-sky-700">{showKey ? '隐藏' : '显示'}</button>
             </div>
-            <p className="text-[11px] leading-5 text-slate-500">填写后自动选用高德，保存并返回即可。Key 只存这台设备。</p>
+            <p className="text-[11px] leading-5 text-slate-500">Key 只存这台设备，可用于角色日程查找地点。</p>
             <p className="text-xs leading-6 text-slate-600">还没有 Key？去高德申请时选「Web服务」。</p>
             <a href="https://console.amap.com/" target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-xl border border-sky-200 bg-white px-3 text-xs font-bold text-sky-700">去高德申请 Key ↗</a>
             <details><summary className="cursor-pointer py-2 text-xs text-sky-700">怎么申请？</summary><ol className="space-y-2 text-xs leading-6 text-slate-600"><li>1. 登录或注册高德控制台。</li><li>2. 创建应用，添加 Key 时选「Web服务」，不是「Web端 JS API」。</li><li>3. 复制 Key，回到这里粘贴。</li></ol></details>
             <a href="https://lbs.amap.com/api/webservice/create-project-and-key" target="_blank" rel="noreferrer" className="inline-block py-2 text-xs text-sky-700 underline">不会申请？看高德图文步骤 ↗</a>
+            <div className="space-y-2 border-t border-sky-100 pt-3">
+                <label htmlFor="location-geoapify-key" className="block text-xs font-bold text-slate-700">Geoapify Key</label>
+                <input id="location-geoapify-key" type="password" autoComplete="off" value={value.geoapifyKey || ''} disabled={busy}
+                    onChange={event => { setMessage(''); onChange({ ...value, geoapifyKey: event.target.value }); }}
+                    className="w-full rounded-xl border border-sky-200 bg-white p-3 text-sm" />
+                <p className="text-[11px] text-slate-500">角色日程使用 Geoapify 搜索全球地点时使用此 Key。</p>
+            </div>
             <p className="text-[11px] leading-5 text-slate-500">查到的店铺只是附近地点，不代表你一定在店里，也不能知道楼层。隐藏地点附近仍然不查高德。</p>
         </div>}
         {page === 'about' && <div className="space-y-3 text-xs leading-6 text-slate-600">
