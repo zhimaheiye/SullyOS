@@ -14,7 +14,7 @@
 // about which workers go through this pipeline.
 
 import { build } from 'esbuild';
-import { existsSync, statSync, copyFileSync } from 'fs';
+import { existsSync, statSync, copyFileSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { workerBundleBanner, workerBundleOptions } from './worker-bundle-options.mjs';
@@ -68,7 +68,8 @@ for (const w of WORKERS) {
   }
 
   for (const out of outputs) {
-    await build({ ...workerBundleOptions, entryPoints: [entry], outfile: out, banner: workerBundleBanner });
+    const result = await build({ ...workerBundleOptions, entryPoints: [entry], outfile: out, banner: workerBundleBanner, write: false });
+    for (const file of result.outputFiles) writeFileSync(file.path, file.contents);
   }
 
   const sizeRef = outWorker || outPublic;

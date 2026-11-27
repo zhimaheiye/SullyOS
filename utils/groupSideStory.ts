@@ -1,3 +1,4 @@
+import { currentGroupMessages, groupRevision, isIndependentGroup } from './groupChat/mode';
 import type { CharacterProfile, GroupProfile, Message, UserProfile } from '../types';
 import { DB } from './db';
 import { ContextBuilder } from './context';
@@ -46,8 +47,8 @@ export async function buildGroupSideStoryMessages(source: GroupSideStorySource, 
         throw new Error('GROUP_SIDE_STORY_CHANGED');
     }
     const persisted = (await DB.getGroups()).find(item => item.id === group.id);
-    if (!persisted || groupSideStorySignature(persisted) !== groupSideStorySignature(group)) throw new Error('GROUP_SIDE_STORY_CHANGED');
-    const allGroupMessages = (await DB.getGroupMessages(group.id)).sort((a, b) => a.id - b.id);
+    if (!persisted || groupRevision(persisted) !== groupRevision(group) || groupSideStorySignature(persisted) !== groupSideStorySignature(group)) throw new Error('GROUP_SIDE_STORY_CHANGED');
+    const allGroupMessages = currentGroupMessages(group, await DB.getGroupMessages(group.id)).sort((a, b) => a.id - b.id);
     onHistoryReady?.();
     const live = allGroupMessages.filter(message => message.id > (group.archivedThroughMessageId || 0));
     const limit = Number.isFinite(source.contextLimit) && source.contextLimit > 0 ? Math.floor(source.contextLimit) : 30;

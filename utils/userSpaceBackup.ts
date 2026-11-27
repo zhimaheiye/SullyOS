@@ -169,10 +169,18 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
 }
 
 /** Preflight every file and store before any live writes. Each space commits atomically. */
-export async function importUserSpaces(zip: any, allowBackendConnection = false, options: { asNewUsers?: boolean } = {}): Promise<UserSpace[]> {
+export interface UserSpaceRestoreProgress { stage: string; ratio: number; current?: string; done?: number; total?: number }
+export interface ImportUserSpacesOptions {
+    asNewUsers?: boolean;
+    onBeforeWrite?: () => void;
+    onRolledBack?: () => void;
+    onDamagedAsset?: (id: string) => void;
+    onProgress?: (progress: UserSpaceRestoreProgress) => void;
+}
+export async function importUserSpaces(zip: any, allowBackendConnection = false, options: ImportUserSpacesOptions = {}): Promise<UserSpace[]> {
     return withSharedAssetLock('exclusive', async () => {
         const created: string[] = [];
-        try { return await importUserSpacesUnderLease(zip, allowBackendConnection, options.asNewUsers === true, created); }
+        try { return await importUserSpacesUnderLease(zip, allowBackendConnection, options.asNewUsers === true, created, options); }
         catch (error) {
             // Only IDs allocated by this attempt can be removed. Existing spaces are never rollback targets.
             if (created.length) {
@@ -192,11 +200,12 @@ export async function importUserSpaces(zip: any, allowBackendConnection = false,
                     try { await persistSpaceCatalog(); } catch { /* Preserve the original failure. */ }
                 }
             }
+            if (created.length) options.onRolledBack?.();
             throw error;
         }
     });
 }
-async function importUserSpacesUnderLease(zip: any, allowBackendConnection: boolean, asNewUsers: boolean, created: string[]): Promise<UserSpace[]> {
+async function importUserSpacesUnderLease(zip: any, allowBackendConnection: boolean, asNewUsers: boolean, created: string[], options: ImportUserSpacesOptions): Promise<UserSpace[]> {
     const manifest = JSON.parse(await zip.file('user-spaces.json').async('string')) as SpaceArchive;
     if (manifest.format !== 'sully-user-spaces' || manifest.version !== 1 || !['full', 'text_only', 'media_only'].includes(manifest.mode)
         || !Array.isArray(manifest.spaces) || !manifest.spaces.length || !Array.isArray(manifest.blobs)) throw new Error('用户空间备份格式无效');
@@ -308,6 +317,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             }
         }
     }
+    options.onBeforeWrite?.();
     for (const entry of blobs) if (!await DB.getBlobAsset(entry.id)) await DB.putBlobAsset(entry.id, entry.blob);
     for (const { space, db, tables, collaboration, collabTables } of prepared) {
         if (manifest.mode !== 'media_only') prepareUserSpaceRestore(space.id, true);

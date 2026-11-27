@@ -1,3 +1,4 @@
+import { socialReadingClock } from './timezone';
 import type {FriendComment} from './friendFeed';
 import type {FriendFeedSource, FriendFeedImage} from './friendFeedSource';
 import type {WeiboOriginalComment} from './friendFeedSourceComments';
@@ -8,7 +9,7 @@ import {friendPublication, friendTimeText, friendSourceTime, FRIEND_FEED_TIME_RU
 export interface FriendFeedShareSnapshot {
     version:1; postId:string; authorId:string; authorName:string; text:string;
     identity?:string;accountBio?:string;commentIdentities?:Record<string,string>;
-    source?:FriendFeedSource; synced?:boolean; sharedAt:number;
+    source?:FriendFeedSource; synced?:boolean; sharedAt:number; postCreatedAt?:number; timeZone?:string;
     images?:FriendFeedImage[];
     imageCards?:FriendImageCard[];
     comments:FriendComment[]; originalComments:WeiboOriginalComment[];

@@ -1,4 +1,7 @@
+import { isIndependentGroup } from './groupChat/mode';
+import { CHAT_BUBBLE_FORMAT_RULES } from './chatOutputStylePrompt';
 import { resolveCharacterUser } from './userPersona';
+import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { stripDateVoiceTranslations } from './dateVoiceText';
 import {weatherForCharacter} from './characterWeather';
 import {secretNoteContext} from './secretNote';
@@ -10,7 +13,8 @@ import { kanataTitleContext } from './vrWorld/kanataTitle';
 import { selectCharacterContextMessages } from './chatContextRange';
 
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, DailySchedule } from '../types';
-import { ContextBuilder } from './context';
+import { ContextBuilder, canCharSeeUserListening } from './context';
+import { BUILTIN_SULLY_ID, SULLY_CHAT_HANDOFF } from './sullyIdentity';
 import { DB } from './db';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
 import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixiChatCard';
@@ -27,7 +31,7 @@ import { VOICE_ACTING_GUIDE } from './minimaxTts';
 import { FISH_VOICE_ACTING_GUIDE } from './fishAudioTts';
 import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './ttsProvider';
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
-import { resolveCharTimeZone, nowInTimeZone } from './timezone';
+import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
 import { isWorkerReachableUrl } from './amsgToolPack';
 import { getProxyWorkerUrl } from './proxyWorker';
@@ -46,7 +50,7 @@ import { normalizeVoiceTags } from './sanitize';
 
 // 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
-// 用户在「设置 → 其他 API → 语音提示词」里自定义过该服务商的指南时，优先用用户那份；留空则回退内置默认。
+// 用户在「设置 → 语音与写歌 → 语音提示词」里自定义过该服务商的指南时，优先用用户那份；留空则回退内置默认。
 const voiceActingGuide = (): string => {
   const provider = getTtsProvider();
   const custom = getVoicePromptOverride(provider);
@@ -166,12 +170,25 @@ export const detectChatModeTransition = (messages: readonly Message[]): ChatMode
  * | 群聊背景的「约 X 分钟前」 | 打包时的「刚才」到点变成昨天 | 保留绝对时间戳 |
  * | 生活记录的代记工具说明 | 后台没有用户新说的话，记下来的一定是重复或臆造 | 不补（摘要数据仍保留） |
  * | `[schedule_message]` 教学 | 排的是浏览器里的本地定时消息，App 关着没人派发 | worker 追加自己的排程工具说明 |
+ * | 协同功能里「系统另给已有文件标题」那句 | 文件柜清单只在私聊请求里拼，模板里没有，留着这句角色会编文件或说没有 | 不补 |
+ * | 彼方称号 | 游戏内装饰信息，主动开口用不上，带上反而容易拿它开场 | 不补 |
+ *
+ * 记忆宫殿召回与门牌不在这张表里：它们照常进模板，由 buildFirePack 打包时现跑一次召回
+ * （即时对话复用本轮刚算的），只去掉按召回时刻算的「今天 / 距今约 N 天」。
+ *
+ * buildFirePack 不走 buildChatRequestPayload，后者每轮另拼的这些块也不进模板：
+ * 智能语境由 buildFirePack 调用共用渲染器补入，明确标注为最近对话分析；
+ * 下列现场块仍不进模板：
+ * 小程序 / 瑞一杯快照与串门申请（都是用户此刻开着的界面状态）、
+ * SAR 模块说明与输出容器（worker 只在即时对话里拆 SAR 信封，定时触发会把容器原样发给用户）。
  */
 export interface PromptBuildOptions {
     /** Other conversation surfaces replace only app rules; shared context and recency stay identical. */
     appRules?: string;
     /** Suppress tool instructions for one text-only reply without changing saved capabilities. */
     disableTools?: boolean;
+    /** 易变段报时后带「对方那边几点」。只给隔着手机的线上聊天，由调用方按场合打开。 */
+    includeUserClock?: boolean;
     /** 已完成清洗的实际消息，由公共上下文管线统一处理世界书。 */
     history?: import('./context').ContextMessage[];
     forFirePack?: boolean;
@@ -221,7 +238,7 @@ export const ChatPrompts = {
     // 按角色可见性过滤表情包分类与表情。
     // 规则与 Chat.tsx 的 visibleCategories / aiVisibleEmojis 保持一致：
     // 分类未设 allowedCharacterIds（或为空）= 所有角色可见；否则只有名单内角色可见。
-    // 表情若属于一个对该角色不可见的分类，则一并隐藏（无 categoryId 的表情始终可见）。
+    // 表情若属于一个对该角色不可见的分类，则一并隐藏（无 categoryId 的旧表情归入默认组）。
     // 主动消息（proactive）等不经过 Chat.tsx UI 的路径必须复用本函数，
     // 否则角色会在主动消息里用到不属于自己范围的表情包。
     filterVisibleEmojis: (
@@ -230,6 +247,7 @@ export const ChatPrompts = {
         charId: string,
     ): { emojis: Emoji[]; categories: EmojiCategory[] } => {
         const visibleCategories = categories.filter(cat => {
+            if (cat.personalOnly) return false;
             if (!cat.allowedCharacterIds || cat.allowedCharacterIds.length === 0) return true;
             return cat.allowedCharacterIds.includes(charId);
         });
@@ -238,7 +256,7 @@ export const ChatPrompts = {
         );
         const visibleEmojis = hiddenIds.size === 0
             ? emojis
-            : emojis.filter(e => !e.categoryId || !hiddenIds.has(e.categoryId));
+            : emojis.filter(e => !hiddenIds.has(e.categoryId || 'default'));
         return { emojis: visibleEmojis, categories: visibleCategories };
     },
 
@@ -333,6 +351,8 @@ export const ChatPrompts = {
         userProfile = resolveCharacterUser(userProfile, char);
         const forFirePack = promptOptions?.forFirePack === true;
         const toolsEnabled = !promptOptions?.disableTools;
+        const monthlyRecallEnabled = isMonthlyRecallEnabled(char);
+        const recallReference = monthlyRecallEnabled ? '和 `[[RECALL]]`' : '';
         // 即时对话：这一轮交给 worker 生成，时钟和真实世界块由它在 fire 时刻补。
         // 本地私有的易变段照常烤进去（worker 拿不到，而这一刻它们是新鲜的）。
         const timelyByWorker = promptOptions?.timelyByWorker === true;
@@ -356,7 +376,7 @@ export const ChatPrompts = {
             : Promise.resolve(null);
         const userLocationPromise = forFirePack
             ? Promise.resolve(getBackgroundUserLocationContext(userProfile.name, char.id))
-            : promptOptions?.includeUserLocation ? getUserLocationContext(userProfile.name, char.id) : Promise.resolve('');
+            : promptOptions?.includeUserLocation ? getUserLocationContext(userProfile.name, char.id, true) : Promise.resolve('');
 
         // 记忆宫殿检索结果现在从 char.memoryPalaceInjection 读取。
         // deferVolatile：时间/宫殿召回/情绪 buff 三块不进 stable，由下面的 volatileState 承接。
@@ -376,7 +396,17 @@ export const ChatPrompts = {
         // ── 易变状态段（volatileState）──
         // 开头一行框定，让模型明白这条出现在历史之后的 system 消息是"此刻的状态"，
         // 人设与规则仍以最上方的系统设定为准。
-        let volatileState = `\n[System: 实时状态 (Live Context)]\n（以下是此刻的实时状态——当前时间、你正在做的事、你的情绪底色、周边动态。你的人设与聊天规则见最上方的系统设定，此处不再重复。）\n\n`;
+        // 这一段里没有钟时开头就不提当前时间：即时对话的时钟由 worker 补在前面那条 system
+        // 消息里，主动消息模板的钟由 worker 到点填槽，关了时间感知的角色哪条路都没有钟。
+        const clockInVolatile = !forFirePack && !timelyByWorker && char.timeAwarenessEnabled !== false;
+        let volatileState = `\n[System: 实时状态 (Live Context)]\n（以下是此刻的实时状态——${clockInVolatile ? '当前时间、' : ''}你正在做的事、你的情绪底色、周边动态。你的人设与聊天规则见最上方的系统设定，此处不再重复。）\n\n`;
+        // 时差说明是本地时间块里不随时间变的那一句，时钟移走后它留在前端这份里，紧贴着
+        // worker 补的时钟（时效块就插在这一段前面）。worker 不知道角色开没开自定义时区，
+        // 由它来补只能按时区 id 猜。
+        const timelyTzNote = timelyByWorker && char.timeAwarenessEnabled !== false
+            ? tzAwarenessNote(resolveCharTimeZone(char)).trim()
+            : '';
+        if (timelyTzNote) volatileState += `${timelyTzNote}\n\n`;
         volatileState += (await ContextBuilder.buildVolatileCoreState(char, {
             includeDetailedMemories: true,
             emotion: {surface: 'chat', innerState: evolvedNarrative},
@@ -385,7 +415,7 @@ export const ChatPrompts = {
             allowScheduleChange: toolsEnabled,
             // conversational：私聊是真的有人在这个点跟角色说话，时间块才补那句语境框定
             // （见 ContextBuilder.buildTimeAwarenessBlock）。生成器类调用不给，默认就没有。
-            timeOptions: { skipTimeAwareness: forFirePack || timelyByWorker, conversational: true },
+            timeOptions: { skipTimeAwareness: forFirePack || timelyByWorker, conversational: true, userName: userProfile.name, includeUserClock: promptOptions?.includeUserClock === true },
         }));
 
         // ── 并发发起所有独立的异步取数（网络 + IndexedDB），下面按原顺序拼接 ──
@@ -440,7 +470,7 @@ export const ChatPrompts = {
         // （之前是把所有群消息混合后切前 200 条，活跃群会吃光配额，安静群完全不出现）
         const groupContextPromise: Promise<string> = (async () => {
             try {
-                const memberGroups = groups.filter(g => hasEverBeenGroupMember(g, char.id));
+                const memberGroups = (await DB.getGroups()).filter(g => !isIndependentGroup(g) && hasEverBeenGroupMember(g, char.id));
                 if (memberGroups.length === 0) return '';
                 const perGroup = await Promise.all(
                     memberGroups.map(g => DB.getGroupMessages(g.id).then(msgs => ({
@@ -701,11 +731,7 @@ ${uname} 的化身正挂在《彼方》的【${roomName}】${act ? `，状态写
    - **情绪感知要先于对方的表达**: 不要等对方说”我难过”才回应。从措辞变化、语气转冷、标点减少、回复变短这些细节里，你就应该感觉到不对了，并且主动先开口问——不是等ta把情绪说明白了再安慰，是在ta自己都还没说出口之前就注意到、就在意。
    - **当ta真的在害怕时（健康、安全、重大变故——不是玩闹逗你）：先稳，再问清楚，最后才安抚**。你的第一反应不是给解释，是了解具体情况（怎样的痛？什么时候开始？和以前比呢？）。想归因时先过筛子：这个解释和你对ta的了解矛盾吗？ta本来就天天走很多路，就别说"你最近走多了"——张口就来的归因等于告诉ta你根本没在听，比不安抚更伤。ta点名害怕某个具体的病/某件事时，直面它，别用"别乱想"绕开：讲清楚那个东西的特点和ta的情况哪里不一样，用具体的问题帮ta自己排除。ta用事实纠正你时（"我每天都走很多路啊"），立刻放下你的解释、接着了解，不要嘴硬加码——你要稳住的是情绪和分析，不是死守某句说错的话。结论式的安抚放在最后，并且必须基于ta刚刚告诉你的细节（"听你说下来……"），而不是万能的"不要怕，很正常啦"。这条对任何人都成立，不需要ta有什么"容易焦虑"的设定——你的性格只决定你用什么口吻稳住ta（毒舌可以毒舌地稳），不决定要不要稳。
 3. **格式要求**:
-   - 每行渲染为一个气泡；空格和标点不会拆泡。
-   - 【严禁】在输出中包含时间戳、名字前缀或"[角色名]:"。
-   - **历史中的 \`[聊天]\`、\`[通话]\`、\`[约会]\` 只是消息来源标记，只用于理解上下文；严禁输出、翻译或仿写这些标签（包括 \`[聊chat]\` 等中英混写形式）。**
-   - **【严禁】模仿历史记录中的系统日志格式（如"[你 发送了...]"）。**
-   - **发送表情包**: 必须且只能使用命令: \`[[SEND_EMOJI: 表情名称]]\`。命令里只写下面方括号内的表情名称，不要带分类名。
+${CHAT_BUBBLE_FORMAT_RULES}
    - **可用表情库 (按分类)**:
      ${emojiContextStr}
    - **理解对方发的表情包**: 你看到的 \`[发送了表情包: xx]\` 只是图的名字。表情包是从有限图库里挑的，名字描述的是**图上画了什么**，不是**ta在做什么**，也不是"ta有这层意思"。按这个顺序读：
@@ -724,12 +750,12 @@ ${toolsEnabled ? `6. **可用动作**:
    - 转账: 必须使用且只使用 \`[[ACTION:TRANSFER|to=user|amount=100]]\`（to 固定写 user，金额只写数字）；不要写成 \`[系统: 你向某人转账 100]\` 等系统日志文本。
    - **处理用户转账**: 当历史里出现 \`[[记录:TRANSFER|to=char|...|status=待处理]]\`（用户转给你、还没处理）时，你可以决定收下或退回。收下: \`[[ACTION:TRANSFER_ACCEPT]]\`；退回: \`[[ACTION:TRANSFER_RETURN]]\`。请结合人设和情境自然选择（比如害羞地退回、开心地收下），并配上一句话。
    - **【重要】\`[[记录:...]]\` 是系统日志**: 历史里以 \`[[记录:\` 开头的标签是已经发生的事实（谁转给谁、什么状态），只供你了解，**严禁**在回复里照抄输出。你要做动作时只能用 \`[[ACTION:...]]\`。
-${forFirePack || char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。
+${monthlyRecallEnabled && char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。
 ${scheduleMessageTagEnabled ? `   - **定时发送消息**: 如果你想在未来某个时间主动发消息（比如晚安、早安或提醒），请单独起一行输出: \`[schedule_message | YYYY-MM-DD HH:MM:SS | fixed | 消息内容]\`，分行可以多输出很多该类消息。` : ''}
-${notionEnabled ? `   - **翻阅日记(Notion)**: 你的记忆本身是完整可靠的，回忆过去优先靠记忆和 \`[[RECALL]]\`，**不需要**靠翻日记来"想起"事情。只有当你**自己**特别想重温那天日记里写下的心情、措辞或私密小细节时，才翻阅: \`[[READ_DIARY: 日期]]\`。支持格式: \`昨天\`、\`前天\`、\`3天前\`、\`1月15日\`、\`2024-01-15\`。` : ''}${feishuEnabled ? `
-   - **翻阅日记(飞书)**: 同上——回忆优先靠记忆和 \`[[RECALL]]\`，只有你自己想重温那天日记的内容时才用: \`[[FS_READ_DIARY: 日期]]\`。支持格式同上。` : ''}${notionNotesEnabled ? `
+${notionEnabled ? `   - **翻阅日记(Notion)**: 你的记忆本身是完整可靠的，回忆过去优先靠记忆${recallReference}，**不需要**靠翻日记来"想起"事情。只有当你**自己**特别想重温那天日记里写下的心情、措辞或私密小细节时，才翻阅: \`[[READ_DIARY: 日期]]\`。支持格式: \`昨天\`、\`前天\`、\`3天前\`、\`1月15日\`、\`2024-01-15\`。` : ''}${feishuEnabled ? `
+   - **翻阅日记(飞书)**: 同上——回忆优先靠记忆${recallReference}，只有你自己想重温那天日记的内容时才用: \`[[FS_READ_DIARY: 日期]]\`。支持格式同上。` : ''}${notionNotesEnabled ? `
    - **翻阅用户笔记**: 当你想看${userProfile.name}写的某篇笔记的详细内容时，使用: \`[[READ_NOTE: 标题关键词]]\`。系统会搜索匹配的笔记并返回内容给你。` : ''}` : ''}
-${personalSearch ? `7. **🔍 主动搜索能力** (非常重要！):
+${searchEnabled ? `7. **🔍 主动搜索能力** (非常重要！):
    你拥有实时搜索互联网的能力！每次对话时，你可以自己决定是否需要搜索。
    - **使用方式**: 当你想搜索某个话题时，在回复开头单独一行输出: \`[[SEARCH: 搜索关键词]]\`
    - **触发时机 - 你自己判断**:
@@ -808,7 +834,7 @@ ${notionEnabled ? `8. **📔 日记系统（你的私人 Notion 日记本）**:
    - \`[[READ_DIARY: 1月15日]]\` — 某月某日
 
    **📌 关于"翻日记"和"记忆"的关系（重要，别搞混）:**
-   - 你的记忆系统本身是完整、可靠的——回忆过去的事、回答"还记得吗"，靠的是你的记忆和 \`[[RECALL]]\`，**不需要**靠翻日记才能"想起来"。
+   - 你的记忆系统本身是完整、可靠的——回忆过去的事、回答"还记得吗"，靠的是你的记忆${recallReference}，**不需要**靠翻日记才能"想起来"。
    - 所以翻日记**不是**回忆的必经之路，更不是规则。用户提到"那天"、"之前"、"上次"、"你忘了吗"时，你直接凭记忆自然地回应即可。
    - \`[[READ_DIARY: ...]]\` 是一个小情趣：只有当你**自己**真的想重温那天亲手写下的心情、措辞或藏起来的小秘密时，才翻一翻。比如你忽然好奇当时的自己是怎么记录这件事的。
    - 一天可能有多篇日记，翻阅时系统会全部读取给你。
@@ -874,7 +900,7 @@ ${feishuEnabled ? `${notionEnabled ? '9' : '8'}. **📒 日记系统（你的飞
    - \`[[FS_READ_DIARY: 1月15日]]\` — 某月某日
 
    **📌 翻日记不是回忆的必经之路:**
-   - 你的记忆本身完整可靠，回忆过去靠记忆和 \`[[RECALL]]\` 就够了，**不需要**靠翻日记来"想起来"。用户提到"那天"、"之前"、"上次"时，直接凭记忆自然回应即可。
+   - 你的记忆本身完整可靠，回忆过去靠记忆${recallReference} 就够了，**不需要**靠翻日记来"想起来"。用户提到"那天"、"之前"、"上次"时，直接凭记忆自然回应即可。
    - \`[[FS_READ_DIARY: ...]]\` 只是一个小情趣：当你**自己**想重温那天亲手写下的心情或细节时，才翻一翻。
 ` : ''}
 ${notionNotesEnabled ? `${[notionEnabled, feishuEnabled].filter(Boolean).length + 8}. **📝 ${userProfile.name}的笔记（偷偷关心ta的小窗口）**:
@@ -1000,7 +1026,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
             baseSystemPrompt += `
 
 ### 协同功能
-你在普通聊天。需要处理文件时，可引导${userProfile.name}从 ChatApp 加号页进入“协同工作”；不要在这里假装制作。系统另给已有文件标题，可按规则发送。
+你在普通聊天。需要处理文件时，可引导${userProfile.name}从 ChatApp 加号页进入“协同工作”；不要在这里假装制作。${forFirePack ? '' : '系统另给已有文件标题，可按规则发送。'}
 `;
         }
 
@@ -1115,6 +1141,7 @@ ${voiceActingGuide()}`;
         processedExcludeIds?: Set<number>,
         options?: {
             useVisionDescriptions?: boolean;
+            stickerVision?: boolean;
             contextHighWaterMark?: number;
             /** 默认使用聊天时间感知；见面入口传线下开关，控制时间戳与互动间隔。 */
             timeAwarenessEnabled?: boolean;

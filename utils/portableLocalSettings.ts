@@ -7,6 +7,8 @@ const textKeys = new Set([
     'sully-call-preferences-v1',
     'sully-call-incremental-voice',
     'sully.manualModelRelay.enabled.v1',
+    'sully_api_rotation_v1',
+    'sully_secondary_api_rotation_v1',
 ]);
 
 const isPortableKey = (key: string, mode: BackupMode) => mode !== 'media_only' && (

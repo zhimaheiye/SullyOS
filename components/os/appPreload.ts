@@ -70,6 +70,8 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.Debate]: () => import('../../apps/DebateApp'),
   [AppID.LifeReplay]: () => import('../../apps/LifeReplayApp'),
   [AppID.TaskWorkshop]: () => import('../../apps/TaskWorkshopApp'),
+  [AppID.Teahouse]: () => import('../../apps/TeahouseApp'),
+  [AppID.CharacterCardWorkbench]: () => import('../../apps/CharacterCardWorkbench'),
   [AppID.TimeCapsule]: () => import('../../apps/TimeCapsuleApp'),
   [AppID.MySchedule]: () => import('../../apps/MyScheduleApp'),
 };

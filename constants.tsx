@@ -99,6 +99,8 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   Debate: ({ className }) => <Gavel className={className} weight="regular" />,
   LifeReplay: ({ className }) => <ClockCounterClockwise className={className} weight="regular" />,
   TaskWorkshop: ({ className }) => <Briefcase className={className} weight="regular" />,
+  Teahouse: ({ className }) => <span className={className} aria-hidden>♨</span>,
+  CharacterCardWorkbench: ({ className }) => <span className={className} aria-hidden>✎</span>,
   TimeCapsule: ({ className }) => <HourglassMedium className={className} weight="regular" />,
   Xiaoyuzhou: ({ className }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10" ry="3.5" transform="rotate(-28 12 12)"/></svg>,
   SideStoryBatch: ({ className }) => <PenNib className={className} weight="regular" />,
@@ -134,6 +136,8 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.LifeReplay, name: '人生重映', icon: 'LifeReplay', color: 'indigo' },
   // { id: AppID.CommunityCommittee, name: '居委会', icon: 'CommunityCommittee', color: 'emerald' }, // Hidden temporarily, pending update
   { id: AppID.TaskWorkshop, name: '任务工坊', icon: 'TaskWorkshop', color: 'emerald' },
+  { id: AppID.Teahouse, name: '听雨茶舍', icon: 'Teahouse', color: 'amber' },
+  { id: AppID.CharacterCardWorkbench, name: '角色卡工坊', icon: 'CharacterCardWorkbench', color: 'indigo' },
   { id: AppID.TimeCapsule, name: '时间胶囊', icon: 'TimeCapsule', color: 'amber' },
   { id: AppID.MySchedule, name: '我的日程', icon: 'MySchedule', color: 'blue' },
   { id: AppID.User, name: '档案', icon: 'User', color: 'blue' },

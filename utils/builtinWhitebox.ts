@@ -1,5 +1,6 @@
 import dark from '../presets/chat/acid-orbit.json';
 import lavender from '../presets/chat/acid-orbit-lavender.json';
+import silverHalo from '../presets/chat/silver-halo';
 import {validateDecoration} from './chatDecoration';
 import {LEGACY_BUILTIN_WHITEBOX_PRESETS} from './legacyBuiltinWhitebox';
 

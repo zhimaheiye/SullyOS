@@ -1,4 +1,4 @@
-import type { MyScheduleArchive, MyScheduleEntry, MyScheduleTag } from '../types';
+import type { MyScheduleArchive, MyScheduleEntry, MyScheduleEntryTag, MyScheduleCustomTag, MyScheduleTag } from '../types';
 import { extractJson } from './safeApi';
 
 export type MyScheduleCommandAction = 'create_completed' | 'create_open' | 'finish_open';
@@ -11,7 +11,8 @@ export interface MyScheduleCommand {
   durationMinutes?: number;
   targetEntryId?: string;
   estimatedTime?: boolean;
-  tag?: MyScheduleTag;
+  tag?: MyScheduleEntryTag;
+  tagSnapshot?: MyScheduleCustomTag;
 }
 
 export interface ResolvedMyScheduleCommand {
@@ -21,7 +22,8 @@ export interface ResolvedMyScheduleCommand {
   endAt?: number;
   targetEntryId?: string;
   estimatedTime: boolean;
-  tag?: MyScheduleTag;
+  tag?: MyScheduleEntryTag;
+  tagSnapshot?: MyScheduleCustomTag;
 }
 
 export const MY_SCHEDULE_PX_PER_MINUTE = 3;
@@ -132,7 +134,7 @@ export function resolveMyScheduleCommand(
     return {
       action: 'finish_open', title: target.title, startAt: target.startAt,
       endAt: Math.max(target.startAt + 60_000, now), targetEntryId: target.id,
-      estimatedTime: target.estimatedTime === true, tag: target.tag,
+      estimatedTime: target.estimatedTime === true, tag: target.tag, tagSnapshot: target.tagSnapshot,
     };
   }
 
@@ -143,7 +145,7 @@ export function resolveMyScheduleCommand(
 
   if (command.action === 'create_open') {
     const startAt = rawStart && Math.abs(rawStart - now) <= oneYear ? rawStart : now;
-    return { action: command.action, title, startAt, estimatedTime: command.estimatedTime === true, tag: command.tag };
+    return { action: command.action, title, startAt, estimatedTime: command.estimatedTime === true, tag: command.tag, tagSnapshot: command.tagSnapshot };
   }
 
   const rawEnd = parseTimestamp(command.endAt);
@@ -157,7 +159,7 @@ export function resolveMyScheduleCommand(
     : endAt - duration * 60_000;
   return {
     action: command.action, title, startAt, endAt,
-    estimatedTime: command.estimatedTime === true || (!rawStart && !hasExplicitDuration), tag: command.tag,
+    estimatedTime: command.estimatedTime === true || (!rawStart && !hasExplicitDuration), tag: command.tag, tagSnapshot: command.tagSnapshot,
   };
 }
 
@@ -190,7 +192,8 @@ export function editMyScheduleEntry(entry: MyScheduleEntry, patch: {
   startAt: number;
   endAt?: number;
   estimatedTime: boolean;
-  tag?: MyScheduleTag;
+  tag?: MyScheduleEntryTag;
+  tagSnapshot?: MyScheduleCustomTag;
   now?: number;
 }): MyScheduleEntry {
   const title = patch.title.trim().slice(0, 60);
@@ -204,7 +207,7 @@ export function editMyScheduleEntry(entry: MyScheduleEntry, patch: {
   }
   return {
     ...entry, title, note: patch.note, startAt: patch.startAt, endAt: patch.endAt,
-    estimatedTime: patch.estimatedTime, tag: patch.tag, updatedAt: patch.now ?? Date.now(),
+    estimatedTime: patch.estimatedTime, tag: patch.tag, tagSnapshot: patch.tagSnapshot, updatedAt: patch.now ?? Date.now(),
   };
 }
 
@@ -221,12 +224,12 @@ export function createMyScheduleEntry(input: {
     id: `my-schedule-${now}-${Math.random().toString(36).slice(2, 8)}`,
     kind: 'entry', sourceText: input.sourceText.trim(), title: input.command.title,
     note: input.note, startAt: input.command.startAt, endAt: input.command.endAt,
-    estimatedTime: input.command.estimatedTime, tag: input.command.tag,
+    estimatedTime: input.command.estimatedTime, tag: input.command.tag, tagSnapshot: input.command.tagSnapshot,
     recipientCharIds: [...new Set(input.recipientCharIds)],
     messageIdsByCharId: {}, createdAt: now, updatedAt: now,
   }, {
     title: input.command.title, note: input.note, startAt: input.command.startAt,
-    endAt: input.command.endAt, estimatedTime: input.command.estimatedTime, tag: input.command.tag, now,
+    endAt: input.command.endAt, estimatedTime: input.command.estimatedTime, tag: input.command.tag, tagSnapshot: input.command.tagSnapshot, now,
   });
 }
 
@@ -254,17 +257,12 @@ export function formatMyScheduleDuration(minutes: number): string {
   return remainder ? `${hours}h ${remainder}min` : `${hours}h`;
 }
 
-export function myScheduleTagTotals(entries: MyScheduleEntry[], cutoff: number): Record<MyScheduleTag, number> {
-  const milliseconds: Record<MyScheduleTag, number> = { study: 0, entertainment: 0, rest: 0, sleep: 0 };
+export function myScheduleTagTotals(entries: MyScheduleEntry[], cutoff: number): Record<string, number> {
+  const milliseconds: Record<string, number> = Object.assign(Object.create(null), { study: 0, entertainment: 0, rest: 0, sleep: 0 });
   entries.forEach(entry => {
-    if (entry.tag) milliseconds[entry.tag] += myScheduleDurationMs(entry, cutoff);
+    if (entry.tag) milliseconds[entry.tag] = (milliseconds[entry.tag] || 0) + myScheduleDurationMs(entry, cutoff);
   });
-  return {
-    study: Math.round(milliseconds.study / 60_000),
-    entertainment: Math.round(milliseconds.entertainment / 60_000),
-    rest: Math.round(milliseconds.rest / 60_000),
-    sleep: Math.round(milliseconds.sleep / 60_000),
-  };
+  return Object.fromEntries(Object.entries(milliseconds).map(([tag, ms]) => [tag, Math.round(ms / 60_000)]));
 }
 
 export function createMyScheduleArchive(entries: MyScheduleEntry[], now = Date.now()): MyScheduleArchive {

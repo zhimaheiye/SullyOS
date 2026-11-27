@@ -5,3 +5,5 @@ export const generateDefaultAvatar = (seed: string) => {
     const letter = seed.charAt(0).toUpperCase();
     return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="%23${color}"/><text x="50" y="55" font-family="sans-serif" font-weight="bold" font-size="50" text-anchor="middle" dy=".3em" fill="white" opacity="0.9">${letter}</text></svg>`;
 };
+
+export const generateAvatar = generateDefaultAvatar;

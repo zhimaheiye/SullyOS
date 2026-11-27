@@ -1,3 +1,4 @@
+import SecondaryApiPoolSettings from './SecondaryApiPoolSettings';
 import React, { useEffect, useState } from 'react';
 import type { APIConfig, ApiPreset, CharacterProfile } from '../../types';
 import type { MemoryPalaceGlobalConfig } from '../../context/OSContext';
@@ -20,7 +21,7 @@ function BulkFeatureApiPanel({ presets }: { presets: ApiPreset[] }) {
     const preset = presets.find(item => item.id === id);
     if (!preset) return;
     setDraft({ baseUrl: preset.config.baseUrl, apiKey: preset.config.apiKey, model: preset.config.model,
-      stream: preset.config.stream, temperature: preset.config.temperature });
+      stream: preset.config.stream, temperature: preset.config.temperature, apiType: preset.config.apiType });
     setStatus('');
   };
   const apply = () => {
@@ -61,7 +62,7 @@ function FeatureCard({ feature, mainApi, memoryApi, presets, characters, latest 
 }) {
   const saved = loadFeatureApiSettings()[feature.id];
   const [draft, setDraft] = useState<TextFeatureApi>(saved?.api || { ...EMPTY });
-  const [mode, setMode] = useState<'follow' | 'independent'>(saved?.mode || 'follow');
+  const [mode, setMode] = useState<'follow' | 'independent' | 'pool'>(saved?.mode || 'follow');
   const [dirty, setDirty] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [fetching, setFetching] = useState(false);
@@ -87,14 +88,14 @@ function FeatureCard({ feature, mainApi, memoryApi, presets, characters, latest 
   const choosePreset = (id: string) => {
     const preset = presets.find(item => item.id === id);
     if (preset) { setMode('independent'); patch({ baseUrl: preset.config.baseUrl, apiKey: preset.config.apiKey,
-      model: preset.config.model, stream: preset.config.stream, temperature: preset.config.temperature }); }
+      model: preset.config.model, stream: preset.config.stream, temperature: preset.config.temperature, apiType: preset.config.apiType }); }
   };
   const save = () => {
     if (mode === 'independent' && (!draft.baseUrl.trim() || !draft.model.trim())) {
       setStatus('请填写 URL 和 Model；本地免鉴权接口可以留空 Key'); return;
     }
     try {
-      saveFeatureApiSetting(feature.id, mode === 'follow' ? { mode, ...(draft.baseUrl ? { api: draft } : {}) } : { mode, api: draft });
+      saveFeatureApiSetting(feature.id, mode !== 'independent' ? { mode, ...(draft.baseUrl ? { api: draft } : {}) } : { mode, api: draft });
       setDirty(false); setStatus('已保存');
     } catch { setStatus('本机存储失败，请检查存储空间后重试'); }
   };
@@ -129,6 +130,7 @@ function FeatureCard({ feature, mainApi, memoryApi, presets, characters, latest 
       {roleOverrides.length > 0 && <p className="text-[11px] text-amber-700">角色专属配置优先：{roleOverrides.map(c => `${c.name}（${c.emotionConfig?.api?.model || '未选模型'}）`).join('、')}</p>}
       <div className="flex gap-2 text-xs">
         <button type="button" className={`rounded-lg px-3 py-2 ${mode === 'follow' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100'}`} onClick={() => { setMode('follow'); setDirty(true); setStatus('有未保存的修改'); }}>沿用原有来源</button>
+        <button type="button" className={`rounded-lg px-3 py-2 ${mode === 'pool' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100'}`} onClick={() => { setMode('pool'); setDirty(true); setStatus('有未保存的修改'); }}>副 API 轮询池</button>
         <button type="button" className={`rounded-lg px-3 py-2 ${mode === 'independent' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100'}`} onClick={() => { setMode('independent'); setDirty(true); setStatus('有未保存的修改'); }}>独立配置</button>
       </div>
       {mode === 'independent' && <>
@@ -162,6 +164,7 @@ export default function FeatureApiManager({ mainApi, memoryApi, presets, charact
   return <div className="space-y-3">
     <p className="text-xs text-slate-500">每项单独保存 URL、Key 和模型。角色专属配置仍优先；切回沿用原有来源不会删除独立配置的备份内容。</p>
     <button type="button" onClick={() => void refreshLogs()} className="text-xs text-indigo-600">刷新最近调用状态</button>
+    <SecondaryApiPoolSettings presets={presets} />
     <BulkFeatureApiPanel presets={presets} />
     {FEATURE_APIS.map(feature => <FeatureCard key={feature.id} feature={feature} mainApi={mainApi} memoryApi={memoryApi} presets={presets} characters={characters} latest={latest[feature.id]} />)}
   </div>;

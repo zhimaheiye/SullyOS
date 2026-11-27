@@ -35,8 +35,8 @@ import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import JournalAppearanceButton, { JournalAppearanceStyle } from '../components/journal/JournalAppearanceEditor';
 import JournalThemeArtwork from '../components/journal/JournalThemeArtwork';
 import JournalTextarea from '../components/journal/JournalTextarea';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
-const INTRO_SEEN_KEY = 'journal_app_intro_seen_v4';
 
 const JournalTemplateSettings: React.FC<{
     initial: JournalTemplateSetting;
@@ -117,6 +117,7 @@ const JournalApp: React.FC = () => {
     const { closeApp, characters, activeCharacterId, apiConfig, addToast, userProfile, updateCharacter, memoryPalaceConfig, characterGroups, theme } = useOS();
     const todayDate = useLocalDateKey();
     const previousLocalDateRef = useRef(todayDate);
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     // 预览草稿只活在当前 JournalApp 会话里，不写 theme/localStorage。状态放在
     // App 顶层，才能在选择页、列表页与书写页之间切换时继续预览同一套 CSS。
     const [previewJournalAppearance, setPreviewJournalAppearance] = useState<JournalAppearance | undefined>();
@@ -626,6 +627,15 @@ const JournalApp: React.FC = () => {
         }
 
         const isRewrite = Boolean(currentEntry.charPage);
+        if (isRewrite) {
+            const confirmed = await requestConfirm({
+                title: '重新写角色日记？',
+                message: '现有的角色日记回复与上面贴的贴纸将被覆盖。',
+                confirmText: '重新写',
+                variant: 'warning',
+            });
+            if (!confirmed) return;
+        }
         setIsThinking(true);
         addToast(isRewrite ? `正在请 ${selectedChar.name} 重新写这篇日记…` : `正在请 ${selectedChar.name} 写交换日记…`, 'info');
         trackEvent(isRewrite ? '重新生成角色日记' : '邀请角色交换日记');
@@ -1295,7 +1305,6 @@ ${charPart}
         return (
             <div className={`sully-journal-root sully-journal-select h-full w-full bg-amber-50 flex flex-col font-light${journalLayoutClass}`}>
                 <JournalAppearanceStyle appearance={effectiveJournalAppearance} />
-                {introModal}
                 {archiveResultModal}
                 {templateModal}
                 <JournalThemeArtwork preset={effectiveJournalPreset} scene="select" />
@@ -1327,6 +1336,7 @@ ${charPart}
                         </div>
                     ))}
                 </div>
+                {confirmDialog}
             </div>
         );
     }
@@ -1335,7 +1345,6 @@ ${charPart}
         return (
             <div className={`sully-journal-root sully-journal-calendar h-full w-full bg-white flex flex-col font-light relative${journalLayoutClass}`}>
                 <JournalAppearanceStyle appearance={effectiveJournalAppearance} />
-                {introModal}
                 {archiveResultModal}
                 {templateModal}
                 <JournalThemeArtwork preset={effectiveJournalPreset} scene="calendar" />
@@ -1411,6 +1420,7 @@ ${charPart}
                         确定删除 {deletingDiary?.date} 的日记吗？删除后无法恢复。
                     </p>
                 </Modal>
+                {confirmDialog}
             </div>
         );
     }
@@ -1419,7 +1429,6 @@ ${charPart}
     return (
         <div className={`sully-journal-root sully-journal-write h-full w-full bg-[#1a1a1a] flex flex-col relative overflow-hidden${journalLayoutClass}`}>
             <JournalAppearanceStyle appearance={effectiveJournalAppearance} />
-            {introModal}
             {archiveResultModal}
             <JournalThemeArtwork preset={effectiveJournalPreset} scene="write" />
 
@@ -1625,6 +1634,7 @@ ${charPart}
                     <p className="text-sm text-slate-600">确定要删除这个贴纸素材吗？(不会影响已使用的日记)</p>
                 </div>
             </Modal>
+            {confirmDialog}
         </div>
     );
 };

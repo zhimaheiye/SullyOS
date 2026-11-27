@@ -1,3 +1,4 @@
+import { resolveMyScheduleTag } from '../../utils/myScheduleTags';
 import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anniversaryGifts';
 
 
@@ -3123,7 +3124,7 @@ const MessageItem = React.memo(({
         if (scoreData?.type === 'my_schedule_card') {
             const start = new Date(scoreData.startAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
             const end = scoreData.endAt ? new Date(scoreData.endAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '未填写结束时间';
-            const tag = ({ study: '学习', entertainment: '娱乐', rest: '休息', sleep: '睡眠' } as Record<string, string>)[scoreData.tag];
+            const tag = resolveMyScheduleTag(scoreData.tag, scoreData.tagSnapshot)?.label;
             return commonLayout(
                 <div className="w-72 overflow-hidden rounded-2xl bg-[#f5f7fa] text-[#1d2d46] shadow-md" {...interactionProps}>
                     <div className="flex items-center justify-between bg-[#20395e] px-4 py-3 text-white"><div><div className="text-[9px] font-bold tracking-[0.14em] text-[#c9d8ef]">我的日程 · {tag ? `${tag} · ` : ''}现实时间轴</div><div className="mt-1 text-sm font-black">{scoreData.title || '一条日程'}</div></div><div className="rounded-full bg-white/12 px-2 py-1 text-[9px] font-black">{scoreData.endAt ? '已完成' : '开放中'}</div></div>

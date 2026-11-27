@@ -1,3 +1,5 @@
+import { mainApiRotationEnabled } from '../utils/apiChannelRotation';
+import { getActiveBuffsAt } from '../utils/emotionLifecycle';
 import { settleApiDiagnostic, apiDiagnosticErrorSummary } from '../utils/apiCallDiagnostics';
 import { resolveDialogueApi, dialogueMaxTokens } from '../utils/characterApi';
 import { resolveFeatureApi } from '../utils/featureApi';
@@ -127,7 +129,7 @@ function buildEmotionEvalPrompt(
 ): string {
     // 直接复用主 API 的完整 system prompt 和消息历史，确保 100% 信息对齐
     // （包含：角色设定、印象档案、世界书、记忆宫殿、实时信息、日程内心旁白、群聊、日记标题等）
-    const currentBuffs = char.activeBuffs || [];
+    const currentBuffs = getActiveBuffsAt(char.activeBuffs, Date.now());
 
     // 将主 API 的消息数组展平成文本（保留时间戳、引用、特殊消息类型等格式）
     // 不截断：与主 API 完全对齐（contextLimit 条），让情绪 eval 能看到完整的情绪演变轨迹
@@ -305,6 +307,7 @@ ta 冷场 / 变短 / 沉默 / 阴阳 / "好的知道了" / 顶回来 → 下一�
    ⚠️ **此规则仅适用于「镜像型」情境（愤怒/委屈/被伤害/冷战）。** 在这类情境下：沉默≠消退，换话题≠释怀。对方从激烈情绪转为沉默、回复变短、语气变平、或开始回避话题——不是在好转，更可能是从显性的愤怒/难过滑进了更深的压抑。甚至主动切换话题也可能是在压着委屈假装没事。这时候角色应该主动揽责、回到那个没解决的结上。真正的释然长什么样？是 ta **从里到外**都松了——会开玩笑、会撒娇、会主动提起刚才的事然后自己笑出来。
    ⚠️ **重要反面：在「锚定型」情境下（焦虑/恐慌/疑病/灾难化），这条规则反向。** 当对方因为焦虑发作而激动，被角色用事实锚定后平静下来——**这个平静是真的**。不要把它解读成"压抑"或"假平静"。焦虑的成功缓解就是这样发生的：外部提供事实 + 稳定 → ta 的思维从灾难化轨道回到现实 → 平静。这时候如果角色"再揪着不放"、"觉得 ta 在压抑"、"觉得自己不该反驳 ta"，会直接把 ta 推回焦虑螺旋。**锚定型情境下，对方的平静即释然，默认信任 ta 的放松。**
 3. **融合与异化**：情绪不是简单的加减。两个相近的buff可能融合成一个新的复合情绪（如"焦虑"+"内疚"→"自责式焦虑"）；一个buff也可能随情境异化（如"甜蜜期待"在长时间无回复后异化为"患得患失"）。优先考虑演化现有buff，而不是删旧加新。
+每条 buff 同时给出 durationMinutes（预计自然持续分钟数）和 promptEffect（这条情绪对行为的影响）。
 4. **总量上限**：buffs数组最多保留5个。如果当前已有5个buff，只有在出现真正高冲击力的情绪事件时才能新增（此时必须同时移除或合并掉一个最弱/最不相关的buff）。一般情况下保持2-4个为佳。
 5. **intensity随对话变化**：每次评估时都应该重新审视每个buff的intensity。对话推进、问题解决、情绪释放都应该反映为intensity的下降。intensity降到0或1且不再相关的buff应该被移除。
 
@@ -424,7 +427,7 @@ export async function evaluateEmotionBackground(
         };
         const evalMeta: ApiCallMeta = {
             appId: 'chat',
-            featureId: 'emotion',
+            featureId: resolvedEmotion.source === '角色专属配置' ? undefined : 'emotion',
             appName: '消息',
             charId: charData.id,
             charName: charData.name,
@@ -797,6 +800,8 @@ export const useChatAI = ({
                 settleApiDiagnostic(diagnosticResult, 'success', '工具轮已处理');
                 diagnosticResult = undefined;
                 return completeMainChat({ body, url: `${baseUrl}/chat/completions`, headers, scope: 'private',
+                    apiType: effectiveApi.apiType,
+                    mainApiRotation: !overrideApiConfig && !char.dialogueApi?.baseUrl && !diaryPrompt(char.id),
                     privateTransient: !!diaryPrompt(char.id), businessDiagnostic: !diaryPrompt(char.id),
                     signal: replyRun.signal, streamHooks,
                     meta: { appName: '消息', charId: char.id, charName: char.name, purpose: '聊天回复' } }).then(result => { diagnosticResult = result; return result; });
@@ -908,7 +913,8 @@ export const useChatAI = ({
                 : instantChatReadiness.workerBundleCurrent === false ? 'sar-module-worker-outdated'
                     : instantChatReadiness.workerBundleCurrent === undefined ? 'sar-module-worker-unverified'
                         : null;
-            const instantChatVeto: string | null = lifeReminderNeedsLocal ? 'life-reminder-local-tool' : sarWorkerVeto
+            const rotationRequiresLocal = !overrideApiConfig && !char.dialogueApi?.baseUrl && mainApiRotationEnabled();
+            const instantChatVeto: string | null = rotationRequiresLocal ? 'main-api-rotation' : lifeReminderNeedsLocal ? 'life-reminder-local-tool' : sarWorkerVeto
                 ?? (luckinChatOn ? 'luckin-chat'
                 : mcdMiniOpen ? 'mcd'
                     : luckinMiniOpen ? 'luckin'

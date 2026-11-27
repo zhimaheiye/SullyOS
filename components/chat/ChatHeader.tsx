@@ -1,3 +1,4 @@
+import { getActiveBuffsAt } from '../../utils/emotionLifecycle';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -69,7 +70,7 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
     statusStyle = 'subtle',
     chromeStyle = 'soft',
 }) => {
-    const buffs: CharacterBuff[] = activeCharacter.activeBuffs || [];
+    const buffs: CharacterBuff[] = getActiveBuffsAt(activeCharacter.activeBuffs, Date.now());
     const [openBuff, setOpenBuff] = useState<CharacterBuff | null>(null);
     const [isBuffListExpanded, setIsBuffListExpanded] = useState(false);
     const [confirmDeleteBuff, setConfirmDeleteBuff] = useState<CharacterBuff | null>(null);

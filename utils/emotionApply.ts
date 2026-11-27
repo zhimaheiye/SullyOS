@@ -1,3 +1,4 @@
+import { buffDurationMinutes, getActiveBuffsAt, resolveEffectiveEmotion } from './emotionLifecycle';
 import { DB } from './db';
 import {parseHomeEmotion} from './homeEmotion';
 import type { CharacterProfile, CharacterBuff } from '../types';
@@ -35,7 +36,7 @@ import {lastInnerStateKey} from './emotionState';
 // 调用方负责把它喂回下一轮 prompt (evolvedNarrative). buff 的应用 (写 DB + 广播 emotion-updated)
 // 在本函数内完成.
 
-const sanitizeBuffs = (buffs?: CharacterBuff[]): CharacterBuff[] => {
+const sanitizeBuffs = (buffs: CharacterBuff[] | undefined, previous: CharacterBuff[], now = Date.now()): CharacterBuff[] => {
     if (!Array.isArray(buffs)) return [];
     return buffs
         .map((buff, index) => {
@@ -56,7 +57,14 @@ const sanitizeBuffs = (buffs?: CharacterBuff[]): CharacterBuff[] => {
                         ? 3
                         : 2;
 
+            const prior = getActiveBuffsAt(previous, now).find(item => item.name === name);
+            const durationMinutes = buffDurationMinutes(buff.durationMinutes, intensity);
+            const changed = !prior || prior.intensity !== intensity || prior.label !== label;
             const out: CharacterBuff = {
+                createdAt: changed ? now : prior?.createdAt,
+                expiresAt: changed ? now + durationMinutes * 60_000 : prior?.expiresAt,
+                durationMinutes: changed ? durationMinutes : prior?.durationMinutes,
+                promptEffect: (typeof buff.promptEffect === 'string' && buff.promptEffect.trim()) || prior?.promptEffect || buff.description || '',
                 id: typeof buff?.id === 'string' && buff.id.trim() ? buff.id.trim() : `buff_${Date.now()}_${index}`,
                 name,
                 label,
@@ -443,8 +451,8 @@ export async function applyEmotionEvalRaw(
 
         // buffs 数组在场 → 完整更新 (数组为空 = 模型主动清空, 尊重).
         // buffs 缺失但 injection 在场 (抢救场景) → 保留旧 buffs, 只换 injection.
-        const sanitizedBuffs = hasBuffArray ? sanitizeBuffs(result.buffs) : (charData.activeBuffs || []);
-        const buffInjection = hasInjection ? result.injection! : (hasBuffArray ? '' : (charData.buffInjection || ''));
+        const sanitizedBuffs = hasBuffArray ? sanitizeBuffs(result.buffs, charData.activeBuffs || []) : (charData.activeBuffs || []);
+        const buffInjection = resolveEffectiveEmotion({ ...charData, activeBuffs: sanitizedBuffs }).injection;
         await DB.saveCharacterEmotion(charData.id, sanitizedBuffs, buffInjection);
 
         // detail 直接带上 buffs + buffInjection: 监听方 (Chat) 可直接落 OSContext, 不必重读 DB

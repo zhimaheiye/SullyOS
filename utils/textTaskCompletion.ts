@@ -1,5 +1,6 @@
 import type { ApiCallMeta } from './apiCallLog';
 import type { FeatureApiId, TextFeatureApi } from './featureApi';
+import type { LlmRequestInit } from './llmEndpoint';
 import { safeFetchJson, type StreamHooks } from './safeApi';
 
 /** A single completion boundary for foreground text tasks. The selected route is frozen before dispatch. */
@@ -18,8 +19,8 @@ export function completeTextTask(input: {
   const body = { ...input.body, model: api?.model || '', messages: input.messages };
   return safeFetchJson(`${api?.baseUrl?.replace(/\/+$/, '') || ''}/chat/completions`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api?.apiKey || 'sk-none'}` },
-    body: JSON.stringify(body), signal: input.signal,
-  }, 0, input.timeoutMs || 0, { ...input.meta, featureId: input.id }, input.streamHooks,
+    body: JSON.stringify(body), signal: input.signal, __sullyApiType: api?.apiType,
+  } satisfies LlmRequestInit, 0, input.timeoutMs || 0, { ...input.meta, featureId: input.id }, input.streamHooks,
   input.privateTransient ? { privateTransient: true } : undefined);
 }
 

@@ -1,3 +1,4 @@
+import { currentGroupMessages, groupRevision, isIndependentGroup } from '../groupChat/mode';
 /**
  * Group Memory Palace — 群聊后台总结管线
  *
@@ -175,6 +176,8 @@ export async function processGroupNewMessages(
     reason?: 'lock' | 'hot_zone' | 'threshold' | 'no_config' | 'no_enabled_member';
 } | null> {
     if (!group?.id) return null;
+    const persisted = (await DB.getGroups()).find(item => item.id === group.id);
+    if (!persisted || isIndependentGroup(persisted) || groupRevision(persisted) !== groupRevision(group)) return null;
     const lockKey = group.id;
     if (processingLocks.has(lockKey)) {
         return { stored: 0, perMemberStored: {}, reason: 'lock' };
@@ -198,7 +201,7 @@ export async function processGroupNewMessages(
         }
 
         // 3. 加载群消息 → 计算热区 / 缓冲区
-        const allMsgs = await DB.getGroupMessages(group.id);
+        const allMsgs = currentGroupMessages(group, await DB.getGroupMessages(group.id));
         const textMsgs = allMsgs
             .filter(isMessageSemanticallyRelevant)
             .sort((a, b) => a.id - b.id);
@@ -306,7 +309,6 @@ export async function processGroupNewMessages(
                         groupId: group.id,
                         groupName: group.name,
                     };
-                    await MemoryNodeDB.save(node);
 
                     const memVec: MemoryVector = {
                         memoryId: node.id,
@@ -315,7 +317,7 @@ export async function processGroupNewMessages(
                         dimensions: memberEmb.dimensions,
                         model: memberEmb.model,
                     };
-                    await MemoryVectorDB.save(memVec);
+                    await MemoryNodeDB.saveVectorizedMany([{ node, vector: memVec }], group);
 
                     // 远程向量异步同步（fire-and-forget）
                     if (remoteVectorCfg?.enabled && remoteVectorCfg.initialized) {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { build } from 'esbuild';
 import type { Plugin, ResolvedConfig, Rollup } from 'vite';
@@ -81,11 +81,13 @@ export function staticCachePlugin(release: Release): Plugin {
       }
       await walk(directory);
       const manifest = makeStaticManifest(release, files, [...core]);
-      await build({
+      const result = await build({
         ...workerBundleOptions,
         entryPoints: [resolve(config.root, 'worker/sw-keep-alive.ts')], outfile: resolve(directory, 'sw-keep-alive.js'),
+        write: false,
         define: { __STATIC_CACHE_MANIFEST__: JSON.stringify(manifest) },
       });
+      for (const file of result.outputFiles) await writeFile(file.path, file.contents);
       const bytes = manifest.entries.filter(entry => manifest.shell.includes(entry.url)).reduce((sum, entry) => sum + entry.bytes, 0);
       config.logger.info(`Static cache: ${manifest.shell.length} shell files (${(bytes / 1024 / 1024).toFixed(1)} MiB), ${manifest.entries.length} versioned resources`);
     },

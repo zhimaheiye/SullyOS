@@ -5,7 +5,7 @@ import {
     isWorldbookEntryActive,
     parseStandardWorldbook,
     resolveWorldbookEntries,
-    serializeStandardWorldbook,
+    serializeSullyWorldbook,
     splitWorldbookSections,
     toMountedWorldbook,
     upsertMountedWorldbooks,
@@ -149,7 +149,7 @@ describe('SullyOS worldbook import', () => {
             updatedAt: 1,
         }];
 
-        const json = serializeStandardWorldbook(source);
+        const json = serializeSullyWorldbook([...source, { ...source[0], sourceUid: 73 }]);
         const raw = JSON.parse(json);
         expect(raw).toMatchObject({ type: 'sully_worldbook', version: 1 });
         expect(() => parseStandardWorldbook(JSON.stringify({ ...raw, version: 2 }), '其他版本', 2, true)).toThrow('仅支持小手机导出的世界书文件');
@@ -162,6 +162,8 @@ describe('SullyOS worldbook import', () => {
         });
 
         const imported = parseStandardWorldbook(json, '重新导入', 2);
+        expect(imported[0].sourceUid).toBeUndefined();
+        expect(imported[1].sourceUid).toBe(73);
         expect(imported[0]).toMatchObject({
             title: '导出条目',
             content: '导出内容',

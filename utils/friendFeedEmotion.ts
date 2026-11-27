@@ -1,3 +1,4 @@
+import { resolveCharTimeZone, socialReadingClock } from './timezone';
 import {FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT} from './friendFeedLimits';
 import type {CharacterProfile, UserProfile} from '../types';
 import {DB, openDB} from './db';
@@ -419,6 +420,24 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
         const realNames = new Set([...userNames, ...characters.flatMap(c => friendAccounts(resolveFriendFeedSettings(feed.settings), c).map(a => a.name)), ...characters.map(c => c.name), ...visible.flatMap(p => p.source ? [p.source.author] : []),
             ...request.posts.flatMap(p=>p.sourceComments?.map(c=>c.authorName)||[])]
             .map(normalize));
+        const seenComments = new Map<string, Set<string>>();
+        const acceptNewComment = (postId: string, authorId: string, body: string) => {
+            const post = target(postId);
+            if (!post) return false;
+            let seen = seenComments.get(postId);
+            if (!seen) {
+                seen = new Set(post.comments.map(c => friendCommentKey(c.authorId, c.text)));
+                seenComments.set(postId, seen);
+            }
+            const key = friendCommentKey(authorId, body);
+            if (seen.has(key) || post.removedCommentKeys?.includes(removedCommentFingerprint(key))) return false;
+            seen.add(key);
+            return true;
+        };
+        if (kind === 'comment' && !acceptNewComment(row.postId as string, charId, row.comment as string)) {
+            kind = 'none';
+            selfDropped = true;
+        }
         const npcNames = new Set<string>();
         const blockedNpcNames=new Set((char.phoneState?.contacts||[]).filter(c=>c.kind==='npc'&&['blocked','deleted'].includes(c.status)).map(c=>normalize(c.name)));
         if (npcs.some(npc => realNames.has(normalize(npc.name)))) return reject('生成的路人用了你、已有角色或原帖作者的名字，为避免冒名，本次未发布。可在哔哔设置中暂时关闭路人，先让角色本人参与');
@@ -432,7 +451,7 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
             if (!name || npcNames.has(name) || blockedNpcNames.has(name)
                 || (npc.kind === 'post' && (job || feed.posts.some(p => p.authorId === npc.authorId
                     && (Date.now() - p.createdAt < RESERVATION_TIME || friendPostText(p)===friendPostText({text:npc.text.trim(),imageCards:npc.imageCards})))))
-                || (npc.kind === 'comment' && !canComment(npc.postId, npc.authorId))) return false;
+                || (npc.kind === 'comment' && (!canComment(npc.postId, npc.authorId) || !acceptNewComment(npc.postId, npc.authorId, npc.text)))) return false;
             npcNames.add(name);
             return true;
         });

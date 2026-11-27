@@ -1,4 +1,5 @@
-import { isAnthropicEndpoint, nativeRequestUrl } from './llmEndpoint';
+import { adaptOpenAiOfficialRequestInit, isOpenAiOfficialRequest, normalizeOpenAiOfficialRequestUrl } from './openaiOfficialApi';
+import { isAnthropicEndpoint, nativeRequestUrl, readLlmResponseText, type LlmRequestInit } from './llmEndpoint';
 import { modelRejectsSamplingParams } from './samplingParamCompat';
 import type { ApiDiagnosticAttempt } from './apiCallDiagnostics';
 
@@ -209,10 +210,16 @@ function convertAnthropicStream(response: Response): Response {
 }
 
 /** All transformations are request-local. No credential registry or automatic retry/proxy fallback. */
-export async function fetchLlm(resource: RequestInfo | URL, init?: RequestInit, transport: typeof fetch = globalThis.fetch, browser = typeof window !== 'undefined'): Promise<Response> {
+export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestInit, transport: typeof fetch = globalThis.fetch, browser = typeof window !== 'undefined'): Promise<Response> {
     if ((transport as FetchTransport).__sullyAnthropic) return transport(resource,init);
     const inputUrl = typeof resource === 'string' ? resource : resource instanceof URL ? resource.href : resource.url;
-    if (!isAnthropicEndpoint(inputUrl)) return transport(resource,init);
+    if (!isAnthropicEndpoint(inputUrl)) {
+        if (typeof resource === 'string' && isOpenAiOfficialRequest(inputUrl, init)) {
+            const url = normalizeOpenAiOfficialRequestUrl(inputUrl);
+            return transport(url, adaptOpenAiOfficialRequestInit(url, init));
+        }
+        return transport(resource, init);
+    }
     const request = resource instanceof Request ? resource : undefined;
     const method=(init?.method || request?.method || 'GET').toUpperCase();
     const body=init?.body ?? (request && method==='POST' ? await request.clone().text() : undefined);
@@ -236,12 +243,15 @@ export async function fetchLlm(resource: RequestInfo | URL, init?: RequestInit, 
     diagnostic?.sent(url, options, true);
     const response=await transport(url,options);
     diagnostic?.headers(response.status);
+    const info = init?.__sullyResponseInfo;
+    if (info) info.status = response.status;
     if(!response.ok || method!=='POST')return response;
     if(response.headers.get('content-type')?.includes('text/event-stream')) {
         if(!response.body)throw Error('Anthropic 返回了空流');
         return convertAnthropicStream(response);
     }
-    return new Response(JSON.stringify(fromAnthropicMessage(await response.json())),{status:response.status,statusText:response.statusText,headers:{'content-type':'application/json'}});
+    const message = info ? JSON.parse(await readLlmResponseText(response, info)) : await response.json();
+    return new Response(JSON.stringify(fromAnthropicMessage(message)),{status:response.status,statusText:response.statusText,headers:{'content-type':'application/json'}});
 }
 
 export function installAnthropicFetch(browser = false): void {

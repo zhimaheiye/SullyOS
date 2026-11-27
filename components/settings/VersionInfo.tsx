@@ -4,6 +4,7 @@ import { APP_VERSION, BUILD_LABEL, BUILD_TIME_LABEL } from '../../utils/buildInf
 import { isDevDebugAvailable, subscribeDevDebugAvailability, unlockDevDebug } from '../../utils/devDebug';
 import { trackEvent } from '../../utils/analytics';
 import AndroidUpdateControl from './AndroidUpdateControl';
+import CanaryChannelControl from './CanaryChannelControl';
 import DatabaseDiagnosticDetails from '../DatabaseDiagnosticDetails';
 import { armManualRelay, disarmManualRelay, getManualRelayState, subscribeManualRelay } from '../../utils/manualModelRelay';
 import StartupDiagnosticDetails from '../StartupDiagnosticDetails';
@@ -117,6 +118,7 @@ const VersionInfo: React.FC = () => {
                     {hint}
                 </div>
             )}
+            <CanaryChannelControl unlocked={available} />
             <AndroidUpdateControl />
             <button type="button" data-manual-relay-control onClick={() => {
                 if (relayState.status === 'off') { armManualRelay(); showHint('外部模型接力已持续开启', 2600); }

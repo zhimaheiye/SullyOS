@@ -1,3 +1,5 @@
+import { DB } from '../db';
+import { groupRevision, isIndependentGroup } from './mode';
 import type { ApiCallMeta } from '../apiCallLog';
 import { safeFetchJson } from '../safeApi';
 import { callMcpTool, getMcpUseNativeTools } from '../mcpClient';
@@ -15,6 +17,7 @@ import {
 import { buildToolResultMessage, normalizeToolCallsForCompat, toolTurnContinuation } from '../toolCallCompat';
 import { toolCallFingerprint } from '../agenticToolFeedback';
 import { isManualRelayEnabled } from '../manualModelRelay';
+import { formatToolRoundHistoryContent } from '../amsg2ToolLoop';
 import { buildReplyScopeRule } from '../replyScope';
 
 interface GroupMcpCompletionOptions {
@@ -23,6 +26,8 @@ interface GroupMcpCompletionOptions {
     headers: HeadersInit;
     body: Record<string, any>;
     groupId: string;
+    contextRevision?: string;
+    mainApiRotation?: boolean;
     userName: string;
     signal?: AbortSignal;
     onStatus?: (status: string) => void;
@@ -52,11 +57,26 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
         }
         const data = await safeFetchJson(options.url, {
             method: 'POST', headers: options.headers, body: JSON.stringify(body), signal: options.signal,
-        }, 0, 0, isContinuation ? { ...options.meta, purpose: `${options.meta?.purpose || "群聊"} · 工具续写` } : options.meta);
+        }, 0, 0, isContinuation ? { ...options.meta, purpose: `${options.meta?.purpose || "群聊"} · 工具续写` } : options.meta, undefined,
+        { rotationScope: options.mainApiRotation === false ? undefined : 'main' });
         mergeUsage(usageTotal, data.usage);
         return data;
     };
 
+    const group = (await DB.getGroups()).find(item => item.id === options.groupId);
+    if (!group || (options.contextRevision !== undefined && groupRevision(group) !== options.contextRevision)) {
+        throw new Error('群模式已变化，请重新生成');
+    }
+    if (isIndependentGroup(group)) {
+        const { tools: _tools, tool_choice: _choice, ...body } = options.body;
+        return request(body);
+    }
+    const assertGroupCurrent = async () => {
+        const current = (await DB.getGroups()).find(item => item.id === group.id);
+        if (!current || isIndependentGroup(current) || groupRevision(current) !== groupRevision(group)) {
+            throw new Error('群模式已变化，已停止外部工具');
+        }
+    };
     if (isManualRelayEnabled()) return request(options.body);
     const { tools, resolve } = buildMcpOpenAITools(options.groupId);
     // 没有对本群可见的服务器时完全沿用群聊原请求。
@@ -108,7 +128,7 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
         if (!toolCalls.length) break;
         conversationMessages.push({
             role: 'assistant',
-            content: data.choices[0].message.content || '(调用工具中)',
+            content: formatToolRoundHistoryContent(data.choices[0].message.content),
             tool_calls: toolCalls,
             ...toolTurnContinuation(data.choices[0].message),
         });
@@ -140,6 +160,7 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
             lastNativeSignature = signature;
             progressedThisRound = true;
             options.onStatus?.(`正在调用 MCP 工具：${exposedName}…`);
+            await assertGroupCurrent();
             const result = await callMcpTool(hit.server, hit.toolName, args);
             conversationMessages.push(buildToolResultMessage(
                 toolCall,
@@ -188,6 +209,7 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
         const results: string[] = [];
         for (const call of calls) {
             lastTextSignature = toolCallFingerprint(call.exposedName, call.args);
+            await assertGroupCurrent();
             const result = await callMcpTool(call.server, call.toolName, call.args);
             results.push(result.success
                 ? `工具 ${call.exposedName} 成功。结果: ${formatMcpToolResult(result.data)}`

@@ -1,3 +1,4 @@
+import { currentGroupMessages } from './mode';
 import type { GroupMembershipWindow, GroupProfile, Message } from '../../types';
 
 export type MembershipAudienceSegment = {
@@ -54,7 +55,7 @@ export function filterGroupMessagesForMember<T extends Pick<Message, 'id'>>(
     charId: string,
     messages: T[],
 ): T[] {
-    return messages.filter(message => isGroupMessageVisibleToMember(group, charId, message));
+    return currentGroupMessages(group, messages).filter(message => isGroupMessageVisibleToMember(group, charId, message));
 }
 
 export function getVisibleMemberIdsForMessage(group: GroupProfile, messageOrId: Pick<Message, 'id'> | number): string[] {

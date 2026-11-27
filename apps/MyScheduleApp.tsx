@@ -1,14 +1,15 @@
+import { customTagDefinitions, disabledScheduleTagIds, resolveMyScheduleTag, scheduleTagOptions } from '../utils/myScheduleTags';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive, ArrowRight, CaretLeft, Check, Clock, FloppyDisk, GearSix, NotePencil,
   PaperPlaneTilt, PencilSimple, Plus, Trash, UsersThree,
 } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
-import type { MyScheduleArchive, MyScheduleEntry, MyScheduleRecord, MyScheduleSettings, MyScheduleTag } from '../types';
+import type { MyScheduleArchive, MyScheduleEntry, MyScheduleRecord, MyScheduleSettings, MyScheduleEntryTag, MyScheduleCustomTag } from '../types';
 import { DB } from '../utils/db';
 import {
   createMyScheduleArchive, formatMyScheduleDuration, formatMyScheduleTimeRange,
-  findPreviousMyScheduleEnd, MY_SCHEDULE_TAG_META, MY_SCHEDULE_TAG_OPTIONS, myScheduleCardMinHeight,
+  findPreviousMyScheduleEnd, myScheduleCardMinHeight,
   myScheduleCurrentEntries, myScheduleEntryState, myScheduleGapPx, myScheduleTagTotals,
 } from '../utils/mySchedule';
 import { createAndSyncMyScheduleEntry, editAndSyncMyScheduleEntry, finishAndSyncMyScheduleEntry, requestMyScheduleCommands } from '../utils/myScheduleService';
@@ -23,7 +24,8 @@ interface EditDraft {
   endAt: string;
   hasEnd: boolean;
   estimatedTime: boolean;
-  tag: MyScheduleTag | '';
+  tag: MyScheduleEntryTag | '';
+  tagSnapshot?: MyScheduleCustomTag;
 }
 
 const DEFAULT_SETTINGS: MyScheduleSettings = { id: 'settings', kind: 'settings', selectedCharIds: [] };
@@ -68,6 +70,7 @@ const MyScheduleApp: React.FC = () => {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [customTagName, setCustomTagName] = useState('');
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [selectedArchiveId, setSelectedArchiveId] = useState<string | null>(null);
 
@@ -146,7 +149,7 @@ const MyScheduleApp: React.FC = () => {
       startAt: toLocalDateTimeInput(entry.startAt),
       endAt: toLocalDateTimeInput(entry.endAt ?? Math.max(entry.startAt + 60_000, Date.now())),
       hasEnd: entry.endAt !== undefined, estimatedTime: entry.estimatedTime === true,
-      tag: entry.tag || '',
+      tag: entry.tag || '', tagSnapshot: entry.tagSnapshot,
     });
     setView('edit');
   };
@@ -182,14 +185,14 @@ const MyScheduleApp: React.FC = () => {
         if (!entry) throw new Error('这条日程已经不存在');
         await editAndSyncMyScheduleEntry(entry, {
           title: editDraft.title, note: editDraft.note, startAt, endAt,
-          estimatedTime: editDraft.estimatedTime, tag: editDraft.tag || undefined,
+          estimatedTime: editDraft.estimatedTime, tag: editDraft.tag || undefined, tagSnapshot: editDraft.tagSnapshot,
         });
       } else {
         const result = await createAndSyncMyScheduleEntry({
           command: {
             action: editDraft.hasEnd ? 'create_completed' : 'create_open',
             title: editDraft.title, startAt, endAt, estimatedTime: editDraft.estimatedTime,
-            tag: editDraft.tag || undefined,
+            tag: editDraft.tag || undefined, tagSnapshot: editDraft.tagSnapshot,
           },
           sourceText: '手动添加', note: editDraft.note, recipients: selectedCharacters,
         });
@@ -244,10 +247,10 @@ const MyScheduleApp: React.FC = () => {
 
   const renderTotals = (displayEntries: MyScheduleEntry[], cutoff: number) => {
     const totals = myScheduleTagTotals(displayEntries, cutoff);
-    return <div className="mt-5 grid grid-cols-4 divide-x divide-[#d9dee7] rounded-[14px] bg-white px-1 py-3 shadow-[0_8px_22px_rgba(36,50,72,0.08)]" aria-label="分类累计时长">
-      {MY_SCHEDULE_TAG_OPTIONS.map(option => <div key={option.value} className="min-w-0 px-1.5 text-center">
+    return <div className="mt-5 grid grid-cols-4 gap-y-3 divide-x divide-[#d9dee7] rounded-[14px] bg-white px-1 py-3 shadow-[0_8px_22px_rgba(36,50,72,0.08)]" aria-label="分类累计时长">
+      {scheduleTagOptions(settings.customTags, displayEntries, settings.disabledTags).map(option => <div key={option.value} className="min-w-0 px-1.5 text-center">
         <div className="flex items-center justify-center gap-1 text-[9px] font-black" style={{ color: option.ink }}><span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: option.accent }} />{option.label}</div>
-        <p className="mt-1 truncate text-[12px] font-black tabular-nums text-[#293a54]">{formatMyScheduleDuration(totals[option.value])}</p>
+        <p className="mt-1 truncate text-[12px] font-black tabular-nums text-[#293a54]">{formatMyScheduleDuration(totals[option.value] || 0)}</p>
       </div>)}
     </div>;
   };
@@ -261,7 +264,7 @@ const MyScheduleApp: React.FC = () => {
       if (item.type === 'now') return <React.Fragment key="now">{item.newDay && <div className="relative mb-3 mt-7 pl-[76px] text-[10px] font-black tracking-[0.1em] text-[#778397]">{dayLabel(item.time)}</div>}<div className="relative grid grid-cols-[48px_1fr] gap-7" style={{ marginTop: item.gapPx + 12 }}><div className="pt-0.5 text-right text-[11px] font-black tabular-nums text-[#ed5b51]">{clock(item.time)}</div><div className="relative h-6"><span className="absolute -left-5 top-1 h-3 w-3 rounded-full bg-[#ed5b51] ring-4 ring-[#f4f6f8]" /><div className="absolute left-0 right-0 top-[7px] h-px bg-[#ed5b51]" /><span className="absolute right-0 -top-1 bg-[#f4f6f8] pl-2 text-[10px] font-black text-[#ed5b51]">现在</span></div></div></React.Fragment>;
       const entry = item.entry;
       const state = myScheduleEntryState(entry, now);
-      const tagMeta = entry.tag ? MY_SCHEDULE_TAG_META[entry.tag] : undefined;
+      const tagMeta = resolveMyScheduleTag(entry.tag, entry.tagSnapshot, settings.customTags);
       const markerColor = tagMeta?.accent || (state === 'active' ? '#2F6FED' : state === 'planned' ? '#8F6ED5' : '#77869C');
       const status = options.readOnly ? '已归档' : state === 'active' ? '进行中' : state === 'planned' ? '待开始' : '已完成';
       const statusClass = options.readOnly || state === 'completed' ? 'bg-[#e7ebf0] text-[#536177]' : state === 'active' ? 'bg-[#dce8ff] text-[#2457ae]' : 'bg-[#ebe4f8] text-[#654b9c]';
@@ -281,7 +284,23 @@ const MyScheduleApp: React.FC = () => {
     <button onClick={() => { setView('timeline'); setEditDraft(null); }} className="flex items-center gap-1 text-xs font-bold text-[#59677b]"><CaretLeft size={16} />{editDraft.entryId ? '取消编辑' : '取消添加'}</button>
     <h2 className="mt-7 text-[28px] font-black tracking-[-0.035em] text-[#15243b]">{editDraft.entryId ? '修改这段时间' : '手动添加日程'}</h2><p className="mt-2 text-sm leading-6 text-[#5b677a]">{editDraft.entryId ? '这里的开始和结束时间会直接决定卡片在时间轴上的位置与长度，不会重新交给 AI 理解。' : '直接填写标题、时间和随笔，不经过 AI。保存后会按这些时间生成一张新卡片。'}</p>
     <label className="mt-7 block"><span className="mb-2 block text-[11px] font-black text-[#34445c]">做了什么</span><input value={editDraft.title} onChange={event => setEditDraft({ ...editDraft, title: event.target.value })} maxLength={60} className="h-12 w-full rounded-[12px] bg-white px-4 text-sm text-[#26364f] outline-none focus:ring-2 focus:ring-[#2f6fed]" /></label>
-    <div className="mt-5"><span className="mb-2 block text-[11px] font-black text-[#34445c]">时间标签</span><div className="grid grid-cols-3 gap-2"><button onClick={() => setEditDraft({ ...editDraft, tag: '' })} aria-pressed={!editDraft.tag} className={`h-10 rounded-[12px] text-[11px] font-black focus:outline-none focus:ring-2 focus:ring-[#2f6fed] ${editDraft.tag ? 'bg-white text-[#66748a]' : 'bg-[#dce2ea] text-[#34445c]'}`}>未分类</button>{MY_SCHEDULE_TAG_OPTIONS.map(option => <button key={option.value} onClick={() => setEditDraft({ ...editDraft, tag: option.value })} aria-pressed={editDraft.tag === option.value} className="h-10 rounded-[12px] text-[11px] font-black focus:outline-none focus:ring-2 focus:ring-[#2f6fed]" style={{ backgroundColor: editDraft.tag === option.value ? option.accent : option.surface, color: option.ink }}>{option.label}</button>)}</div></div>
+    <div className="mt-5"><span className="mb-2 block text-[11px] font-black text-[#34445c]">时间标签</span><div className="grid grid-cols-3 gap-2"><button onClick={() => setEditDraft({ ...editDraft, tag: '', tagSnapshot: undefined })} aria-pressed={!editDraft.tag} className={`h-10 rounded-[12px] text-[11px] font-black focus:outline-none focus:ring-2 focus:ring-[#2f6fed] ${editDraft.tag ? 'bg-white text-[#66748a]' : 'bg-[#dce2ea] text-[#34445c]'}`}>未分类</button>{scheduleTagOptions(settings.customTags, editDraft.entryId ? entries.filter(entry => entry.id === editDraft.entryId) : [], settings.disabledTags).map(option => <button key={option.value} onClick={() => setEditDraft({ ...editDraft, title: editDraft.title || option.label, tag: option.value, tagSnapshot: customTagDefinitions(settings.customTags).find(tag => tag.id === option.value) || (editDraft.tag === option.value ? editDraft.tagSnapshot : undefined) })} aria-pressed={editDraft.tag === option.value} className="h-10 rounded-[12px] text-[11px] font-black focus:outline-none focus:ring-2 focus:ring-[#2f6fed]" style={{ backgroundColor: editDraft.tag === option.value ? option.accent : option.surface, color: option.ink }}>{option.label}</button>)}</div></div>
+    <div className="mt-3 flex gap-2">
+      <input aria-label="新标签名称" maxLength={24} value={customTagName} onChange={event => setCustomTagName(event.target.value)} placeholder="自定义时间标签" className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2 text-sm" />
+      <button type="button" disabled={!customTagName.trim() || busy} onClick={async () => {
+        setBusy(true);
+        try {
+          const id = await DB.addMyScheduleCustomTag(customTagName);
+          const saved = await DB.getMyScheduleSettings();
+          const tag = customTagDefinitions(saved.customTags).find(item => item.id === id);
+          if (saved.disabledTags?.includes(id)) await DB.saveMyScheduleRecord({ ...saved, disabledTags: saved.disabledTags.filter(item => item !== id) });
+          setEditDraft(draft => draft ? { ...draft, tag: id, tagSnapshot: tag, title: draft.title || resolveMyScheduleTag(id, tag)?.label || '' } : draft);
+          setCustomTagName('');
+          await load();
+        } catch (error) { addToast(error instanceof Error ? error.message : '标签未保存', 'error'); }
+        finally { setBusy(false); }
+      }} className="rounded-xl bg-white px-3 text-xs font-bold disabled:opacity-40">添加标签</button>
+    </div>
     <div className="mt-5 grid grid-cols-1 gap-4">
       <label>
         <span className="mb-2 flex items-center justify-between gap-3 text-[11px] font-black text-[#34445c]">
@@ -316,6 +335,17 @@ const MyScheduleApp: React.FC = () => {
     <section className="mt-7 rounded-[18px] bg-white p-4 shadow-[0_8px_22px_rgba(36,50,72,0.07)]">
       <div className="flex items-center justify-between gap-4"><div><h3 className="text-sm font-black text-[#24354f]">生活提醒</h3><p className="mt-1 text-[10px] leading-4 text-[#788497]">任务工坊中的手动提醒由一位已开启主动消息 2.0 的角色发送。</p></div><button disabled={!settings.lifeReminderCharId} onClick={() => void saveReminderSettings({ lifeRemindersEnabled: !settings.lifeRemindersEnabled })} className={`relative h-7 w-12 shrink-0 rounded-full disabled:opacity-40 ${settings.lifeRemindersEnabled ? 'bg-[#2f6fed]' : 'bg-[#cbd3df]'}`}><span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white transition-transform ${settings.lifeRemindersEnabled ? 'translate-x-5' : ''}`} /></button></div>
       <label className="mt-4 block"><span className="mb-2 block text-[11px] font-black text-[#34445c]">提醒角色</span><select value={settings.lifeReminderCharId || ''} onChange={event => void saveReminderSettings({ lifeReminderCharId: event.target.value || undefined, lifeRemindersEnabled: event.target.value ? settings.lifeRemindersEnabled : false })} className="h-11 w-full rounded-[12px] bg-[#f4f6f8] px-3 text-sm text-[#26364f] outline-none focus:ring-2 focus:ring-[#2f6fed]"><option value="">请选择</option>{characters.map(char => <option key={char.id} value={char.id}>{char.name}{char.activeMsg2Config?.enabled ? '' : '（未开启主动消息 2.0）'}</option>)}</select></label>
+    </section>
+    <section className="mt-7 space-y-2 rounded-[18px] bg-white p-4">
+      <h3 className="text-sm font-black text-[#24354f]">新日程可选标签</h3>
+      {scheduleTagOptions(settings.customTags).map(option => {
+        const disabled = disabledScheduleTagIds(settings.disabledTags);
+        const checked = !disabled.includes(option.value);
+        return <label key={option.value} className="flex items-center gap-2 py-1 text-sm">
+          <input type="checkbox" checked={checked} onChange={() => { void saveReminderSettings({ disabledTags: checked ? [...disabled, option.value] : disabled.filter(id => id !== option.value) }).catch(() => addToast('未能保存标签设置', 'error')); }} />
+          <span style={{ color: option.ink }}>{option.label}</span>
+        </label>;
+      })}
     </section>
     <h3 className="mt-8 text-sm font-black text-[#24354f]">日程卡收件角色</h3><p className="mt-2 text-xs leading-5 text-[#5b677a]">每次新增日程，会自动把标题、时间和随笔卡片发给这里选中的角色。修改选择只影响之后的新记录，不会补发历史。</p>
     {characters.length === 0 ? <div className="py-24 text-center text-sm text-[#718096]">先在神经链接中创建角色。</div> : <div className="mt-4 divide-y divide-[#d6dbe3]">{characters.map(char => { const checked = settings.selectedCharIds.includes(char.id); return <button key={char.id} onClick={() => void toggleRecipient(char.id)} className="flex w-full items-center gap-4 py-4 text-left focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#2f6fed]"><div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-[#dde3eb]">{char.avatar ? <img src={char.avatar} alt={char.name} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center font-black text-[#536177]">{char.name.slice(0, 1)}</div>}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-black text-[#24354f]">{char.name}</p><p className="mt-1 text-[10px] text-[#788497]">{checked ? '之后会收到我的日程卡片' : '不会收到新的日程卡片'}</p></div><div className={`flex h-7 w-7 items-center justify-center rounded-full ${checked ? 'bg-[#2f6fed] text-white' : 'border border-[#aeb8c6] text-transparent'}`}><Check size={15} weight="bold" /></div></button>; })}</div>}

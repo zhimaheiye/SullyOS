@@ -1,4 +1,42 @@
-export type LlmApiType = 'openai' | 'anthropic';
+export type LlmApiType = 'openai' | 'openai-official' | 'anthropic';
+
+/** Per-call observations, including reads performed inside a transport adapter. */
+export interface LlmResponseInfo {
+    status?: number;
+    bodyRead?: boolean;
+}
+export interface LlmRequestInit extends RequestInit {
+    /** Unsaved base explicitly being tested in the main model settings. */
+    __sullyApiType?: LlmApiType;
+    __sullySettingsModelBase?: string;
+    __sullyResponseInfo?: LlmResponseInfo;
+}
+
+export async function readLlmResponseText(response: Response, info?: LlmResponseInfo): Promise<string> {
+    if (info) {
+        info.status = response.status;
+        info.bodyRead = false;
+    }
+    const text = await response.text();
+    if (info) info.bodyRead = true;
+    return text;
+}
+
+export const OPENAI_OFFICIAL_BASE_URL = 'https://api.openai.com/v1';
+
+export function isLlmApiType(value: unknown): value is LlmApiType {
+    return value === 'openai' || value === 'openai-official' || value === 'anthropic';
+}
+
+export function isOfficialOpenAiHost(value: string): boolean {
+    try { return new URL(value).hostname.toLowerCase() === 'api.openai.com'; }
+    catch { return false; }
+}
+
+export function isOpenAiOfficialEndpoint(api: { apiType?: LlmApiType; baseUrl?: string } | string): boolean {
+    if (typeof api === 'string') return isOfficialOpenAiHost(api);
+    return api.apiType !== 'anthropic' && (api.apiType === 'openai-official' || isOfficialOpenAiHost(api.baseUrl || ''));
+}
 
 /** Native endpoints are self-describing, including in the legacy three-field amsg credential. */
 export function isAnthropicEndpoint(value: string): boolean {
@@ -16,6 +54,11 @@ export function normalizeLlmBaseUrl(value: string, type?: LlmApiType): string {
             url.pathname = url.pathname.replace(/\/(?:messages(?:\/chat\/completions)?|chat\/completions|models)\/?$/, '').replace(/\/+$/, '');
             if (!url.pathname || url.pathname === '/') url.pathname = '/v1';
             url.pathname += '/messages';
+        } else if (type === 'openai-official') {
+            url.pathname = url.pathname
+                .replace(/\/+$/, '')
+                .replace(/(?:\/(?:messages|chat\/completions|models))+$/, '')
+                .replace(/\/+$/, '') || '/v1';
         } else {
             url.pathname = url.pathname.replace(/\/messages(?:\/chat\/completions)?\/?$/, '');
         }
@@ -30,4 +73,4 @@ export function nativeRequestUrl(value: string): string {
 }
 
 export const llmApiType = (api: {apiType?: LlmApiType; baseUrl: string}): LlmApiType =>
-    api.apiType ?? (isAnthropicEndpoint(api.baseUrl) ? 'anthropic' : 'openai');
+    isLlmApiType(api.apiType) ? api.apiType : isAnthropicEndpoint(api.baseUrl) ? 'anthropic' : isOfficialOpenAiHost(api.baseUrl) ? 'openai-official' : 'openai';

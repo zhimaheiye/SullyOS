@@ -10,6 +10,12 @@ import {
     shouldUseGithubProxy,
     uploadBackup,
 } from './githubClient';
+import { consumeTaskTrace, STEP_TRACE_KINDS } from './taskTrace';
+
+// 中断留痕：只有走不到收尾时才该留下。测试里在请求发出的那一刻读，等同于「这时页面没了」。
+const UPLOAD_TRACE = STEP_TRACE_KINDS.find(kind => kind.key.includes('cloud_upload'))!;
+const DOWNLOAD_TRACE = STEP_TRACE_KINDS.find(kind => kind.key.includes('cloud_download'))!;
+const traceNow = (key: string) => JSON.parse(localStorage.getItem(key) || 'null');
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -55,6 +61,8 @@ describe('GitHub 备份代理安全默认', () => {
         expect(message).toContain('api.github.com');
         expect(message).toContain('开着梯子');
         expect(message).toContain('应用内 Cloudflare 中转');
+        // 网页端直连上传必然失败，提示要说明是 GitHub 不允许网页访问
+        expect(message).toContain('不允许网页访问');
     });
 
     it('中转失败时说明当前走的是独立 Worker 线路', () => {
@@ -111,7 +119,7 @@ describe('GitHub 备份下载错误', () => {
     const file = {
         name: 'Sully_Backup_full_1.zip',
         href: '123:512999539',
-        size: 1024,
+        size: 3,
         lastModified: Date.now(),
     };
 
@@ -119,9 +127,9 @@ describe('GitHub 备份下载错误', () => {
         const directFetch = vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
         vi.stubGlobal('fetch', directFetch);
 
-        const blob = await downloadBackup(config, file);
+        const backup = await downloadBackup(config, file);
 
-        expect(blob?.size).toBe(3);
+        expect(backup?.blob.size).toBe(3);
         expect(String(directFetch.mock.calls[0][0])).toBe(
             'https://api.github.com/repos/owner/sully-backup/releases/assets/512999539',
         );
@@ -131,8 +139,16 @@ describe('GitHub 备份下载错误', () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
         await expect(downloadBackup(config, file)).rejects.toThrow(
-            '手动开启 Cloudflare 中转后重试；应用不会自动开启',
+            '手动开启应用内 Cloudflare 中转后重试；应用不会自动开启',
         );
+        // 提示要说清这不是用户网络的问题
+        await expect(downloadBackup(config, file)).rejects.toThrow('开着梯子也一样');
+    });
+
+    it('开着中转仍然连不上时，说明还要看本机网络', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Load failed')));
+        const viaRelay = { ...config, githubUseProxy: true, githubProxyConsentVersion: 1 };
+        await expect(downloadBackup(viaRelay, file)).rejects.toThrow('请先开梯子再试');
     });
 
     it('GitHub 返回权限错误时保留 HTTP 状态和处理建议', async () => {
@@ -347,8 +363,9 @@ describe('GitHub 事务式上传', () => {
             open() {}
             setRequestHeader() {}
             getAllResponseHeaders() { return ''; }
-            send() { this.onload?.(); }
+            send() { traceDuringSend = traceNow(UPLOAD_TRACE.key); this.onload?.(); }
         }
+        let traceDuringSend: any = null;
         vi.stubGlobal('XMLHttpRequest', FailedUploadXhr as any);
 
         const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -371,6 +388,8 @@ describe('GitHub 事务式上传', () => {
 
         expect(result.ok).toBe(false);
         expect(result.message).toContain('草稿已清理');
+        expect(traceDuringSend).toMatchObject({ step: '上传第 1 / 1 片', facts: { 云端: 'GitHub', 分片数: 1 } });
+        expect(localStorage.getItem(UPLOAD_TRACE.key)).toBeNull();
         expect(fetchMock.mock.calls.some(([url, init]) =>
             String(url).endsWith('/releases/77') && init?.method === 'DELETE')).toBe(true);
         expect(fetchMock.mock.calls.some(([url, init]) =>
@@ -435,8 +454,18 @@ describe('GitHub 事务式上传', () => {
 
         expect(result).toMatchObject({ ok: true });
         expect(uploadedNames).toContain('Sully_Backup_full_2.zip');
+        expect(localStorage.getItem(UPLOAD_TRACE.key)).toBeNull();
         expect(uploadedNames.some(name => name.endsWith('.sully-backup.json'))).toBe(true);
         expect(fetchMock.mock.calls.some(([url, init]) =>
             String(url).endsWith('/releases/88') && init?.method === 'PATCH')).toBe(true);
+    });
+
+    it('上传途中页面没了：留痕留下来，下次启动读得出停在哪一步', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); // 创建草稿永远等不到回应
+        void uploadBackup(config, new Blob(['zip']), 'Sully_Backup_full_3.zip');
+        await vi.waitFor(() => expect(traceNow(UPLOAD_TRACE.key)?.step).toBe('创建备份草稿'));
+        const report = consumeTaskTrace(UPLOAD_TRACE)!;
+        expect(report.title).toBe('上次云端备份上传没有完成');
+        expect(report.detail).toContain('停在：创建备份草稿\n云端：GitHub\n备份大小：3 B');
     });
 });

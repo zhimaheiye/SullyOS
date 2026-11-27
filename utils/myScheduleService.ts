@@ -1,3 +1,5 @@
+import { resolveFeatureApi } from './featureApi';
+import { disabledScheduleTagIds } from './myScheduleTags';
 import type { APIConfig, CharacterProfile, MyScheduleEntry } from '../types';
 import { DB } from './db';
 import {
@@ -7,7 +9,7 @@ import {
 } from './mySchedule';
 import { extractContent, safeFetchJson } from './safeApi';
 
-const endpoint = (apiConfig: APIConfig): string => {
+const endpoint = (apiConfig: Pick<APIConfig, 'baseUrl' | 'model'>): string => {
   const baseUrl = apiConfig.baseUrl?.replace(/\/+$/, '');
   if (!baseUrl || !apiConfig.model) throw new Error('请先在设置中配置聊天 API');
   return `${baseUrl}/chat/completions`;
@@ -21,13 +23,17 @@ export async function requestMyScheduleCommands(input: {
   now?: number;
 }): Promise<ResolvedMyScheduleCommand[]> {
   const now = input.now ?? Date.now();
+  const disabled = disabledScheduleTagIds((await DB.getMyScheduleSettings()).disabledTags);
   const openList = input.openEntries.map(entry => ({ id: entry.id, title: entry.title, startAt: new Date(entry.startAt).toISOString() }));
   const previousEndAt = findPreviousMyScheduleEnd(input.timelineEntries || input.openEntries, now);
-  const data = await safeFetchJson(endpoint(input.apiConfig), {
+  const route = resolveFeatureApi('myScheduleParse', { mainApi: input.apiConfig });
+  if (!route.api) throw new Error(`日程解析 API 未就绪（${route.source}）`);
+  const api = route.api;
+  const data = await safeFetchJson(endpoint(api), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${input.apiConfig.apiKey || 'sk-none'}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
     body: JSON.stringify({
-      model: input.apiConfig.model,
+      model: api.model,
       messages: [
         {
           role: 'system',
@@ -55,12 +61,13 @@ export async function requestMyScheduleCommands(input: {
   const content = extractContent(data).trim();
   if (!content) throw new Error('AI 没有返回可用的日程解析结果');
   return anchorPreviousMyScheduleSpan(parseMyScheduleCommands(content), input.sourceText, previousEndAt, now)
-    .map(command => resolveMyScheduleCommand(command, input.openEntries, now));
+    .map(command => resolveMyScheduleCommand(command.action !== 'finish_open' && command.tag && disabled.includes(command.tag)
+      ? { ...command, tag: undefined } : command, input.openEntries, now));
 }
 
 const scoreCardFor = (entry: MyScheduleEntry) => ({
   type: 'my_schedule_card', title: entry.title, startAt: entry.startAt, endAt: entry.endAt,
-  estimatedTime: entry.estimatedTime, tag: entry.tag, note: entry.note, summary: myScheduleCardSummary(entry),
+  estimatedTime: entry.estimatedTime, tag: entry.tag, tagSnapshot: entry.tagSnapshot, note: entry.note, summary: myScheduleCardSummary(entry),
 });
 
 export async function createAndSyncMyScheduleEntry(input: {
@@ -95,7 +102,7 @@ export async function finishAndSyncMyScheduleEntry(entry: MyScheduleEntry, endAt
   const nextNote = note ? `${entry.note}${entry.note ? '\n' : ''}${note}` : entry.note;
   return editAndSyncMyScheduleEntry(entry, {
     title: entry.title, note: nextNote, startAt: entry.startAt, endAt,
-    estimatedTime: entry.estimatedTime === true, tag: entry.tag,
+    estimatedTime: entry.estimatedTime === true, tag: entry.tag, tagSnapshot: entry.tagSnapshot,
   });
 }
 
@@ -106,6 +113,7 @@ export async function editAndSyncMyScheduleEntry(entry: MyScheduleEntry, patch: 
   endAt?: number;
   estimatedTime: boolean;
   tag?: MyScheduleEntry['tag'];
+  tagSnapshot?: MyScheduleEntry['tagSnapshot'];
 }): Promise<MyScheduleEntry> {
   const updated = editMyScheduleEntry(entry, patch);
   await DB.saveMyScheduleRecord(updated);

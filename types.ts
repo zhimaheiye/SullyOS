@@ -49,6 +49,8 @@ export enum AppID {
   LifeReplay = 'life_replay', // 人生重映 — 私密过去事件预设；角色携聊天上下文与记忆共同进入叙事模拟
   CommunityCommittee = 'community_committee', // 居委会 — 多角色陪伴梳理现实两难，结案默认写回聊天与记忆
   TaskWorkshop = 'task_workshop', // 任务工坊 — 多角色轮流查看共享任务空间，自动来访只留下本机建议
+  Teahouse = 'teahouse',
+  CharacterCardWorkbench = 'character_card_workbench',
   TimeCapsule = 'time_capsule', // 时间胶囊 — 用户与角色写给未来的本机私密胶囊
   MySchedule = 'my_schedule', // 我的日程 — 用户现实时间轴与多角色聊天同步
   Healing = 'healing', // 聊愈 — 独立会话与跨角色共享的用户中心记忆
@@ -56,12 +58,56 @@ export enum AppID {
   MetaClues = 'meta_clues', // Meta 单角色开发中体验
 }
 
+export interface SystemLogContext {
+    /** 应用版本与构建标识，随单条日志导出便于定位构建版本 */
+    build?: string;
+    /** 请求所属功能分类，如 llm / embedding / vector-db / amsg2 / music / tts / backup / mcp 等 */
+    category?: string;
+    /** 失败细分形态：blocked / timeout / offline / mixed-content / bad-url / stream-interrupted / aborted / http-status / console-error / unknown */
+    failureKind?: string;
+    /** 具体子操作，如 提交即时对话 (/instant-chat)、PROPFIND、tools/call:search 等 */
+    operation?: string;
+    method?: string;
+    /** 已脱敏的请求 URL（不含中转令牌、密钥查询参数或账号口令） */
+    url?: string;
+    host?: string;
+    /** 转发通道：direct / proxy-worker / amsg-relay / mcp-proxy / same-origin */
+    via?: string;
+    /** 经由代理或中转时的实际目标上游域名 */
+    upstreamTarget?: string;
+    /** 命中的本地配置来源说明，如「对话 API（预设：OpenRouter）」 */
+    configSource?: string;
+    /** 请求体中的模型标识（仅模型类请求） */
+    model?: string;
+    httpStatus?: number;
+    durationMs?: number;
+    /** 响应头到达耗时（仅已收到响应头后在流式读取阶段中断时存在） */
+    headersMs?: number;
+    /** no-cors 连通性复检结果（异步回填） */
+    reachability?: string;
+    /** 归属信息来源：explicit = 调用点显式传入；ambient = 仅取发起时的前台界面快照 */
+    attributionMode?: 'explicit' | 'ambient';
+    appName?: string;
+    charName?: string;
+    purpose?: string;
+    /** 发起时 -> 失败时的页面可见性，如 visible -> hidden */
+    visibility?: string;
+    /** 请求在飞期间页面是否进入过后台/锁屏 */
+    backgroundedDuringRequest?: boolean;
+    /** 精简后的调用栈入口线索 */
+    caller?: string;
+}
+
 export interface SystemLog {
+    advice?: { title: string; action: string };
     id: string;
     timestamp: number;
+    /** 便于直接阅读的本地时间字符串（含时区偏移） */
+    time?: string;
     type: 'error' | 'network' | 'system';
     source: string;
     message: string;
+    context?: SystemLogContext;
     detail?: string;
 }
 
@@ -209,6 +255,8 @@ export interface OSTheme {
   chatBubbleStyle?: 'modern' | 'flat' | 'outline' | 'shadow' | 'wechat' | 'ios';
   chatMessageSpacing?: 'compact' | 'default' | 'spacious';
   chatShowTimestamp?: 'always' | 'hover' | 'never';
+  /** 消息组末气泡下方（默认）、可见头像正下方，或按 5 分钟分段在上方居中。 */
+  chatTimestampPosition?: 'below' | 'below_avatar' | 'top_center';
   chatHeaderStyle?: 'default' | 'minimal' | 'gradient' | 'wechat' | 'telegram' | 'discord' | 'pixel';
   chatInputStyle?: 'default' | 'rounded' | 'flat' | 'wechat' | 'ios' | 'telegram' | 'discord' | 'pixel';
   chatChromeStyle?: 'soft' | 'flat' | 'floating' | 'pixel';
@@ -223,6 +271,7 @@ export interface OSTheme {
    *  可换色 / 贴图 / 改外形 / 挪位；稳定选择器清单见 ChromeCssEditor。 */
   chatChromeCustomCss?: string;
   /** 心象外观的全局默认值；不包含显示开关或生成提示词。 */
+  chatProfileAppearance?: import('./utils/chatProfileAppearance').ChatProfileAppearance;
   chatPsyche?: import('./utils/psycheAppearance').PsycheAppearance;
   /** 全局默认「白框提示音」：某角色未单独设提示音时回落到这里。src 同角色版（内置 key / 音频直链 / data:audio）。 */
   chatSound?: { src: string; volume?: number };
@@ -300,13 +349,15 @@ export interface VisionApiConfig {
 export type DialogueApiConfig = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'maxTokens' | 'apiType'>;
 
 export interface APIConfig {
-  apiType?: 'openai' | 'anthropic';
+  apiType?: 'openai' | 'openai-official' | 'anthropic';
   /** 私聊单次生成上限；未设置沿用 8000，不改变历史范围。 */
   maxTokens?: number;
   baseUrl: string;
   apiKey: string;
   // 可选识图中转：给不支持 image_url 的主模型补视觉能力。
   visionApi?: VisionApiConfig;
+  /** 心象手动翻译专用；全局共用，未配置时不自动调用对话 API。 */
+  thinkingTranslationApi?: DialogueApiConfig;
   minimaxApiKey?: string;
   minimaxGroupId?: string;
   // 'domestic' → https://api.minimaxi.com (国内站)
@@ -336,7 +387,7 @@ export interface APIConfig {
   //   留空 → 用内置默认（minimaxTts.VOICE_ACTING_GUIDE / fishAudioTts.FISH_VOICE_ACTING_GUIDE）。
   // dateVoice：见面（DateApp）专用的 [v:xxx] 语音情绪规则，与服务商无关、单独一份；
   //   留空 → 用内置默认（datePrompts.DATE_VOICE_GUIDE）。
-  // 在「设置 → 其他 API → 语音提示词」里二次编辑，存 localStorage（随 apiConfig）。
+  // 在「设置 → 语音与写歌 → 语音提示词」里二次编辑，存 localStorage（随 apiConfig）。
   voicePrompts?: {
     minimax?: string;
     fishaudio?: string;
@@ -356,7 +407,26 @@ export interface APIConfig {
 export type ActiveMsg2Mode = 'fixed' | 'auto' | 'prompted';
 export type ActiveMsg2Recurrence = 'none' | 'daily' | 'weekly';
 
+export interface ActiveMsg2CloudProactiveApiConfig {
+  /** Explicit opt-in. When true, an invalid/missing preset fails closed. */
+  enabled: boolean;
+  /** Reference to an existing API preset; the API key is never duplicated into ActiveMsg storage. */
+  presetId?: string;
+  /** Monotonic ownership token used to reject stale async/cross-tab sync work. */
+  revision: number;
+}
+
+export interface ActiveMsg2CloudProactiveApiSync {
+  revision: number;
+  state: 'idle' | 'syncing' | 'synced' | 'partial' | 'error';
+  failed?: number;
+  message?: string;
+  updatedAt: number;
+}
+
 export interface ActiveMsg2GlobalConfig {
+  cloudProactiveApi?: ActiveMsg2CloudProactiveApiConfig;
+  cloudProactiveApiSync?: ActiveMsg2CloudProactiveApiSync;
   /**
    * 全局总开关：false 时保留 Worker 地址、密钥与各角色配置，暂停本机一切向云端的请求与轮询；
    * undefined / true 均为开启（兼容存量配置）。
@@ -494,6 +564,11 @@ export interface ActiveMsg2TaskRecord {
 export interface ActiveMsg2CharacterConfig {
   enabled: boolean;
   /**
+   * 角色关闭「聊天 · 时间感知强化」（timeAwarenessEnabled === false）时，用户是否已明确确认
+   * 接受现实定时与架空剧情时间可能错乱、仍要开启主动消息 2.0。关闭 2.0 或恢复时间感知时清除。
+   */
+  allowWithoutTimeAwareness?: boolean;
+  /**
    * 即时对话按角色单独关。undefined = 跟随全局（全局即时对话开着就默认开）；
    * false = 这个角色的聊天回到本地前台生成。与 enabled（排程开关）互相独立：
    * 可以只排程不即时，也可以只即时不排程。
@@ -502,7 +577,6 @@ export interface ActiveMsg2CharacterConfig {
   /** 多任务清单（用户在面板建的和角色用工具建的并存），见 utils/amsg2Tasks.ts。 */
   tasks?: ActiveMsg2TaskRecord[];
   /** ↓ 角色级共享设置（所有任务共用）。 */
-  maxTokens?: number;
   /**
    * 「我没回的时候，TA 最多连续主动发几条」。0 = 不限；没设 = 默认值
    * （amsgLimits.DEFAULT_MAX_UNANSWERED_SENDS）。管的是角色自己排的后续
@@ -590,6 +664,10 @@ export interface ApiPreset {
 }
 
 export interface CharacterBuff {
+  createdAt?: number;
+  expiresAt?: number;
+  durationMinutes?: number;
+  promptEffect?: string;
   homeBehavior?: {energy:number;approach:number;interaction:number};
   homeBehaviorAt?: number;
   id: string;
@@ -607,6 +685,7 @@ export interface RealtimeConfig {
   // 天气配置
   weatherEnabled: boolean;
   weatherApiKey: string;  // OpenWeatherMap API Key（可选；留空走所选免费源）
+  weatherFreeSourceMigration?: 1;
   weatherFreeSource?: import('./utils/weatherSources').FreeWeatherSource;
   weatherCities?: Record<string, string>; // Per-character override; missing/blank inherits weatherCity.
     weatherCity: string;    // 城市名（如 "北京"、"Beijing"）
@@ -3078,6 +3157,8 @@ export interface CharacterProfile {
   memories: MemoryFragment[];
   refinedMemories?: Record<string, string>;
   activeMemoryMonths?: string[];
+  /** 允许角色自主查阅指定月份的详细记忆，默认开启；关闭同时禁止提示与执行。 */
+  monthlyRecallEnabled?: boolean;
   /** 默认隐藏 ChatApp 的按月 RECALL 指令提示；false 恢复提示，不禁用指令解析。 */
   hideMonthlyRecallPrompt?: boolean;
   
@@ -3099,6 +3180,10 @@ export interface CharacterProfile {
   /** ChatApp visual fields only; filtered through the decoration allowlist. */
   chatAppearance?: Partial<OSTheme>;
   chatDecorationCssIsolated?: boolean;
+  /** Parts this character has selected independently of the global chat whitebox. */
+  chatIndependentParts?: import('./utils/whiteboxParts').WhiteboxPart[];
+  /** Explicitly followed components inside an otherwise isolated outfit. */
+  chatFollowWhiteboxParts?: import('./utils/whiteboxParts').WhiteboxPart[];
   chatBackground?: string;
   contextLimit?: number;
   /** 用户撤回尚未读消息时，角色看到原文的独立概率；缺省为 40，0 表示关闭抓包。 */
@@ -3130,6 +3215,7 @@ export interface CharacterProfile {
   spriteConfig?: SpriteConfig;
   customDateSprites?: string[]; // User-added custom emotion names for date mode (per-character)
   dateLightReading?: boolean;   // Light reading mode for novel/text view in date
+  chatProfileAppearance?: import('./utils/chatProfileAppearance').ChatProfileAppearance;
   dateAppearance?: import('./utils/meetingAppearance').MeetingAppearance;
   dateReadingShowAvatars?: boolean; // Show both participants' avatars beside messages in date reading mode
   dateSkinSets?: SkinSet[];     // Multiple skin sets for portrait mode
@@ -3383,8 +3469,10 @@ export interface CharacterProfile {
     accent?: string;   // 边框/标题点缀
     text?: string;     // 正文颜色
   };
-  /** 用户追加的思考提示词（不替换原生，只在最后追加一段「用户额外要求」） */
+  /** 角色自定义心象提示词。未设置模式的角色默认追加。 */
   thinkingChainCustomPrompt?: string;
+  thinkingChainPromptMode?: 'append' | 'replace';
+  thinkingChainPromptScope?: 'space' | 'character';
   /**
    * 心象卡片的自定义 CSS（叠加在任意风格之上，机制同气泡工坊 customCss）。
    * 选择器限定以 .sully-psyche 开头（子元素类：-card / -title / -preview / -body），
@@ -3419,6 +3507,9 @@ export interface GroupMembershipWindow {
 }
 
 export interface GroupProfile {
+    conversationMode?: 'normal' | 'independent';
+    contextRevision?: string;
+    contextStartMessageId?: number;
     id: string;
     name: string;
     members: string[];
@@ -3469,6 +3560,8 @@ export interface GroupProfile {
 }
 
 export interface GroupTopicBox {
+    contextRevision?: string;
+    conversationMode?: 'normal' | 'independent';
     id: string;
     groupId: string;
     title: string;
@@ -3490,6 +3583,8 @@ export interface CharacterExportData extends Omit<CharacterProfile, 'id' | 'memo
 }
 
 export interface UserProfile {
+    /** 这个用户空间中，跟随共用设置的角色使用的心象提示词。 */
+    thinkingChainPrompt?: { mode?: 'append' | 'replace'; customPrompt?: string };
     wardrobeOutfits?: import('./apps/room3d/chibi/outfitLibrary').SavedOutfit[];
     chibiStudio?: { home3D?: HomeFigureSlot };
     name: string;
@@ -4155,6 +4250,12 @@ export interface TimeCapsuleInviteBatch {
 export type TimeCapsuleRecord = TimeCapsuleEntry | TimeCapsuleSettings | TimeCapsuleInviteBatch;
 
 export type MyScheduleTag = 'study' | 'entertainment' | 'rest' | 'sleep';
+export type MyScheduleEntryTag = MyScheduleTag | `custom:${string}`;
+export interface MyScheduleCustomTag {
+    id: `custom:${string}`;
+    label: string;
+    color: 'sky' | 'rose' | 'lavender' | 'mint' | 'amber';
+}
 
 export interface MyScheduleEntry {
     id: string;
@@ -4167,7 +4268,8 @@ export interface MyScheduleEntry {
     endAt?: number;
     estimatedTime?: boolean;
     /** 时间用途标签；旧记录为空时保持未分类白色卡片。 */
-    tag?: MyScheduleTag;
+    tag?: MyScheduleEntryTag;
+    tagSnapshot?: MyScheduleCustomTag;
     recipientCharIds: string[];
     messageIdsByCharId: Record<string, number>;
     createdAt: number;
@@ -4193,6 +4295,8 @@ export interface MyScheduleEntry {
 }
 
 export interface MyScheduleSettings {
+    customTags?: MyScheduleCustomTag[];
+    disabledTags?: MyScheduleEntryTag[];
     id: 'settings';
     kind: 'settings';
     selectedCharIds: string[];
@@ -5112,6 +5216,7 @@ export interface Message {
 }
 
 export interface EmojiCategory {
+    personalOnly?: boolean;
     id: string;
     name: string;
     isSystem?: boolean;
@@ -5119,6 +5224,10 @@ export interface EmojiCategory {
 }
 
 export interface Emoji {
+    /** Original link retained when a personal backup replaces a cached URL with a local blob. */
+    backupSourceUrl?: string;
+    contentHash?: string;
+    builtIn?: boolean;
     name: string;
     url: string;
     categoryId?: string;
@@ -5134,6 +5243,7 @@ export interface FullBackupData {
     friendFeedMedia?: import('./utils/activityBackup').FriendFeedMediaBackup;
     /** Text records stored in assets; restore only this allowlisted subset. */
     activityTextAssets?: import('./utils/activityBackup').ActivityTextAsset[];
+    helpDeskHistory?: import('./utils/sullyHelpHistory').HelpRecord[];
     /** 纯文字备份单独携带收藏索引，不覆盖整个资源库。 */
     contentFavoritesIndex?: unknown;
     timestamp: number;
@@ -5151,6 +5261,8 @@ export interface FullBackupData {
      * 的 exportAmsg2GlobalConfig）。角色身上那份 activeMsg2Config 跟着 characters 走。
      */
     amsg2GlobalConfig?: ActiveMsg2GlobalConfig;
+    /** Personal backup: saved provider/keys, hidden regions and this user's audience; never live coordinates. */
+    userLocationSettings?: import('./utils/userLocationPrivacy').UserLocationConfig;
     apiPresets?: ApiPreset[];
     availableModels?: string[];
     realtimeConfig?: RealtimeConfig;  // 实时感知配置（天气/新闻/Notion）
@@ -5214,6 +5326,8 @@ export interface FullBackupData {
     communityCommitteeSessions?: CommunityCommitteeSession[]; // 居委会：现实两难、逐轮倾诉、总结与写回进度
     podcastRecords?: import('./utils/podcast/platform').PodcastRecord[];
     taskWorkshopRecords?: TaskWorkshopRecord[]; // 任务工坊：任务盒、工具箱、来访便签与前台轮转设置
+    characterCardWorkbenches?: import('./utils/characterCardWorkbenchModel').Workbench[];
+    newYearCourtyardSessions?: import('./utils/newYearCourtyard').CourtyardSession[];
     timeCapsuleRecords?: TimeCapsuleRecord[];    // 时间胶囊：用户/角色胶囊与前台轮转设置
     portableLocalSettings?: Record<string, string>;
     systemModelFiles?: import('./utils/systemModelFiles').SystemModelFile[];
@@ -5349,6 +5463,7 @@ export interface FullBackupData {
     chatTranslateEnabledByChar?: Record<string, boolean>;
     chatTranslateExpandedByChar?: Record<string, boolean>;
     chatTranslateStyleByChar?: Record<string, 'bubble' | 'subtitle'>;
+    chatSubtitleByChar?: Record<string, import('./utils/chatTranslationStyle').ChatSubtitleSettings>;
     chatArchivePrompts?: any;
     journalDefaultTemplate?: { mode?: 'builtin' | 'custom' | 'blank'; customText?: string };
     chatActiveArchivePromptId?: string;
@@ -5421,6 +5536,8 @@ export interface CloudBackupFile {
     statusMessage?: string;
     /** Expected GitHub asset sizes, in the same order as the ids encoded in href. */
     partSizes?: number[];
+    /** GitHub asset digests (`sha256:…`), same order as partSizes; missing where GitHub reports none. */
+    partDigests?: (string | undefined)[];
 }
 
 // --- GUIDEBOOK (攻略本) APP TYPES ---

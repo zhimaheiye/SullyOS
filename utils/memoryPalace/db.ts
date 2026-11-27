@@ -1,3 +1,5 @@
+import type { GroupProfile } from '../../types';
+import { groupRevision, isIndependentGroup } from '../groupChat/mode';
 /**
  * Memory Palace — IndexedDB CRUD 操作
  *
@@ -121,20 +123,30 @@ function syncNodeMetadataToRemote(node: MemoryNode): void {
 
 export const MemoryNodeDB = {
     /** A vectorized batch is all-or-nothing: never expose new text with missing/old vectors. */
-    saveVectorizedMany: async (entries: { node: MemoryNode; vector: MemoryVector }[]): Promise<void> => {
+    saveVectorizedMany: async (entries: { node: MemoryNode; vector: MemoryVector }[], groupGuard?: GroupProfile): Promise<void> => {
         if (!entries.length) return;
         const db = await openDB();
         await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction([STORE_MEMORY_NODES, STORE_MEMORY_VECTORS], 'readwrite');
+            const tx = db.transaction([STORE_MEMORY_NODES, STORE_MEMORY_VECTORS, ...(groupGuard ? ['groups'] : [])], 'readwrite');
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error || new Error('记忆和向量保存已回滚'));
-            try {
-                for (const { node, vector } of entries) {
-                    tx.objectStore(STORE_MEMORY_NODES).put(node);
-                    tx.objectStore(STORE_MEMORY_VECTORS).put({ ...vector, vector: vecForStorage(vector.vector) });
-                }
-            } catch (error) { tx.abort(); reject(error); }
+            const write = () => {
+                try {
+                    for (const { node, vector } of entries) {
+                        tx.objectStore(STORE_MEMORY_NODES).put(node);
+                        tx.objectStore(STORE_MEMORY_VECTORS).put({ ...vector, vector: vecForStorage(vector.vector) });
+                    }
+                } catch (error) { tx.abort(); reject(error); }
+            };
+            if (groupGuard) {
+                const request = tx.objectStore('groups').get(groupGuard.id);
+                request.onsuccess = () => {
+                    const current = request.result as GroupProfile | undefined;
+                    if (!current || isIndependentGroup(current) || groupRevision(current) !== groupRevision(groupGuard)) { tx.abort(); return; }
+                    write();
+                };
+            } else write();
         });
         bm25Index.onNodesSaved(entries.map(entry => entry.node));
         for (const charId of new Set(entries.map(entry => entry.node.charId))) notifyMemoryNodesChanged(charId);
@@ -373,6 +385,31 @@ function isLegacyVec(vec: unknown): boolean {
 }
 
 // ─── MemoryVector CRUD ────────────────────────────────
+
+/** Snapshot keys only. Read each upload page with its matching nodes in a single transaction. */
+export async function getUploadKeys(): Promise<IDBValidKey[]> {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const req = db.transaction(STORE_MEMORY_VECTORS).objectStore(STORE_MEMORY_VECTORS).getAllKeys();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+
+export async function getUploadPage(keys: IDBValidKey[]): Promise<(MemoryVector & { node: MemoryNode })[]> {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_MEMORY_VECTORS, STORE_MEMORY_NODES]);
+        const pairs = keys.map(key => ({
+            vector: tx.objectStore(STORE_MEMORY_VECTORS).get(key),
+            node: tx.objectStore(STORE_MEMORY_NODES).get(key),
+        }));
+        tx.oncomplete = () => resolve(pairs.flatMap(({ vector, node }) =>
+            vector.result && node.result && (!vector.result.charId || vector.result.charId === node.result.charId)
+                ? [{ ...vector.result, node: node.result, charId: node.result.charId }] : []));
+        tx.onabort = () => reject(tx.error || new Error('读取本地向量失败'));
+    });
+}
 
 export const MemoryVectorDB = {
     save: async (vec: MemoryVector) => {

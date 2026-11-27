@@ -77,7 +77,7 @@ import { vectorizeAndStore, checkModelConsistency, rebuildAllVectors } from './v
 import { buildLinks, strengthenCoActivated } from './links';
 import { hybridSearch } from './hybridSearch';
 import { getEmbeddings } from './embedding';
-import { isRemoteSearchBroken } from './vectorSearch';
+import { canSearchRemote } from './vectorSearch';
 import { spreadActivation } from './activation';
 import { applyPriming, checkRumination } from './priming';
 import { expandAndFormat } from './formatter';
@@ -376,6 +376,8 @@ function splitLastTurnQueries(messages: Message[]): {
  * @param queryOverride App 自定义上下文（场景、题目等），会与最近一轮对话拼接后一起检索
  */
 export interface RecallRetrievalOptions {
+    readOnly?: boolean;
+    onRecallReceipt?: (ids: string[]) => void;
     explicitEntityAnalysis?: ExplicitEntityAnalysis;
     /** 预留 Resolver 补救 query：只增加检索支路，不替换原始 user spikes。 */
     recallPlan?: RecallPlan;
@@ -646,9 +648,7 @@ export async function retrieveMemories(
                 ...(contextQueryTrimmed ? [contextQuery] : []),
                 ...(doRerank ? [joinedUserQuery] : []),
             ];
-            const useRemoteVector = !!(
-                remoteVectorConfig?.enabled && remoteVectorConfig.initialized && !isRemoteSearchBroken()
-            );
+            const useRemoteVector = await canSearchRemote(remoteVectorConfig, charId);
             const [queryVectors, allNodes, allVectors, allEventBoxes] = await Promise.all([
                 tRetrieve(`getEmbeddings(${queriesToEmbed.length})`, 'NET', getEmbeddings(queriesToEmbed, embeddingConfig)),
                 tRetrieve('MemoryNodeDB.getByCharId', 'IDB', MemoryNodeDB.getByCharId(charId)),
@@ -816,9 +816,7 @@ export async function retrieveMemories(
             console.log(`🏰 [Retrieve] 多路检索汇总：${effectiveSpikes.length} 个原始 spike + ${routerSpikes.length} 个 Resolver 补救 query + ${contextResults.length > 0 ? 'context' : '无 context'} → 合并 top ${results.length}`);
         } else {
             // 冷启动兜底：仅用 fallback 单 query
-            const useRemoteVector = !!(
-                remoteVectorConfig?.enabled && remoteVectorConfig.initialized && !isRemoteSearchBroken()
-            );
+            const useRemoteVector = await canSearchRemote(remoteVectorConfig, charId);
             // 先 fire fallback 主搜 + rerank pipeline，两个独立管线并行
             const fallbackSearchPromise = hybridSearch(fallbackQuery, charId, embeddingConfig, FINAL_TOP_K, remoteVectorConfig);
             if (doRerank) {
@@ -1048,7 +1046,7 @@ export async function retrieveMemories(
         // 6+7. 更新访问记录 + 共同激活加强（并发写 IDB）
         const writeT0 = performance.now();
         const retrievedIds = results.map(r => r.node.id);
-        await Promise.all([
+        if (!recallOptions?.readOnly) await Promise.all([
             ...retrievedIds.map(id => MemoryNodeDB.touchAccess(id)),
             retrievedIds.length >= 2 ? strengthenCoActivated(retrievedIds.slice(0, 5)) : Promise.resolve(),
         ]);
@@ -1097,7 +1095,7 @@ export async function retrieveMemories(
                 console.groupEnd();
 
                 // touch 一下让 rerank 选中的也走 accessCount / lastAccessedAt 更新（并发）
-                await Promise.all(rerankPicks.map(p => MemoryNodeDB.touchAccess(p.sm.node.id)));
+                if (!recallOptions?.readOnly) await Promise.all(rerankPicks.map(p => MemoryNodeDB.touchAccess(p.sm.node.id)));
 
                 // 追加到 results；formatter 的 MAX_OUTPUT_ITEMS 上调到 15 + N
                 // 不改 finalScore：保留 rerank pick 自己 hybridSearch 里的原始分，
@@ -1115,7 +1113,7 @@ export async function retrieveMemories(
         const anticipations = await tRetrieve('AnticipationDB.getByCharId', 'IDB', AnticipationDB.getByCharId(charId));
 
         // 10. 格式化
-        const formatted = await tRetrieve('expandAndFormat', 'IDB', expandAndFormat(results, charId, anticipations, userName, formatterCap, { omitDates: recallOptions?.omitDates }));
+        const formatted = await tRetrieve('expandAndFormat', 'IDB', expandAndFormat(results, charId, anticipations, userName, formatterCap, { omitDates: recallOptions?.omitDates, onRecallReceipt: recallOptions?.onRecallReceipt }));
 
         // ── 汇总打印 ──
         const perfTotal = Math.round(performance.now() - perfRetrieveT0);
@@ -1183,7 +1181,7 @@ export async function injectMemoryPalace(
     recentMessages?: Message[],
     queryHint?: string,
     userName?: string,
-    traceContext?: { entryPoint?: RecallEntryPoint; formatterMaxOutputItems?: number; omitDates?: boolean },
+    traceContext?: { onRecallReceipt?: (ids: string[]) => void; entryPoint?: RecallEntryPoint; formatterMaxOutputItems?: number; omitDates?: boolean; readOnly?: boolean },
 ): Promise<RecallTrace> {
     const hadPreviousMemory = Boolean(char.memoryPalaceInjection);
     const hadPreviousRoomPlates = Boolean(char.roomPlatesInjection);
@@ -1215,7 +1213,17 @@ export async function injectMemoryPalace(
     }
 
     let explicitEntityAnalysis: ExplicitEntityAnalysis | undefined;
-    const interactiveRecall = isChatConversationEntry(trace.entryPoint) || trace.entryPoint === 'collaboration';
+    const proactiveRecall = trace.entryPoint === 'proactive_chat';
+    const interactiveRecall = isChatConversationEntry(trace.entryPoint) || trace.entryPoint === 'collaboration' || proactiveRecall;
+    // 主动消息通常在角色已经回复后打包。只为分析回看最后一轮真实用户发言；
+    // 检索和最终历史仍使用完整可见范围，不丢掉角色回复，也不回读水位线外原文。
+    let analysisMessages = recentMessages || [];
+    if (proactiveRecall) {
+        let end = analysisMessages.length - 1;
+        while (end >= 0 && (analysisMessages[end].role !== 'user'
+            || analysisMessages[end].metadata?.proactiveHint)) end -= 1;
+        analysisMessages = analysisMessages.slice(0, end + 1);
+    }
     if (!trace.featureFlagsSnapshot.recallRouter) {
         trace.explicitEntityRecall = { status: 'disabled' };
         trace.eventBoxMetadataRecall = { status: 'disabled' };
@@ -1227,7 +1235,7 @@ export async function injectMemoryPalace(
     } else {
         trace.eventBoxMetadataRecall = { status: 'no_query' };
         const explicitStartedAt = performance.now();
-        explicitEntityAnalysis = analyzeExplicitEntitySignals(recentMessages || [], char.name, userName);
+        explicitEntityAnalysis = analyzeExplicitEntitySignals(analysisMessages, char.name, userName);
         trace.stages.push({
             name: 'explicit_signal',
             durationMs: Math.round(performance.now() - explicitStartedAt),
@@ -1246,7 +1254,7 @@ export async function injectMemoryPalace(
 
         const analyzerStartedAt = performance.now();
         const analysis = analyzeLocalContext(
-            recentMessages || [],
+            analysisMessages,
             char.name,
             userName,
             explicitEntityAnalysis.hasSignals,
@@ -1279,7 +1287,7 @@ export async function injectMemoryPalace(
     } else {
         const interactionStartedAt = performance.now();
         const interaction = analyzeUserInteraction(
-            recentMessages || [],
+            analysisMessages,
             char.interactionAccommodation,
             char.name,
             userName,
@@ -1312,14 +1320,14 @@ export async function injectMemoryPalace(
         let depth: ReturnType<typeof analyzeDeepEngagement> | ReturnType<typeof analyzeConversationEngagement>;
         try {
             depth = legacyRequested
-                ? analyzeDeepEngagement(recentMessages || [], char.name, userName)
-                : analyzeConversationEngagement(char.id, recentMessages || [], char.name, userName);
+                ? analyzeDeepEngagement(analysisMessages, char.name, userName)
+                : analyzeConversationEngagement(char.id, analysisMessages, char.name, userName, { persist: !proactiveRecall });
         } catch (error) {
             // M3 是质量增强层。v2 状态损坏或边界输入出错时，当轮回退旧分析，不能阻断聊天。
             console.warn('[ConversationEngagement] v2 failed, falling back to legacy depth:', error);
-            clearConversationEngagementState(char.id);
+            if (!proactiveRecall) clearConversationEngagementState(char.id);
             engine = 'legacy_depth';
-            depth = analyzeDeepEngagement(recentMessages || [], char.name, userName);
+            depth = analyzeDeepEngagement(analysisMessages, char.name, userName);
         }
         trace.deepEngagement = {
             status: depth.analyzable ? 'observed' : 'no_signal',
@@ -1409,7 +1417,7 @@ export async function injectMemoryPalace(
             getRemoteVectorConfig(),
             char.name,
             telemetry => { retrievalTelemetry = telemetry; },
-            { explicitEntityAnalysis, formatterMaxOutputItems: traceContext?.formatterMaxOutputItems, omitDates: traceContext?.omitDates },
+            { explicitEntityAnalysis, onRecallReceipt: traceContext?.onRecallReceipt, formatterMaxOutputItems: traceContext?.formatterMaxOutputItems, omitDates: traceContext?.omitDates, readOnly: traceContext?.readOnly },
         );
         if (context || !legacyCompatibilityMode) {
             char.memoryPalaceInjection = context || '';
@@ -1681,6 +1689,13 @@ export async function getMemoryPalaceOneShotPendingCount(
 
 /** 并发锁：防止多次 AI 回复同时触发 processNewMessages 产生竞态 */
 const processingLocks = new Set<string>();
+
+/** A turn replacement and an archive must not operate on different versions of the same reply. */
+export function lockMemoryForTurnRevision(charId: string): (() => void) | null {
+    if (processingLocks.has(charId)) return null;
+    processingLocks.add(charId);
+    return () => { processingLocks.delete(charId); };
+}
 
 /**
  * 缓冲区机制处理聊天消息：

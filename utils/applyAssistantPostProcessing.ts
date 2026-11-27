@@ -604,6 +604,22 @@ export interface PostProcessCtx {
 /**
  * skipSecondPassLLM=false + directives=[] 时是本地 fetch 路径的默认形态。
  */
+const SECOND_PASS_TAGS: ReadonlyArray<[kind: string, re: RegExp]> = [
+    ['RECALL', /\[\[RECALL:\s*\d{4}[-/年]\d{1,2}\]\]/g],
+    ['SEARCH', /\[\[SEARCH:\s*.+?\]\]/g],
+    ['READ_DIARY', /\[\[READ_DIARY:\s*.+?\]\]/g],
+    ['FS_READ_DIARY', /\[\[FS_READ_DIARY:\s*.+?\]\]/g],
+    ['READ_NOTE', /\[\[READ_NOTE:\s*.+?\]\]/g],
+    ['XHS_SEARCH', /\[\[XHS_SEARCH:\s*.+?\]\]/g],
+    ['XHS_BROWSE', /\[\[XHS_BROWSE(?::\s*.+?)?\]\]/g],
+    ['XHS_MY_PROFILE', /\[\[XHS_MY_PROFILE\]\]/g],
+    ['XHS_DETAIL', /\[\[XHS_DETAIL:\s*.+?\]\]/g],
+];
+/** 各类回连标签出现的次数（没有的不列）。 */
+const countSecondPassTags = (text: string): Record<string, number> => Object.fromEntries(
+    SECOND_PASS_TAGS.map(([kind, re]) => [kind, text.match(re)?.length ?? 0] as const).filter(([, n]) => n > 0),
+);
+export const hasSecondPassTag = (text: string): boolean => Object.keys(countSecondPassTags(text)).length > 0;
 export async function applyAssistantPostProcessing(
     rawAiContent: string,
     ctx: PostProcessCtx,
@@ -1055,16 +1071,7 @@ export async function applyAssistantPostProcessing(
     // 之后各分支正常跑功能 + 二轮; 末尾再展示 B。若分支因未配置等原因没真正发起二轮 (data 不变),
     // 末尾会跳过重复渲染 (见下方收尾)。
     if (!skipSecondPassLLM) {
-        const willRegenerate =
-            /\[\[RECALL:\s*\d{4}[-/年]\d{1,2}\]\]/.test(aiContent)
-            || /\[\[SEARCH:\s*.+?\]\]/.test(aiContent)
-            || /\[\[READ_DIARY:\s*.+?\]\]/.test(aiContent)
-            || /\[\[FS_READ_DIARY:\s*.+?\]\]/.test(aiContent)
-            || /\[\[READ_NOTE:\s*.+?\]\]/.test(aiContent)
-            || /\[\[XHS_SEARCH:\s*.+?\]\]/.test(aiContent)
-            || /\[\[XHS_BROWSE(?::\s*.+?)?\]\]/.test(aiContent)
-            || /\[\[XHS_MY_PROFILE\]\]/.test(aiContent)
-            || /\[\[XHS_DETAIL:\s*.+?\]\]/.test(aiContent);
+        const willRegenerate = hasSecondPassTag(aiContent);
         if (willRegenerate) await replyStep(async () => renderLeadIn(aiContent));
     }
 

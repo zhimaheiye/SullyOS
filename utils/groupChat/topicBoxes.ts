@@ -1,3 +1,4 @@
+import { currentGroupBoxes, groupRevision, isIndependentGroup } from './mode';
 import type { CharacterProfile, GroupProfile, GroupTopicBox, Message } from '../../types';
 import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { messageLogText } from './format';
@@ -80,7 +81,7 @@ ${memberProfiles}
 1. 使用客观第三人称，准确区分每个发言者，不站在任何单一角色视角。
 2. 保留关键话题、约定、冲突、共同经历、群内梗和情绪变化；不要逐句复述。
 3. 标题 6–18 字；总结 100–500 字。琐碎内容可以简短，但不能编造。
-4. 这张盒子只会进入上述当时可见成员的角色上下文，并作为卡片送到这些成员私聊。
+4. ${isIndependentGroup(group) ? '本群是虚构独立混聊，只保存本群话题连续性，不代表真实经历，不投递私聊或角色记忆。' : '这张盒子只会进入上述当时可见成员的角色上下文，并作为卡片送到这些成员私聊。'}
 5. 严格只输出 JSON：{"title":"...","summary":"..."}
 群聊原文：
 ${logs.slice(0, 30000)}`;
@@ -88,14 +89,14 @@ ${logs.slice(0, 30000)}`;
 
 export function buildGroupTopicContext(group: GroupProfile, memberId?: string): string {
     const deliveredTo = (box: GroupTopicBox) => box.deliveredMemberIds || group.members;
-    const boxes = (group.topicBoxes || []).filter(box => !memberId || deliveredTo(box).includes(memberId));
+    const boxes = currentGroupBoxes(group).filter(box => !memberId || deliveredTo(box).includes(memberId));
     if (boxes.length === 0) return '';
     const body = boxes.slice(-20).map(box => memberId
         ? `- 【${box.title}】${box.summary}`
         : `- 【${box.title}｜仅这些角色可见：${deliveredTo(box).join('、')}】${box.summary}`
     ).join('\n');
     const scope = memberId
-        ? '以下是该角色亲历过的群聊归档；需要时自然承接，不要逐条复述。'
+        ? (isIndependentGroup(group) ? '以下仅为本群虚构话题连续性，不是现实亲历。' : '以下是该角色亲历过的群聊归档；需要时自然承接，不要逐条复述。')
         : '以下是导演私有归档。每个角色只能使用标注为自己可见的盒子，严禁把其他范围的信息泄漏给该角色。';
     return `\n### 【${group.name} · 群聊话题盒】\n${scope}\n${body}\n`;
 }
@@ -111,6 +112,8 @@ export function makeGroupTopicBox(
     return {
         id: `group-topic-${now}-${Math.random().toString(36).slice(2, 7)}`,
         groupId: group.id,
+        contextRevision: groupRevision(group),
+        conversationMode: group.conversationMode || 'normal',
         title: title.trim() || '一段群聊回忆',
         summary: summary.trim(),
         sourceStartMessageId: batch[0].id,

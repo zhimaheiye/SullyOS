@@ -1,3 +1,4 @@
+import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readSARClubState, sarRoomView } from './vrWorld/sarClub';
 import { ANNIVERSARY_SEEN_KEY } from './anniversaryGifts';
@@ -30,14 +31,14 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
  * 这条硬约束。想知道大家在用什么模型是真的，但收不了。
  */
 
-import type { APIConfig, CloudBackupConfig, CharacterProfile, OSTheme, RealtimeConfig } from '../types';
+import type { APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
 import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
 import { isStandaloneDisplayMode } from './iosStandalone';
-import { loadMcpServers, getMcpUseNativeTools } from './mcpClient';
+import { loadMcpServers, getMcpUseNativeTools, getMcpAllowCloudDestructive } from './mcpClient';
 import { getLuckinToken, isLuckinEnabled } from './luckinMcpClient';
 import { getMcdToken, isMcdEnabled } from './mcdMcpClient';
 import { getPendingTasks, isAmsg2EnabledForChar } from './amsg2Tasks';
@@ -102,6 +103,7 @@ export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,
 ): Record<string, string> {
+    const timePosition = (activeChar?.chatFineTune?.enabled !== false && activeChar?.chatAppearance?.chatTimestampPosition) || theme.chatTimestampPosition;
     return {
         // ── 桌面 ──
         桌面皮肤: presetOrCustom(theme.skin ?? 'default', ['default','animalcrossing','mobilegame','tamagotchi','companion','homely']),
@@ -123,6 +125,7 @@ export function collectAppearance(
         输入栏样式: theme.chatInputStyle ?? 'default',
         聊天背景: theme.chatBackgroundStyle ?? 'plain',
         消息间距: theme.chatMessageSpacing ?? 'default',
+        消息时间位置: enumOrCustom(timePosition, ['below', 'below_avatar', 'top_center'], 'below'),
         时间戳显示: theme.chatShowTimestamp ?? 'always',
         顶栏对齐: theme.chatHeaderAlign ?? 'left',
         顶栏密度: theme.chatHeaderDensity ?? 'default',
@@ -199,15 +202,17 @@ function builtinSullyQuality(characters: CharacterProfile[]): string {
 export function collectCharSettings(
     characters: CharacterProfile[],
     activeCharacterId: string | null | undefined,
+    user?: Pick<UserProfile, 'thinkingChainPrompt'>,
 ): Record<string, string> {
     const c = characters.find(x => x.id === activeCharacterId) ?? characters[0];
     const anyOn = (pick: (ch: CharacterProfile) => boolean | undefined, defaultOn = false) =>
         anyCharToggle(characters.map(pick), defaultOn);
     const now = Date.now();
-    return {
+    const fields: Record<string, string> = {
         // ── 开关：默认关的，问有没有人开过 ──
         '3D家园角色数': bucketFewCount(characters.filter(x => x.home3D?.rooms?.length).length),
         记忆宫殿: anyOn(x => x.memoryPalaceEnabled),
+        表情看图: anyOn(x => x.stickerVision),
         聊天显示备注: anyOn(x => x.chatShowRemark === true),
         自动归档: anyOn(x => x.autoArchiveEnabled),
         思考过程: anyOn(x => x.showThinkingChain),
@@ -278,6 +283,10 @@ export function collectCharSettings(
             characters.filter(x => x.companionAvatar?.source && x.companionAvatar.source !== 'model').length,
         ),
     };
+    const thinking = getThinkingChainSettings(c, user);
+    if (thinking.mode === 'replace') fields.心象提示词模式 = '替换';
+    if (thinking.scope === 'character') fields.心象提示词范围 = '仅当前角色';
+    return fields;
 }
 
 /**
@@ -502,6 +511,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         连通的MCP服务器: bucketFewCount(mcpServers.filter(s => (s.tools?.length ?? 0) > 0).length),
         // 关掉了就是退回文字兼容模式，本身是「模型不支持 function calling」的信号。
         MCP原生工具调用: getMcpUseNativeTools() ? '开' : '关',
+        // 用户有没有放开「云端不经确认执行破坏性工具」。
+        MCP云端破坏性工具: onOff(getMcpAllowCloudDestructive()),
         QQ桥接: triState(hasLocalValue('qqBridge:wsUrl'), isLocalFlagOn('qqBridge:enabled', '1')),
 
         // ── 数据与备份 ──

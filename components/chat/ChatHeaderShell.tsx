@@ -1,3 +1,4 @@
+import { getActiveBuffsAt } from '../../utils/emotionLifecycle';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CaretLeft, Lightning, Stop } from '@phosphor-icons/react';
@@ -98,7 +99,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     chromeStyle = 'soft',
     acnh = false,
 }) => {
-    const buffs: CharacterBuff[] = hideBuffs ? [] : (activeCharacter.activeBuffs || []);
+    const buffs: CharacterBuff[] = hideBuffs ? [] : (getActiveBuffsAt(activeCharacter.activeBuffs, Date.now()));
     const [openBuff, setOpenBuff] = useState<CharacterBuff | null>(null);
     const [isBuffListExpanded, setIsBuffListExpanded] = useState(false);
     const [confirmDeleteBuff, setConfirmDeleteBuff] = useState<CharacterBuff | null>(null);
@@ -441,12 +442,12 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
 
                 </div>
             ) : (
-                <div className="flex items-center gap-3 w-full">
+                <div className="sully-chat-header-row flex items-center gap-3 w-full">
                     <button onClick={onClose} className={`sully-chat-back p-2 -ml-2 ${iconButtonClass}`}>
                         <CaretLeft className="w-5 h-5" weight="bold" />
                     </button>
 
-                    <div onClick={onShowCharsPanel} className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer">
+                    <div onClick={onShowCharsPanel} className="sully-chat-identity flex-1 min-w-0 flex items-center gap-3 cursor-pointer">
                         {renderStandardInfo()}
                     </div>
 

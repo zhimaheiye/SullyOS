@@ -72,6 +72,8 @@ const DebateApp = lazyApp(() => import('../apps/DebateApp'));
 const LifeReplayApp = lazyApp(() => import('../apps/LifeReplayApp'));
 const HealingApp = lazyApp(() => import('../apps/HealingApp'));
 const TaskWorkshopApp = lazyApp(() => import('../apps/TaskWorkshopApp'));
+const TeahouseApp = lazyApp(() => import('../apps/TeahouseApp'));
+const CharacterCardWorkbench = lazyApp(() => import('../apps/CharacterCardWorkbench'));
 const TimeCapsuleApp = lazyApp(() => import('../apps/TimeCapsuleApp'));
 const XiaoyuzhouApp = lazyApp(() => import('../apps/XiaoyuzhouApp'));
 const CreationBatchApp = lazyApp(() => import('../apps/CreationBatchApp'));
@@ -118,6 +120,8 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.LifeReplay]: LifeReplayApp,
   [AppID.Healing]: HealingApp,
   [AppID.TaskWorkshop]: TaskWorkshopApp,
+  [AppID.Teahouse]: TeahouseApp,
+  [AppID.CharacterCardWorkbench]: CharacterCardWorkbench,
   [AppID.TimeCapsule]: TimeCapsuleApp,
   [AppID.MySchedule]: MyScheduleApp,
   [AppID.Xiaoyuzhou]: XiaoyuzhouApp,
@@ -918,6 +922,11 @@ const PhoneShell: React.FC = () => {
     });
   }, [theme.wallpaper]);
 
+  const [workbenchOpened, setWorkbenchOpened] = useState(false);
+  useEffect(() => {
+    if (activeApp === AppID.CharacterCardWorkbench) setWorkbenchOpened(true);
+  }, [activeApp]);
+
   // 冷启动：先放「世界入场」cinematic（数据没就绪时它持续呼吸等待，绝不出现 spinner）。
   // BootSequence 在「数据就绪 + 停留够时长」后推进退场，再交还控制权给下方的锁屏/桌面。
   if (!bootDone && bootAnimationEnabled) {
@@ -1070,6 +1079,8 @@ const PhoneShell: React.FC = () => {
       case AppID.LifeReplay: return <LifeReplayApp />;
       case AppID.Healing: return <HealingApp />;
       case AppID.TaskWorkshop: return <TaskWorkshopApp />;
+      case AppID.Teahouse: return <TeahouseApp />;
+      case AppID.CharacterCardWorkbench: return null;
       case AppID.TimeCapsule: return <TimeCapsuleApp />;
       case AppID.Xiaoyuzhou: return <XiaoyuzhouApp />;
       case AppID.SideStoryBatch: return <CreationBatchApp kind="story" />;
@@ -1170,6 +1181,13 @@ const PhoneShell: React.FC = () => {
           <StatusBar />
           
           {/* 通话条跟随安全区和状态栏高度，避免被灵动岛遮挡；无安全区时保留原来的顶部间距。 */}
+          {(workbenchOpened || activeApp === AppID.CharacterCardWorkbench) && (
+            <AppErrorBoundary onCloseApp={closeApp} resetKey={activeApp}>
+              <Suspense fallback={activeApp === AppID.CharacterCardWorkbench ? <AppLoadingFallback onReturn={closeApp} /> : null}>
+                <CharacterCardWorkbench />
+              </Suspense>
+            </AppErrorBoundary>
+          )}
           {suspendedCall && activeApp !== AppID.Call && (
             <button
               onClick={resumeCall}

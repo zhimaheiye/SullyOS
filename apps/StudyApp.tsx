@@ -29,6 +29,7 @@ import {
     validateOrganizerProposal,
 } from '../utils/studyKnowledge';
 import { requestKnowledgeOrganizerProposal } from '../utils/studyKnowledgeOrganizer';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 type KatexLike = {
     renderToString: (latex: string, options: any) => string;
@@ -486,7 +487,14 @@ const StudyApp: React.FC = () => {
         addToast('自习室 API 已保存', 'success');
     };
 
-    const clearStudyApi = () => {
+    const clearStudyApi = async () => {
+        const confirmed = await requestConfirm({
+            title: '清除自习室专用 API？',
+            message: '清除后将恢复使用全局 API 设置。',
+            confirmText: '清除',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
         setStudyApi({});
         setLocalStudyUrl('');
         setLocalStudyKey('');
@@ -515,7 +523,15 @@ const StudyApp: React.FC = () => {
         addToast('预设已保存', 'success');
     };
 
-    const deletePreset = (id: string) => {
+    const deletePreset = async (id: string) => {
+        const preset = tutorPresets.find(p => p.id === id);
+        const confirmed = await requestConfirm({
+            title: '删除讲课预设？',
+            message: preset ? `确定删除预设「${preset.name}」吗？` : '确定删除这条提示词预设吗？',
+            confirmText: '删除',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
         savePresets(tutorPresets.filter(p => p.id !== id));
     };
 
@@ -912,8 +928,18 @@ You are now acting as a private tutor for ${userProfile.name}.
     };
 
     // Regenerate Logic
-    const handleRegenerateChapter = () => {
+    const handleRegenerateChapter = async () => {
         if (!activeCourse) return;
+        const chapter = activeCourse.chapters[activeCourse.currentChapterIndex];
+        if (chapter?.content) {
+            const confirmed = await requestConfirm({
+                title: '重新生成本章讲解？',
+                message: `「${chapter.title}」已有的黑板讲解内容将被替换。`,
+                confirmText: '重新生成',
+                variant: 'warning',
+            });
+            if (!confirmed) return;
+        }
         trackEvent('重新生成本章讲解');
         handleTeach(activeCourse, activeCourse.currentChapterIndex, true);
     };
@@ -1528,6 +1554,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         <p className="text-xs text-red-400">试卷和锐评内容将被永久删除。</p>
                     </div>
                 </Modal>
+                {confirmDialog}
             </div>
         );
     }
@@ -1658,6 +1685,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         返回课堂
                     </button>
                 </div>
+                {confirmDialog}
             </div>
         );
     }
@@ -1768,6 +1796,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         </div>
                     </>
                 ) : null}
+                {confirmDialog}
             </div>
         );
     }
@@ -2009,6 +2038,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         <p className="text-xs text-red-400">{isKnowledgeCourse(deleteTarget) ? '删除后无法恢复；其它知识节点不会被删除。' : '删除后无法恢复，学习进度将丢失。'}</p>
                     </div>
                 </Modal>
+                {confirmDialog}
             </div>
         );
     }
@@ -2159,6 +2189,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     </div>
                 </div>
             </Modal>
+            {confirmDialog}
         </div>
     );
 };

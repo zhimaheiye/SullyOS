@@ -9,7 +9,7 @@ import {syncHomeSharedMessages} from './homeSharedMessageBridge';
 /** Persist the room journal and its shared-history projection atomically, as DateApp does for messages.
  * String input migrates only the stored character, never a stale React snapshot.
  */
-export function persistCharacterWithHomeMessages(db:IDBDatabase,input:CharacterProfile|string,onInsert:(tx:IDBTransaction,charId:string,id:number)=>void):Promise<void>{
+export function persistCharacterWithHomeMessages(db:IDBDatabase,input:CharacterProfile|string,onInsert:(tx:IDBTransaction,charId:string,id:number)=>void,prepare?:(previous:CharacterProfile|undefined)=>CharacterProfile):Promise<void>{
  return new Promise((resolve,reject)=>{
   const tx=db.transaction(['characters','messages','assets'],'readwrite');
   const characters=tx.objectStore('characters'),messages=tx.objectStore('messages');
@@ -23,7 +23,9 @@ export function persistCharacterWithHomeMessages(db:IDBDatabase,input:CharacterP
   request.onsuccess=()=>{
    const previous=request.result as CharacterProfile|undefined;
    if(typeof input==='string'&&(!previous||previous.homeContextBridgeVersion===3))return;
-   const character=typeof input==='string'?previous!:input;
+   let character: CharacterProfile;
+   try { character=typeof input==='string'?previous!:prepare?.(previous) ?? input; }
+   catch (error) { reject(error); tx.abort(); return; }
    const oldRecords=homeRecords(previous?.home3D),inputRecords=preserveHomeSharedIdentity(oldRecords,homeRecords(character.home3D));
    if(!oldRecords.length&&!inputRecords.length){characters.put({...character,homeContextBridgeVersion:3});return;}
    const persist=(last:Message|undefined,hwm:number,legacy:Message[])=>{

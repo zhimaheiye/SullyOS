@@ -1,3 +1,4 @@
+import ApiChannelRotationSettings from '../components/settings/ApiChannelRotationSettings';
 import { listUserSpaces } from '../utils/userSpaces';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
@@ -2667,6 +2668,7 @@ const Settings: React.FC = () => {
         </SettingsSection>
 
         <SettingsSection title="副 API 管理" icon={<div className="rounded-xl bg-indigo-100 p-2 text-indigo-600">⚙</div>}>
+          <ApiChannelRotationSettings presets={apiPresets} />
           <FeatureApiManager mainApi={apiConfig} memoryApi={memoryPalaceConfig.lightLLM} presets={apiPresets} characters={characters} />
         </SettingsSection>
 
@@ -3974,7 +3976,7 @@ const Settings: React.FC = () => {
               </div>
               <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">URL</label>
-                  <select aria-label="预设接口类型" value={editPresetApiType} onChange={e => setEditPresetApiType(e.target.value as LlmApiType)} className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic 原生 Messages</option></select>
+                  <select aria-label="预设接口类型" value={editPresetApiType} onChange={e => setEditPresetApiType(e.target.value as LlmApiType)} className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm"><option value="openai">OpenAI 兼容</option><option value="openai-official">OpenAI 官方</option><option value="anthropic">Anthropic 原生 Messages</option></select>
                   <input value={editPresetUrl} onChange={e => setEditPresetUrl(e.target.value)} placeholder="https://..." className="w-full bg-slate-100 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-primary" />
               </div>
               <div className="space-y-1.5">
@@ -4656,6 +4658,8 @@ const Settings: React.FC = () => {
         onClose={() => { setShowVapidModal(false); setVapidReadyTick((n) => n + 1); }}
       />
       <ActiveMsgGlobalSettingsModal
+        apiConfig={apiConfig}
+        apiPresets={apiPresets}
         isOpen={showAmsg2Modal}
         onClose={() => setShowAmsg2Modal(false)}
         addToast={addToast}

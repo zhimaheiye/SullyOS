@@ -1,3 +1,5 @@
+import { matchesSavedOpenAiOfficialEndpoint } from './openaiOfficialApi';
+import { planApiRotation, rotationAttempt, canFailoverRotation, failRotationCandidate, succeedRotation, supportsMainTextRotation, type RotationScope } from './apiChannelRotation';
 import { beginApiDiagnostic, noteApiDiagnosticError, type ApiDiagnosticAttempt } from './apiCallDiagnostics';
 /**
  * Safe API response parsing utilities.
@@ -17,7 +19,7 @@ import { resolveBlobRefsInRequestBody } from './apiBlobRefs';
 import { waitForPalaceRequest } from './memoryPalace/maintenanceMode';
 import { isManualRelayCompletionUrl, maybeInterceptTextCompletion } from './manualModelRelay';
 import { fetchLlm } from './anthropicApi';
-import { isAnthropicEndpoint } from './llmEndpoint';
+import { isAnthropicEndpoint, readLlmResponseText, type LlmRequestInit, type LlmResponseInfo } from './llmEndpoint';
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 
 const log = makeDebugLogger('api', 'SafeAPI');
@@ -27,9 +29,10 @@ export function isChatCompletionUrl(url: string): boolean {
 }
 
 /** Parse a fetch Response as JSON safely (text-first, then JSON.parse) */
-export async function safeResponseJson(response: Response, onRawBody?: (text: string) => void, capture?: ApiDiagnosticAttempt): Promise<any> {
-    const text = await readDiagnosticResponseText(response, capture);
-    try { onRawBody?.(text); } catch { /* diagnostics must not affect parsing */ }
+export async function safeResponseJson(response: Response, onRawBody?: ((text: string) => void) | LlmResponseInfo, capture?: ApiDiagnosticAttempt): Promise<any> {
+    const text = onRawBody && typeof onRawBody !== 'function'
+        ? await readLlmResponseText(response, onRawBody) : await readDiagnosticResponseText(response, capture);
+    try { if (typeof onRawBody === 'function') onRawBody(text); } catch { /* diagnostics must not affect parsing */ }
     return parseRawBodyText(text, response.status, response.headers.get('content-type'), capture);
 }
 
@@ -453,7 +456,7 @@ export function formatApiErrorPayload(data: any, status: number): string {
  */
 export async function safeFetchJson(
     url: string,
-    options: RequestInit,
+    options: LlmRequestInit,
     maxRetries: number = 2,
     timeoutMs: number = 0,
     /** 可选：补充「哪个 App / 哪个角色 / 用途」到 API 调用记录（设置 → API 调用记录）。 */
@@ -461,7 +464,7 @@ export async function safeFetchJson(
     /** 可选：流式增量回调（请求体带 stream:true 时传入才有意义；响应不是 SSE 时静默不触发）。 */
     streamHooks?: StreamHooks,
     /** Read-only request timing hooks; never include response contents or credentials. */
-    observation?: { requestId?: string; onHeaders?: (status: number) => void; onBody?: (status: number) => void; privateTransient?: boolean; explicitVision?: ExplicitVisionPermit; businessDiagnostic?: boolean; groupHttpErrors?: boolean },
+    observation?: { requestId?: string; onHeaders?: (status: number) => void; onBody?: (status: number) => void; privateTransient?: boolean; explicitVision?: ExplicitVisionPermit; businessDiagnostic?: boolean; groupHttpErrors?: boolean; rotationScope?: RotationScope },
 ): Promise<any> {
     options = bindExplicitVisionPermit(url, options, observation?.explicitVision);
     if (!isExplicitVisionRequest(url, options) && isManualRelayCompletionUrl(String(url)) && options.method?.toUpperCase() === 'POST' && typeof options.body === 'string') {
@@ -484,10 +487,26 @@ export async function safeFetchJson(
             options = routed.options;
         }
     }
+    const { loadFeatureApiSettings, FEATURE_APIS } = await import('./featureApi');
+    const poolFeature = FEATURE_APIS.find(feature => feature.id === meta?.featureId);
+    const useSecondary = poolFeature && loadFeatureApiSettings()[poolFeature.id]?.mode === 'pool';
+    const rotationScope = useSecondary ? 'secondary' : observation?.rotationScope;
+    let rotation: ReturnType<typeof planApiRotation> = null;
+    if (rotationScope && (rotationScope === 'secondary' || supportsMainTextRotation(meta?.featureId, meta?.relayPriority))
+        && isChatCompletionUrl(url) && !isExplicitVisionRequest(url, options)) {
+        try { rotation = planApiRotation(options, Date.now(), rotationScope); }
+        catch (error) {
+            if (rotationScope !== 'main' || !(error instanceof Error) || !error.message.includes('超出兼容文字范围')) throw error;
+        }
+    }
+    const isRefusal = (data: any): boolean => {
+        const choice = data?.choices?.[0];
+        return choice?.finish_reason === 'content_filter' || !!choice?.message?.refusal
+            || /content[_ -]?(?:filter|policy)|safety[_ -]?(?:policy|violation)|内容审核|内容过滤/.test(String(data?.error?.code || data?.error?.message || '').toLowerCase());
+    };
     const retryableStatuses = new Set([429, 500, 502, 503, 504]);
     let lastError: Error | null = null;
-    const urlStr = String(url);
-    const automaticRetryLimit = isChatCompletionUrl(urlStr)
+    const automaticRetryLimit = isChatCompletionUrl(String(url))
         ? 0
         : Math.max(0, Math.floor(Number(maxRetries) || 0));
     let lastStatus: number | undefined;
@@ -505,25 +524,47 @@ export async function safeFetchJson(
         ? metaOptions
         : { ...metaOptions, body: resolvedBody as BodyInit };
 
-    for (let attempt = 0; attempt <= automaticRetryLimit; attempt++) {
+    const attemptLimit = rotation ? rotation.candidates.length - 1 : automaticRetryLimit;
+    for (let attempt = 0; attempt <= attemptLimit; attempt++) {
+        options.signal?.throwIfAborted();
+        if (rotation && typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('设备离线，已停止 API 轮询');
+        const selected = rotation ? rotationAttempt(rotation, attempt, sendOptions) : null;
+        const urlStr = selected?.url || String(url);
+        const attemptMeta = selected ? { ...logMeta, purpose: [logMeta.purpose, selected.trace.presetName].filter(Boolean).join(' · ') } : logMeta;
+        let observedOutput = false;
+        let refused = false;
+        let retryAfter: string | null = null;
+        lastStatus = undefined;
+        const hooks = rotation ? { ...streamHooks, onReasoningDelta: (delta: string, text: string) => {
+            if (streamHooks?.onReasoningDelta) observedOutput = true;
+            streamHooks?.onReasoningDelta?.(delta, text);
+        }, onFirstDelta: () => {
+            observedOutput = true;
+            streamHooks?.onFirstDelta?.();
+        } } : streamHooks;
         if (meta?.appName === '记忆宫殿') await waitForPalaceRequest(options.signal ?? undefined);
         // 全局 fetch 拦截器和这里的“已解析响应兜底”共享 ID。前者覆盖裸 fetch，
         // 后者不依赖 Response.clone()，避免部分 iOS/WebView 克隆流不结束时漏记。
         const requestId = (attempt === 0 ? observation?.requestId : undefined) || `api-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
         // 每次 attempt 建一个独立的 AbortController（仅用于 timeout）
         // 调用方自己的 options.signal 仍然有效，两者任一触发就 abort
-        let attemptOptions = { ...sendOptions, __sullyApiCallId: requestId } as RequestInit;
+        let attemptOptions = { ...(selected?.options || sendOptions), __sullyMeta: attemptMeta, __sullyApiCallId: requestId } as RequestInit;
         let timeoutHandle: any = null;
-        if (timeoutMs > 0) {
+        const deadline = timeoutMs || (rotation ? 90_000 : 0);
+        let stopTimeout: (() => void) | undefined;
+        if (deadline > 0) {
             const ac = new AbortController();
-            timeoutHandle = setTimeout(() => ac.abort(new Error(`timeout ${timeoutMs}ms`)), timeoutMs);
+            timeoutHandle = setTimeout(() => ac.abort(new DOMException(`timeout ${deadline}ms`, 'TimeoutError')), deadline);
             if (options.signal) {
                 // 串联外部 signal：外部 abort 也触发内部
                 if (options.signal.aborted) {
                     clearTimeout(timeoutHandle);
                     throw new Error('aborted');
                 }
-                options.signal.addEventListener('abort', () => ac.abort(), { once: true });
+                const signal = options.signal;
+                const abort = () => ac.abort(signal.reason);
+                signal.addEventListener('abort', abort, { once: true });
+                stopTimeout = () => signal.removeEventListener('abort', abort);
             }
             attemptOptions = { ...attemptOptions, signal: ac.signal };
         }
@@ -542,14 +583,25 @@ export async function safeFetchJson(
             const write = recordApiCall({ requestId, startedAt: attemptStartedAt, url: urlStr,
                 body: observation?.privateTransient ? { model: JSON.parse(String(attemptOptions.body || '{}')).model } : attemptOptions.body,
                 status, ok, response: observation?.privateTransient && data ? { model: data.model, usage: data.usage } : data,
-                meta: logMeta, durationMs: Date.now() - attemptStartedAt,
+                meta: attemptMeta, durationMs: Date.now() - attemptStartedAt,
                 diagnosticFailure: failure || undefined, diagnosticState });
             diagnostic?.recorded(write);
         };
         let reading = false;
         try {
-            const response = await fetchLlm(url, attemptOptions);
-            if (timeoutHandle) clearTimeout(timeoutHandle);
+            const adaptedOptions = attemptOptions as import('./llmEndpoint').LlmRequestInit;
+            if (!adaptedOptions.__sullyApiType && isChatCompletionUrl(urlStr)) {
+                try {
+                    const storedApi = JSON.parse(localStorage.getItem('os_api_config') || 'null');
+                    const presets = JSON.parse(localStorage.getItem('os_api_presets') || '[]');
+                    const model = JSON.parse(String(adaptedOptions.body || '{}')).model;
+                    if (matchesSavedOpenAiOfficialEndpoint(urlStr, adaptedOptions.headers, model,
+                        [storedApi, ...(Array.isArray(presets) ? presets.map(item => item.config) : [])])) adaptedOptions.__sullyApiType = 'openai-official';
+                } catch { /* Explicit or official-domain routing is still available. */ }
+            }
+            const response = await fetchLlm(urlStr, adaptedOptions);
+            if (timeoutHandle && !rotation) clearTimeout(timeoutHandle);
+            retryAfter = response.headers.get('retry-after');
             lastStatus = response.status;
             diagnostic?.headers(response.status);
             try { observation?.onHeaders?.(response.status); } catch { /* diagnostics must not affect requests */ }
@@ -569,6 +621,7 @@ export async function safeFetchJson(
                 reading = false;
                 try { observation?.onBody?.(response.status); } catch { /* diagnostics must not affect requests */ }
                 // If we somehow got valid JSON with error info, wrap it
+                refused = isRefusal(data);
                 const errMsg = formatApiErrorPayload(data, response.status);
                 throw new Error(`API Error ${response.status}: ${errMsg}`);
             }
@@ -576,9 +629,18 @@ export async function safeFetchJson(
             const timing: { firstDeltaMs?: number } = {};
             reading = true;
             const data = streamHooks
-                ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt, diagnostic)
+                ? await readBodyWithStreaming(response, hooks!, timing, attemptStartedAt, diagnostic)
                 : await safeResponseJson(response, undefined, diagnostic);
             reading = false;
+            if (rotation && isRefusal(data)) {
+                refused = true;
+                throw new Error('供应商拒绝了这次内容，已停止换渠');
+            }
+            if (rotation && !data?.choices?.length) {
+                reading = true;
+                throw new Error('渠道未返回有效文字补全');
+            }
+            if (rotation) succeedRotation(rotation, attempt);
             if (diagnostic?.excluded) return data;
             diagnostic?.body(data, timing.firstDeltaMs, extractContent(data));
             try { observation?.onBody?.(response.status); } catch { /* diagnostics must not affect requests */ }
@@ -625,6 +687,15 @@ export async function safeFetchJson(
             }
 
 
+            if (rotation) {
+                const recoverable = !refused && !observedOutput && !options.signal?.aborted
+                    && (canFailoverRotation(lastStatus || 0) || e?.name === 'TypeError'
+                        || attemptOptions.signal?.reason?.name === 'TimeoutError' || reading);
+                if (recoverable) failRotationCandidate(rotation, attempt, lastStatus || 0, retryAfter);
+                if (recoverable && attempt < attemptLimit) continue;
+                throw e;
+            }
+
             // AbortError（含 timeout）：是否重试看上层策略，先按可重试处理（网络层面）
             const isAbort = e?.name === 'AbortError' || /aborted|timeout/i.test(e?.message || '');
 
@@ -655,6 +726,9 @@ export async function safeFetchJson(
                 });
             }
             throw e;
+        } finally {
+            if (timeoutHandle) clearTimeout(timeoutHandle);
+            stopTimeout?.();
         }
     }
 

@@ -1,8 +1,10 @@
+import { secondaryApiRotation } from './apiChannelRotation';
+import { isLlmApiType } from './llmEndpoint';
 import type { APIConfig, CharacterProfile } from '../types';
 
-export type FeatureApiId = 'emotion' | 'thinkingTranslation' | 'characterLife' | 'memoryLight' | 'characterSchedule' | 'myScheduleParse' | 'memorySummary' | 'healingMemory' | 'storyArchive' | 'memoryImport' | 'lifeReplayAnalysis' | 'communitySummary' | 'debateJudging' | 'murderMystery' | 'boardGame';
-export type TextFeatureApi = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature'>;
-export type FeatureApiSetting = { mode: 'follow'; api?: TextFeatureApi } | { mode: 'independent'; api: TextFeatureApi };
+export type FeatureApiId = 'emotion' | 'thinkingTranslation' | 'characterLife' | 'memoryLight' | 'characterSchedule' | 'myScheduleParse' | 'memorySummary' | 'healingMemory' | 'storyArchive' | 'memoryImport' | 'lifeReplayAnalysis' | 'communitySummary' | 'debateJudging' | 'murderMystery' | 'boardGame' | 'specialMoments';
+export type TextFeatureApi = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'apiType'>;
+export type FeatureApiSetting = { mode: 'follow' | 'pool'; api?: TextFeatureApi } | { mode: 'independent'; api: TextFeatureApi };
 export type FeatureApiSettings = Partial<Record<FeatureApiId, FeatureApiSetting>>;
 export const FEATURE_API_STORAGE_KEY = 'sully_feature_apis_v1';
 
@@ -27,17 +29,19 @@ export function normalizeFeatureApiSettings(value: unknown): FeatureApiSettings 
   for (const [key, raw] of Object.entries(input)) {
     if (!IDS.has(key as FeatureApiId) || !raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
-    if (item.mode === 'follow') {
+    if (item.mode === 'follow' || item.mode === 'pool') {
       const previous = item.api && typeof item.api === 'object' ? item.api as Record<string, unknown> : null;
-      result[key as FeatureApiId] = previous ? { mode: 'follow', api: {
+      result[key as FeatureApiId] = previous ? { mode: item.mode, api: {
+        ...(isLlmApiType(previous.apiType) ? { apiType: previous.apiType } : {}),
         baseUrl: clean(previous.baseUrl).replace(/\/+$/, ''), apiKey: clean(previous.apiKey), model: clean(previous.model),
         ...(typeof previous.stream === 'boolean' ? { stream: previous.stream } : {}),
         ...(typeof previous.temperature === 'number' && Number.isFinite(previous.temperature) ? { temperature: previous.temperature } : {}),
-      } } : { mode: 'follow' };
+      } } : { mode: item.mode };
     }
     if (item.mode === 'independent' && item.api && typeof item.api === 'object') {
       const api = item.api as Record<string, unknown>;
       result[key as FeatureApiId] = { mode: 'independent', api: {
+        ...(isLlmApiType(api.apiType) ? { apiType: api.apiType } : {}),
         baseUrl: clean(api.baseUrl).replace(/\/+$/, ''), apiKey: clean(api.apiKey), model: clean(api.model),
         ...(typeof api.stream === 'boolean' ? { stream: api.stream } : {}),
         ...(typeof api.temperature === 'number' && Number.isFinite(api.temperature) ? { temperature: api.temperature } : {}),
@@ -94,6 +98,10 @@ export function resolveFeatureApi(id: FeatureApiId, context: FeatureApiContext =
     : id === 'characterLife' ? context.character?.lifeConfig?.api : undefined;
   if (role?.baseUrl) return { api: complete(role) ? { ...role, baseUrl: clean(role.baseUrl).replace(/\/+$/, '') } : null, source: '角色专属配置' };
   const setting = FEATURE_APIS.some(feature => feature.id === id) ? settings[id] : undefined;
+  if (setting?.mode === 'pool') {
+    const pool = secondaryApiRotation();
+    return { api: pool.api, source: pool.problem || pool.name };
+  }
   if (setting?.mode === 'independent') return { api: complete(setting.api) ? setting.api : null, source: '本功能独立配置' };
   if (id === 'thinkingTranslation') {
     if (completeWithKey(context.memoryApi)) return { api: context.memoryApi, source: '原记忆轻量副 API' };
@@ -121,5 +129,5 @@ export function routeMarkedFeatureRequest(id: MarkedFeatureApiId, url: string, o
   const headers = new Headers(options.headers);
   headers.set('Authorization', `Bearer ${setting.api.apiKey || 'sk-none'}`);
   return { url: `${setting.api.baseUrl.replace(/\/+$/, '')}/chat/completions`,
-    options: { ...options, headers, body: JSON.stringify({ ...body, model: setting.api.model }) } };
+    options: { ...options, headers, body: JSON.stringify({ ...body, model: setting.api.model }), __sullyApiType: setting.api.apiType } as import('./llmEndpoint').LlmRequestInit };
 }

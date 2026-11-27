@@ -1,5 +1,6 @@
 // 群聊动作派发 —— 从 GroupChat.tsx triggerDirector 抽出的执行层（PRIVATE 侧信道、
 // 表情包、气泡分段、打字延迟），导演模式与轮询模式共用。
+import { currentGroupMessages, groupRevision, isIndependentGroup } from './mode';
 import { DB } from '../db';
 import { CharacterProfile, EmojiCategory, Message, Toast } from '../../types';
 import { DirectorAction } from './parse';
@@ -21,6 +22,7 @@ interface EmojiItem { name: string; url: string; categoryId?: string }
 
 export interface DispatchContext {
     groupId: string;
+    contextRevision?: string;
     /** 群成员 id 列表——charId 不在其中的动作直接丢弃 */
     memberIds: string[];
     characters: CharacterProfile[];
@@ -49,6 +51,12 @@ export interface DispatchContext {
 export async function dispatchMemberActions(actions: DirectorAction[], ctx: DispatchContext): Promise<void> {
     const { groupId, memberIds, characters, emojis, categories, refresh, addToast, signal, resolveQuote } = ctx;
 
+    const group = (await DB.getGroups()).find(item => item.id === groupId);
+    if (!group || (ctx.contextRevision !== undefined && groupRevision(group) !== ctx.contextRevision)) return;
+    const groupSource = { id: group.id, revision: groupRevision(group), mode: group.conversationMode || 'normal' };
+    const saveMessage = (message: Parameters<typeof DB.saveMessage>[0]) =>
+        DB.saveMessage({ ...message, metadata: { ...message.metadata, groupSource } });
+
     for (const action of actions) {
         if (signal?.aborted) return;
         const targetId = memberIds.find(id => id === action.charId);
@@ -68,9 +76,9 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
         if (privateMatches.length > 0) {
             for (const m of privateMatches) {
                 const privateContent = m[1].trim();
-                if (privateContent) {
+                if (privateContent && !isIndependentGroup(group)) {
                     // Save to private chat (no groupId)
-                    await DB.saveMessage({
+                    await saveMessage({
                         charId: targetId,
                         role: 'assistant',
                         type: 'text',
@@ -109,12 +117,13 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
         // Filter emojis by character visibility to prevent using hidden emoji packs
         const charVisibleEmojis = (() => {
             const visibleCats = categories.filter(c => {
+                if (c.personalOnly) return false;
                 if (!c.allowedCharacterIds || c.allowedCharacterIds.length === 0) return true;
                 return c.allowedCharacterIds.includes(targetId);
             });
             const hiddenCatIds = new Set(categories.filter(c => !visibleCats.some(vc => vc.id === c.id)).map(c => c.id));
             if (hiddenCatIds.size === 0) return emojis;
-            return emojis.filter(e => !e.categoryId || !hiddenCatIds.has(e.categoryId));
+            return emojis.filter(e => !hiddenCatIds.has(e.categoryId || 'default'));
         })();
         const emojiRegex = /\[\[SEND_EMOJI:\s*(.*?)\]\]/g;
         let emojiMatch;
@@ -124,7 +133,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
             const foundEmoji = charVisibleEmojis.find(e => e.name === emojiName);
             if (foundEmoji) {
                 const stickerVisionMeta = buildStickerVisionMetadata(foundEmoji.name, ctx.stickerVisionEnabled === true);
-                await DB.saveMessage({
+                await saveMessage({
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -145,7 +154,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
             contentForText = cleanedContent;
             for (const block of blocks) {
                 if (signal?.aborted) return;
-                await DB.saveMessage({
+                await saveMessage({
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -190,7 +199,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 await new Promise(r => setTimeout(r, delay));
                 if (signal?.aborted) return;
 
-                await DB.saveMessage({
+                await saveMessage({
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -251,13 +260,15 @@ async function executePacketCommand(
             note: cmd.send.note,
             now: Date.now(),
         });
-        await DB.saveMessage({ charId: actorId, groupId, role: 'assistant', type: 'transfer', content: '[红包]', metadata: meta });
+        await DB.saveMessage({ charId: actorId, groupId, role: 'assistant', type: 'transfer', content: '[红包]', metadata: { ...meta, groupSource: { id: groupId, revision: ctx.contextRevision || '' } } });
         await refresh();
         return;
     }
 
     // grab / return
-    const msgs = await DB.getGroupMessages(groupId);
+    const group = (await DB.getGroups()).find(item => item.id === groupId);
+    if (!group || (ctx.contextRevision !== undefined && groupRevision(group) !== ctx.contextRevision)) return;
+    const msgs = currentGroupMessages(group, await DB.getGroupMessages(groupId));
     const now = Date.now();
     const packets = msgs.filter(m => m.type === 'transfer' && (m.metadata as GroupPacketMeta | undefined)?.packet);
     const newestFirst = [...packets].reverse();
@@ -302,7 +313,7 @@ async function executePacketCommand(
         role: 'assistant',
         type: 'transfer',
         content: outcome.action === 'claimed' ? '[领取红包]' : '[退回红包]',
-        metadata: receipt,
+        metadata: { ...receipt, groupSource: { id: groupId, revision: ctx.contextRevision || '' } },
     });
     await refresh();
 }

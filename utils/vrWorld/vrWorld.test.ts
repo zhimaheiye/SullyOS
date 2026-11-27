@@ -1,3 +1,4 @@
+import { buildGuestbookRoomTurn } from './prompts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { chunkNovelText, chunkNovelTextAsync, getReadingWindow, buildNovel } from './novel';
 import { parseVROutput, parseMusicOutput, parseGuestbookOutput, parseGymOutput } from './prompts';

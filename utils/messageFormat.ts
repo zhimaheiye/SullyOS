@@ -1,3 +1,4 @@
+import { resolveMyScheduleTag } from './myScheduleTags';
 /**
  * 消息内容规范化：把带特殊 type / metadata 的消息转成可读的单行文本。
  *
@@ -239,7 +240,7 @@ export function normalizeMessageContent(
             if (card?.type === 'my_schedule_card') {
                 const start = new Date(card.startAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
                 const end = card.endAt ? new Date(card.endAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未填写结束时间';
-                const tag = ({ study: '学习', entertainment: '娱乐', rest: '休息', sleep: '睡眠' } as Record<string, string>)[card.tag];
+                const tag = resolveMyScheduleTag(card.tag, card.tagSnapshot)?.label;
                 return `[我的日程] ${userName}把自己的现实日程同步给了${charName}：${start}—${end}${tag ? `【${tag}】` : ''}「${card.title || '未命名事项'}」。${card.note ? `随笔原文：${card.note}` : '没有附加随笔。'}这是用户主动同步的时间线信息，可以在后续聊天中自然关心或提及；不得擅自改写用户随笔，也不得声称已经替用户完成现实事项。`;
             }
             // 其它结算卡类型（songwriting/study/lifesim 日常 等）：如果有 summary/content 字段优先用
