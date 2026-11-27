@@ -8,6 +8,9 @@ import { importUserSpaces } from './userSpaceBackup';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from './storyTheaterBackup';
 import { restoreDecorationMedia } from './decorationMediaBackup';
 import { createLocalId } from './localId';
+import { MEME_CHAT_KEY } from './memeChat';
+import { portableLocalSettingEntries } from './portableLocalSettings';
+import { restoreSystemModelFiles } from './systemModelFiles';
 
 // Legacy v1/v2/v3 names → the same stores used by DB.importFullData.
 const tableFields: Partial<Record<keyof FullBackupData, string>> = {
@@ -25,6 +28,15 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     vrNovels: 'vr_novels', vrAnnotations: 'vr_annotations', customCreatorParts: 'cc_custom_parts', vrScripts: 'vr_scripts',
     vrStagedPlays: 'vr_plays', vrPresets: 'vr_presets', vrLetters: 'vr_letters', vrSettings: 'vr_settings',
     worlds: 'worlds', worldEpisodes: 'world_episodes', pixelHomeAssets: 'pixel_home_assets', pixelHomeLayouts: 'pixel_home_layouts',
+    characterStudySessions: 'character_study_sessions', boardGameSessions: 'board_game_sessions',
+    murderMysteryScripts: 'murder_mystery_scripts', murderMysterySessions: 'murder_mystery_sessions', murderMysteryEvents: 'murder_mystery_events',
+    healingSessions: 'healing_sessions', healingMessages: 'healing_messages',
+    healingMemoryNodes: 'healing_memory_nodes', healingMemoryVectors: 'healing_memory_vectors',
+    oneChangeChanges: 'one_change_changes', oneChangeRecords: 'one_change_records', oneChangeStandardVersions: 'one_change_standard_versions',
+    oneChangeStateEvents: 'one_change_state_events', oneChangeSettings: 'one_change_settings',
+    heartSyncRecords: 'heart_sync', debateSessions: 'debate_sessions', lifeReplayRecords: 'life_replay',
+    communityCommitteeSessions: 'community_committee', taskWorkshopRecords: 'task_workshop',
+    podcastRecords: 'podcast_records', timeCapsuleRecords: 'time_capsule', myScheduleRecords: 'my_schedule',
     collaborationSessions: 'collab_sessions', collaborationMessages: 'collab_messages', collaborationCategories: 'collab_categories',
 };
 
@@ -128,6 +140,8 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     for (const field of ['vrPostOffice', 'vrSignal', 'worldHomeLocal', 'home3DLocal', 'desktopSkinLocal', 'memoryPalaceFlags', 'eventNotifFlags'] as const) {
         for (const [key, value] of Object.entries(data[field] || {})) if (typeof value === 'string') put(key, value);
     }
+    for (const [key, value] of portableLocalSettingEntries(data.portableLocalSettings || {})) put(key, value);
+    put(MEME_CHAT_KEY, data.memeLibrary, true);
     for (const [key, value] of Object.entries(data.beautyPreferences?.values || {})) put(key, value, typeof value !== 'string');
     const localFields: Partial<Record<keyof FullBackupData, string>> = {
         theme: 'os_theme', scheduleAppTheme: 'schedule_app_theme', handbookLifestreamDepth: 'handbook_lifestream_depth',
@@ -163,12 +177,16 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         const path = `spaces/default/${store}.0.json`;
         files.set(path, JSON.stringify(await encode(rows))); stores[store] = [path];
     }
-    const blobs = [];
+    const blobs: Array<{ id: string; path: string; type: string; size: number }> = [];
     if (zip) for (const entry of await readBlobsIndex(zip)) {
         const bytes = await zip.file(`blobs/${entry.id}`).async('uint8array');
         if (bytes.byteLength !== entry.size) throw new Error('备份图片文件不完整');
         blobs.push({ ...entry, path: addBinary(bytes) });
     }
+    await restoreSystemModelFiles(data.systemModelFiles, zip, data.characters, async (id, bytes, type) => {
+        if (blobs.some(entry => entry.id === id)) throw new Error('备份素材编号重复');
+        blobs.push({ id, path: addBinary(bytes), type, size: bytes.byteLength });
+    });
     files.set('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: 1,
         mode: data.collaborationBackupMode === 'text_only' ? 'text_only' : 'full',
         spaces: [{ id: 'default', name: data.userProfile?.name || '独立用户', local: await encode(local), stores }], settings: {}, blobs,

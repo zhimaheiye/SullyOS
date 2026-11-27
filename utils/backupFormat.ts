@@ -447,5 +447,6 @@ export async function assembleV2Backup(
         options.onShardProgress?.('healingMemoryVectors', fields.length + (manifest.vectors ? 1 : 0), fields.length + (manifest.vectors ? 2 : 1));
     }
 
+    if (manifest.mode === 'media_only') data.collaborationBackupMode = 'media_only';
     return data;
 }

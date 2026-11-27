@@ -9,12 +9,13 @@ import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters } fro
 import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset } from './activityBackup';
 import { parseFriendFeed } from './friendFeed';
 import { exportDecorationMedia, restoreDecorationMedia } from './decorationMediaBackup';
-import { shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
+import { isSongAudioAssetId, shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
 import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from './companionPresets';
 import { withSharedAssetLock } from './sharedAssetLock';
 import { backupAssetField, backupAssetSource, recordMissingBackupAsset, writeMissingBackupAssets, type BackupMissingAsset } from './backupMissingAssets';
 import { newImportedSpaceId, newImportedBlobId, remapIndependentUser } from './independentUserImport';
+import { mediaPatchRow, mergeMediaPatch } from './backupMediaPatch';
 
 type Mode = 'full' | 'text_only' | 'media_only';
 interface SpaceArchive {
@@ -35,9 +36,7 @@ export function spaceMediaRow(store: string, row: any) {
         const homeKeys = ['version', 'assetVersion', 'roomSizeVersion', 'homePalette', 'rooms'];
         return { ...Object.fromEntries(keys.filter(k => row[k] !== undefined).map(k => [k, row[k]])), ...restoreDecorationMedia(exportDecorationMedia(row)), ...(row.vrState?.chibi ? { vrState: { chibi: row.vrState.chibi } } : {}), ...(row.home3D ? { home3D: Object.fromEntries(homeKeys.filter(k => row.home3D[k] !== undefined).map(k => [k, row.home3D[k]])) } : {}) };
     }
-    if (store === 'messages') return { id: row.id, charId: row.charId, role: row.role, timestamp: row.timestamp, type: row.type, content: row.type === 'image' || row.type === 'emoji' ? row.content : '', metadata: row.metadata?.cameraSnapshotRef || row.metadata?.cameraSnapshotExpired ? { cameraSnapshotRef: row.metadata.cameraSnapshotRef, cameraSnapshotExpired: row.metadata.cameraSnapshotExpired } : undefined };
-    if (store === 'user_profile') return { id: row.id, avatar: row.avatar, perCharAvatars: row.perCharAvatars, chibiStudio: row.chibiStudio };
-    if (store === 'daily_schedule') return { id: row.id, coverImage: row.coverImage };
+    if (store === 'messages' || store === 'user_profile' || store === 'daily_schedule') return mediaPatchRow(store, row);
     if (store === 'assets' && row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(collectFriendFeedMedia(parseFriendFeed(row.data))) };
     return row;
 }
@@ -99,6 +98,18 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
         const db = await openSpaceDB(space.id);
         const characters = await new Promise<any[]>((resolve, reject) => { const request = db.transaction('characters').objectStore('characters').getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
         const voiceIds = collectCharacterCompanionVoiceAssetIds(characters);
+        const savedSongAudio = new Map<string, string>();
+        if (mode !== 'text_only' && db.objectStoreNames.contains('songs')) {
+            const songs = await new Promise<any[]>((resolve, reject) => {
+                const request = db.transaction('songs').objectStore('songs').getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            for (const song of songs) {
+                const id = song.audio?.assetKey;
+                if (typeof id === 'string' && isSongAudioAssetId(id)) savedSongAudio.set(id, backupAssetSource(space.name, '写歌', { id: song.id, name: song.title }));
+            }
+        }
         const characterNames = new Map<string, string>(characters.map(character => [character.id, character.name]));
         const local = Object.fromEntries(Object.entries(readSpaceLocal(space.id)).filter(([k]) => !privateLocalExcluded(k) && (mode !== 'media_only' || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(k))));
         const entry = { ...space, local: await pack(local, '', backupAssetSource(space.name, 'local')), stores: {} as Record<string, string[]> };
@@ -122,7 +133,13 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
                     .filter(r => mode !== 'media_only' || store !== 'daily_schedule' || r.coverImage)
                     .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
                 const processed = [];
-                for (const row of rows) processed.push(await pack(mode === 'media_only' ? spaceMediaRow(store, row) : row, '', backupAssetSource(space.name, store, row, characterNames)));
+                for (const row of rows) {
+                    if (store === 'assets' && typeof row.id === 'string' && isSongAudioAssetId(row.id)) {
+                        if (!savedSongAudio.has(row.id) || !(row.data?.blob instanceof Blob)) continue;
+                        savedSongAudio.delete(row.id);
+                    }
+                    processed.push(await pack(mode === 'media_only' ? spaceMediaRow(store, row) : row, '', backupAssetSource(space.name, store, row, characterNames)));
+                }
                 const text = JSON.stringify(processed); collectBlobRefs(text, refs);
                 const path = `spaces/${space.id}/${store}.${part++}.json`;
                 zip.file(path, text); entry.stores[store].push(path);
@@ -130,6 +147,7 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
                 after = page.keys.at(-1);
             }
         }
+        for (const [id, location] of savedSongAudio) recordMissingBackupAsset(missingAssets, id, location);
         collectBlobRefs(JSON.stringify(entry.local), refs); manifest.spaces.push(entry);
     }
     if (mode !== 'media_only' && rawSpaceStorage) {
@@ -282,7 +300,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         if (row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(applyFriendFeedMedia(parseFriendFeed(existing?.data ?? null), JSON.parse(row.data))) };
                         return mediaAsset(row.id) ? row : null;
                     }
-                    if (store === 'messages') return existing ? { ...existing, ...(row.type === 'image' || row.type === 'emoji' ? { content: row.content } : {}), metadata: { ...existing.metadata, ...row.metadata } } : null;
+                    if (store === 'messages' || store === 'user_profile' || store === 'daily_schedule') {
+                        return mergeMediaPatch(store, existing, mediaPatchRow(store, row));
+                    }
                     return existing ? { ...existing, ...spaceMediaRow(store, row), ...(store === 'characters' && row.vrState ? { vrState: { ...existing.vrState, chibi: row.vrState.chibi } } : {}), ...(store === 'characters' && row.home3D ? { home3D: { ...existing.home3D, ...row.home3D } } : {}) } : null;
                 })).then(rows => rows.filter(Boolean));
             }

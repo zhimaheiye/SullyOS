@@ -166,12 +166,12 @@ export function buildQuestionnaireEvaluationPrompt(session: HeartSyncQuestionnai
     return { questionId: question.id, question: question.text, optionKey, optionLabel: option.label };
   });
   return [
-    '角色已经独立完成整份问卷，以下答案已经冻结，不允许修改。现在只按照原问卷规则计算结果。',
+    '下面是你刚才亲自选定的答案，已经冻结，不可修改。题目和结果解释中对填表人的称呼（如“你”）都指你本人。请按原问卷规则结算。',
     `问卷：${questionnaire.title}`,
     `冻结答案：\n${JSON.stringify(frozenAnswers, null, 2)}`,
     `计分规则：\n${questionnaire.scoringRules}`,
     questionnaire.resultGuide ? `结果解释：\n${questionnaire.resultGuide}` : '',
-    '只返回 JSON：{"resultLabel":"结果名称","scoreSummary":"可选分数或类型","calculationSummary":"可核对的计分摘要","reaction":"你对结果的自然反应"}',
+    '只返回 JSON：{"resultLabel":"结果名称","scoreSummary":"可选分数或类型","calculationSummary":"按原规则给出本人作答的可核对摘要，有计分时说明计算依据","reaction":"以第一人称说说看到自己这份结果时的想法。可以对用户说话，但不能把自己的选择或结果说成用户的情况。"}',
   ].filter(Boolean).join('\n\n');
 }
 

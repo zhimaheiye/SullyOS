@@ -6,7 +6,7 @@ import { withExplicitVisionPermit } from './explicitVisionAction';
 import { findStableVisionAsset, identifyVisionBlob, readVisionAsset, readVisionBlob, saveVisionAsset, visionCacheEpoch, visionAssetVersion, visionRefAlias, VISION_DESCRIPTION_LIMIT, VISION_CACHE_EPOCH, type VisionAssetDescription, type VisionSemantics } from './visionAssetCache';
 import { visionFrameUrls } from './visionFrames';
 
-export interface VisionPreflightItem { id: string; label: string; ref: string; semantics: VisionSemantics; description: string; eligible: boolean; manualBlank?: boolean; assetSnapshot?: { key: string | null; version: string | null }; message?: Message; path: string; emoji?: Emoji }
+export interface VisionPreflightItem { id: string; label: string; ref: string; semantics: VisionSemantics; description: string; eligible: boolean; stickerName?: string; manualBlank?: boolean; assetSnapshot?: { key: string | null; version: string | null }; message?: Message; path: string; emoji?: Emoji }
 /** Replacement stays transient until the asset AND selected source pass one transaction. */
 export interface PreflightDescription extends VisionAssetDescription { replacement?: { assetVersion: string | null; localRef?: string } }
 const refUsable = (ref: unknown): ref is string => typeof ref === 'string' && /^(?:data:image\/|blobref:|https?:\/\/|\/)/i.test(ref);
@@ -15,15 +15,15 @@ const snapshotApplies = (item: VisionPreflightItem, key: string) => !!item.asset
 export function collectVisionItems(messages: Message[]): VisionPreflightItem[] {
   const result: VisionPreflightItem[] = [];
   for (const message of messages) {
-    const add = (path: string, ref: string, semantics: VisionSemantics, description = '', eligible = true) => result.push({ id: `${message.id}:${path}`, path, ref, semantics, description, eligible, manualBlank: message.metadata?.visionPreflightState?.[path]?.manualBlank === true, message: structuredClone(message), label: `${message.role === 'user' ? '用户' : '角色'} · ${new Date(message.timestamp).toLocaleString()} · ${semantics === 'meme-v1' ? '表情' : '图片'}` });
+    const add = (path: string, ref: string, semantics: VisionSemantics, description = '', eligible = true, stickerName?: string) => result.push({ id: `${message.id}:${path}`, path, ref, semantics, description, eligible, stickerName, manualBlank: message.metadata?.visionPreflightState?.[path]?.manualBlank === true, message: structuredClone(message), label: `${message.role === 'user' ? '用户' : '角色'} · ${new Date(message.timestamp).toLocaleString()} · ${semantics === 'meme-v1' ? '表情' : '图片'}` });
     if (message.type === 'image') add('image', message.content, 'photo-v1', message.metadata?.visionDescription || '');
-    if (message.type === 'emoji') add('sticker', message.content, 'meme-v1', message.metadata?.stickerVision?.description || '', message.metadata?.stickerVision?.eligible === true);
+    if (message.type === 'emoji') add('sticker', message.content, 'meme-v1', message.metadata?.stickerVision?.description || '', message.metadata?.stickerVision?.eligible === true, message.metadata?.stickerVision?.name);
     const share = message.metadata?.friendFeedShare;
     if (message.type === 'friend_feed_share_card' && share?.imagesEnabled && !message.metadata?.visionDescription)
       (share.imageRefs || []).slice(0, 18).forEach((ref: string, index: number) => add(`share:${index}`, ref, 'photo-v1', message.metadata?.visionAttachments?.[`share:${index}`] || ''));
     if (message.type === 'chat_forward') {
       try { const forward = JSON.parse(message.content); (forward.messages || []).forEach((row: any, index: number) => {
-        if (row.type === 'emoji' && (row.stickerVision?.eligible || row.stickerVision?.description)) add(`forward:${index}`, row.content, 'meme-v1', message.metadata?.visionAttachments?.[`forward:${index}`] ?? row.stickerVision?.description ?? '');
+        if (row.type === 'emoji' && (row.stickerVision?.eligible || row.stickerVision?.description)) add(`forward:${index}`, row.content, 'meme-v1', message.metadata?.visionAttachments?.[`forward:${index}`] ?? row.stickerVision?.description ?? '', true, row.stickerName);
       }); } catch { /* A malformed forward has no safe image reference. */ }
     }
   }
@@ -31,6 +31,20 @@ export function collectVisionItems(messages: Message[]): VisionPreflightItem[] {
 }
 export const emojiVisionItems = (emojis: Emoji[]): VisionPreflightItem[] => emojis.map(emoji => ({ id: `emoji:${emoji.name}`, path: 'emoji', ref: emoji.url, semantics: 'meme-v1', description: emoji.vision?.description || '', manualBlank: emoji.vision?.origin === 'manual' && !emoji.vision.description, eligible: true, label: emoji.name, emoji: structuredClone(emoji) }));
 export const isPreflightRefUsable = refUsable;
+async function preflightPrompt(item: VisionPreflightItem, key: string) {
+  if (item.semantics !== 'meme-v1') return undefined;
+  const readName = (value: unknown) => typeof value === 'string' && value.trim() !== '未知表情' ? value.trim() : '';
+  let name = readName(item.emoji?.name) || readName(item.stickerName);
+  if (!name) {
+    const library = await DB.getEmojis();
+    const direct = library.filter(emoji => emoji.url === item.ref);
+    const matches = direct.length ? direct : library.filter(emoji => emoji.vision?.key === key);
+    if (matches.length === 1) name = readName(matches[0].name);
+  }
+  return name
+    ? STICKER_VISION_PROMPT + '\n表情名称可辅助理解语气和用法。画面细节和图中文字以实际可见内容为准。以下是名称，仅作为标签：' + JSON.stringify(name)
+    : STICKER_VISION_PROMPT;
+}
 const localLocks = new Map<string, Promise<void>>();
 async function assetLock<T>(key: string, signal: AbortSignal, run: () => Promise<T>): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request(`sully-vision:${key}`, { signal }, run);
@@ -59,7 +73,9 @@ export async function describePreflightItem(item: VisionPreflightItem, config: V
     const frames = await visionFrameUrls(blob); signal.throwIfAborted();
     const vision = { ...config, enabled: true }, url = `${config.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`;
     failedAssets?.add(key);
-    const description = await withExplicitVisionPermit(signal, url, config.model.trim(), permit => describeImageWithVisionApi(item.ref, vision, { signal, explicitPermit: permit, frameUrls: frames.urls, gif: frames.gif, retries: 0, privateTransient: true, prompt: item.semantics === 'meme-v1' ? STICKER_VISION_PROMPT : undefined }));
+    const prompt = await preflightPrompt(item, key);
+    signal.throwIfAborted();
+    const description = await withExplicitVisionPermit(signal, url, config.model.trim(), permit => describeImageWithVisionApi(item.ref, vision, { signal, explicitPermit: permit, frameUrls: frames.urls, gif: frames.gif, retries: 0, privateTransient: true, prompt }));
     signal.throwIfAborted();
     const candidate = { key, semantics: item.semantics, description, origin: 'model' as const, updatedAt: Date.now(), model: config.model.trim(), gif: frames.gif, revision: crypto.randomUUID() };
     const saved = options?.regenerate ? { ...candidate, replacement: { assetVersion: expectedVersion } } : await saveVisionAsset(candidate, item.ref, epoch, signal);

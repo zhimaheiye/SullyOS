@@ -47,7 +47,9 @@ import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
 import { writeV2Backup, assembleV2Backup, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
-import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
+import { externalizeVoiceMessageBlob, isSongAudioAssetId, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
+import { exportPortableLocalSettings } from '../utils/portableLocalSettings';
+import { collectSystemModelIds, restoreSystemModelFiles, systemModelPath } from '../utils/systemModelFiles';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
 import { encodeVectorsForBackupChunked } from '../utils/memoryPalace/db';
@@ -3802,7 +3804,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'one_change_changes', 'one_change_records', 'one_change_standard_versions', 'one_change_state_events', 'one_change_settings',
               'worldbooks', 'story_theaters', 'story_theater_presets', 'story_theater_masks', 'novels', 'songs',
               'bank_transactions', 'bank_data',
-              'xhs_activities', 'xhs_stock',
+              'xhs_activities', 'xhs_stock', 'xhs_owned_posts',
               'quizzes', 'guidebook', 'scheduled_messages', 'life_sim',
               'handbook', 'trackers', 'tracker_entries', 'hotnews_snapshots',
               'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
@@ -3815,6 +3817,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'vr_novels', 'vr_annotations', 'cc_custom_parts', 'vr_music', 'vr_guestbook', 'vr_letters', 'vr_settings',
               'vr_scripts', 'vr_plays', 'vr_presets',
               'heart_sync', 'debate_sessions', 'life_replay', 'community_committee', 'task_workshop',
+              'podcast_records', 'time_capsule',
               'my_schedule',
               // 家园（同世界观多角色大世界）——世界定义 + 演绎历史。导入端早已支持恢复
               // （worldHomeLocal 本机配置也已随导出带走），但这两个 store 之前漏在清单外，
@@ -4023,6 +4026,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               mcpLocal: (mode === 'text_only' || mode === 'full') ? exportMcpLocal() : undefined,
               stickerVisionLocal: (mode === 'text_only' || mode === 'full') ? exportStickerVisionLocal() : undefined,
               memeLibrary: (mode === 'text_only' || mode === 'full') ? (await import('../utils/memeChat')).loadMemeLibrary() : undefined,
+              portableLocalSettings: mode !== 'media_only' ? exportPortableLocalSettings(localStorage, mode) : undefined,
 
               // 梦境盲盒收藏册（账号级 localStorage，不挂在角色上，需单独随备份带走）
               dreamCollection: (mode === 'text_only' || mode === 'full') ? (() => { try { const s = localStorage.getItem('os_dream_collection'); return s ? JSON.parse(s) : undefined; } catch { return undefined; } })() : undefined,
@@ -4199,6 +4203,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               bank_transactions: 'bankTransactions',
               xhs_activities: 'xhsActivities',
               xhs_stock: 'xhsStockImages',
+              xhs_owned_posts: 'xhsOwnedPosts',
               quizzes: 'quizSessions',
               guidebook: 'guidebookSessions',
               scheduled_messages: 'scheduledMessages',
@@ -4232,6 +4237,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               community_committee: 'communityCommitteeSessions',
               task_workshop: 'taskWorkshopRecords',
               podcast_records: 'podcastRecords',
+              time_capsule: 'timeCapsuleRecords',
               my_schedule: 'myScheduleRecords',
               worlds: 'worlds',
               world_episodes: 'worldEpisodes',
@@ -4246,6 +4252,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Only voice Blobs reachable from the exported Live2D settings are portable.
           // Orphaned/cancelled companion generations must not silently bloat a backup.
           const companionVoiceAssetIdsForBackup = new Set<string>();
+          const modelAssetIdsForBackup = new Set<string>();
+          const savedSongAudio = new Map<string, string>();
+          if (mode !== 'text_only') {
+              for (const song of await DB.getAllSongs()) {
+                  const id = song.audio?.assetKey;
+                  if (id && isSongAudioAssetId(id)) savedSongAudio.set(id, song.title);
+              }
+          }
 
           for (const storeName of storesToProcess) {
               currentStep++;
@@ -4281,6 +4295,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);
                               if (mode !== 'text_only') {
+                                  collectSystemModelIds(item, modelAssetIdsForBackup);
                                   collectCharacterCompanionVoiceAssetIds([item])
                                       .forEach(id => companionVoiceAssetIdsForBackup.add(id));
                               }
@@ -4288,6 +4303,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (storeName === 'assets') {
                               const id = item?.id;
                               if (mode === 'text_only') return exportActivityTextAsset(item);
+                              if (typeof id === 'string' && isSongAudioAssetId(id)) {
+                                  if (!savedSongAudio.has(id) || !(item.data?.blob instanceof Blob)) return undefined;
+                                  savedSongAudio.delete(id);
+                              }
                               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
                               if (typeof id === 'string' && (
                                   isRedundantManagedAssetId(id)
@@ -4303,6 +4322,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   || item.metadata?.cameraSnapshotRef || item.metadata?.cameraSnapshotExpired === true)) {
                               return undefined;
                           }
+                          if (mode === 'media_only' && storeName === 'daily_schedule') {
+                              if (!item.coverImage) return undefined;
+                              return processObject({ id: item.id, charId: item.charId, coverImage: item.coverImage }, `daily_schedule[${index}]`);
+                          }
                           if (mode === 'media_only' && storeName === 'characters') {
                               const c = item as CharacterProfile;
                               const extracted = {
@@ -4311,6 +4334,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   avatar: c.avatar,
                                   companionAvatar: c.companionAvatar,
                                   companionTouchSettings: c.companionTouchSettings,
+                                  videoAvatar: c.videoAvatar,
+                                  videoAvatarWardrobe: c.videoAvatarWardrobe,
                                   sprites: c.sprites,
                                   // Date app sprite data: skin sets carry alternate sprite maps,
                                   // and customDateSprites/activeSkinSetId are required to wire them up.
@@ -4382,6 +4407,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 收尾写 manifest.json 当导入契约。导入端按 manifest 把各片拼回与这里完全相同的 data
           // 对象，喂给原封不动的 importFullData——还原语义（clear-and-add / merge / 单例 /
           // media_only 补丁……）不在这里重写。详见 utils/backupFormat.ts。
+          if (modelAssetIdsForBackup.size) {
+              backupData.systemModelFiles = [];
+              for (const id of modelAssetIdsForBackup) {
+                  const blob = await DB.getBlobAsset(id);
+                  if (!blob) {
+                      missingAssets.push({ id, locations: ['角色通话模型或衣柜'] });
+                      continue;
+                  }
+                  zip.fileBlob(systemModelPath(backupData.systemModelFiles.length), blob, { compression: 'STORE' });
+                  backupData.systemModelFiles.push({ id, size: blob.size, type: blob.type });
+              }
+          }
+
           await writeV2Backup(
               zip as unknown as ZipFileWriter,
               backupData as Record<string, any>,
@@ -4413,8 +4451,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               );
               if (missing.length > 0) {
                   console.warn(`备份时 ${missing.length} 个图片令牌已无对应数据，已跳过:`, missing);
-                  missingAssets = missing.map(token => ({ id: token.slice('blobref:'.length), locations: [] }));
+                  missingAssets.push(...missing.map(token => ({ id: token.slice('blobref:'.length), locations: [] })));
               }
+          }
+          for (const [id, title] of savedSongAudio) {
+              missingAssets.push({ id, locations: [`写歌 · ${title.replace(/[\r\n\t]/g, ' ').slice(0, 100)}`] });
           }
           writeMissingBackupAssets(zip as unknown as ZipFileWriter, missingAssets);
 
@@ -4658,6 +4699,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   return entry ? entry.async('uint8array') : null;
               });
           }
+
+          await restoreSystemModelFiles(data.systemModelFiles, zip as ZipFileReader | null,
+              [...(data.characters || []), ...(data.mediaAssets || [])], async (id, bytes, type) => {
+                  if (await DB.getBlobAsset(id)) return;
+                  const copy = new Uint8Array(bytes.byteLength);
+                  copy.set(bytes);
+                  await DB.putBlobAsset(id, new Blob([copy.buffer], { type }));
+              });
 
           // v3 blob 旁路：令牌原样在 JSON 里，二进制在 blobs/*。readBlobsIndex 先把索引
           // 与文件齐全性验完（此时一个字节没写），再按原令牌 id 写回 blob_assets——令牌

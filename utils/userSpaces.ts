@@ -75,12 +75,29 @@ export const isSharedSpaceKey = (key: string) => sharedKeys.has(key)
     || /(?:^|_)(?:api_config|api_key|proxy_url)$/.test(key)
     || /^(?:amsg2_(?:fcm|native|unified|cloud_generations:)|sullyos_(?:update_|notice_)|sully-beauty-author)/.test(key);
 const privateKey = (id: string, key: string) => id === DEFAULT_SPACE_ID ? key : `${PREFIX}${id}:${key}`;
+const creatorDraftPrefix = 'like520_cc_draft_';
+const scopedCreatorDraft = /^like520_cc_draft_k_u_[a-zA-Z0-9_-]+:/;
+function logicalCreatorDraftKey(rawKey: string, id: string): string | undefined {
+    const prefix = `${creatorDraftPrefix}k_${id}:`;
+    if (!rawKey.startsWith(prefix)) return;
+    const draft = rawKey.slice(prefix.length);
+    return creatorDraftPrefix + (/^(user|char):/.test(draft) ? draft.replace(':', '_') : 'k_' + draft);
+}
+// The embedded creator writes to the native Storage, outside the page's facade.
+function creatorDraftStorageKey(key: string, id: string): string | undefined {
+    if (!key.startsWith(creatorDraftPrefix) || scopedCreatorDraft.test(key)) return;
+    if (id === DEFAULT_SPACE_ID) return key;
+    const suffix = key.slice(creatorDraftPrefix.length);
+    const draft = suffix.startsWith('k_') ? suffix.slice(2) : suffix.replace(/^(user|char)_/, '$1:');
+    return `${creatorDraftPrefix}k_${id}:${draft}`;
+}
 const isInternalKey = (key: string) => key.startsWith(PREFIX) || key === CATALOG_KEY || key === ACTIVE_KEY || key === SPACE_DELETIONS_KEY;
 
 /** undefined = another space; null = origin-wide clear. */
 export function spaceStorageEventKey(key: string | null, id = SESSION_SPACE_ID): string | null | undefined {
     if (key === null) return null;
     if (key === CATALOG_KEY || key === ACTIVE_KEY || key === SPACE_DELETIONS_KEY) return undefined;
+    if (scopedCreatorDraft.test(key)) return logicalCreatorDraftKey(key, id);
     if (key.startsWith(PREFIX)) {
         const prefix = `${PREFIX}${id}:`;
         return key.startsWith(prefix) ? key.slice(prefix.length) : undefined;
@@ -114,6 +131,11 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
         const prefix = `${PREFIX}${id}:`;
         for (let i = 0; i < storage.length; i++) {
             const k = storage.key(i)!;
+            if (scopedCreatorDraft.test(k)) {
+                const own = logicalCreatorDraftKey(k, id);
+                if (own) result.push(own);
+                continue;
+            }
             if (isSharedSpaceKey(k)) result.push(k);
             else if (id === DEFAULT_SPACE_ID && !isInternalKey(k)) result.push(k);
             else if (id !== DEFAULT_SPACE_ID && k.startsWith(prefix)) result.push(k.slice(prefix.length));
@@ -125,7 +147,8 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
         key(index: number) { return keys()[index] ?? null; },
         getItem(key: string) {
             key = String(key);
-            const value = storage.getItem(isSharedSpaceKey(key) ? key : privateKey(id, key));
+            if (scopedCreatorDraft.test(key)) return null;
+            const value = storage.getItem(creatorDraftStorageKey(key, id) ?? (isSharedSpaceKey(key) ? key : privateKey(id, key)));
             if (!value) return value;
             if (key === 'os_realtime_config' || key === 'aetheros.mcp.servers' || key === 'os_user_location_privacy_v1') {
                 const parsed = JSON.parse(value);
@@ -143,6 +166,7 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
         setItem(key: string, value: string) {
             assertUserSpaceAvailable(id);
             key = String(key); value = String(value);
+            if (scopedCreatorDraft.test(key)) return;
             if (key === 'os_realtime_config' || key === 'aetheros.mcp.servers' || key === 'os_user_location_privacy_v1') {
                 const parsed = JSON.parse(value), split = splitSettings(key, parsed);
                 if (split) {
@@ -155,11 +179,14 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
                     storage.setItem(key, JSON.stringify(split.shared)); changed(key); return;
                 }
             }
-            storage.setItem(isSharedSpaceKey(key) ? key : privateKey(id, key), value);
+            storage.setItem(creatorDraftStorageKey(key, id) ?? (isSharedSpaceKey(key) ? key : privateKey(id, key)), value);
             changed(key);
         },
-        removeItem(key: string) { storage.removeItem(isSharedSpaceKey(key) ? key : privateKey(id, key)); changed(key); },
-        clear() { for (const key of keys()) if (!isSharedSpaceKey(key)) storage.removeItem(privateKey(id, key)); changed('*'); },
+        removeItem(key: string) {
+            if (scopedCreatorDraft.test(key)) return;
+            storage.removeItem(creatorDraftStorageKey(key, id) ?? (isSharedSpaceKey(key) ? key : privateKey(id, key))); changed(key);
+        },
+        clear() { for (const key of keys()) if (!isSharedSpaceKey(key)) storage.removeItem(creatorDraftStorageKey(key, id) ?? privateKey(id, key)); changed('*'); },
     };
     return view as Storage;
 }

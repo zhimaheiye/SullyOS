@@ -11,6 +11,8 @@ import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStora
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { mediaPatchRow, mergeMediaPatch, type MediaPatchStore } from './backupMediaPatch';
+import { restorePortableLocalSettings } from './portableLocalSettings';
 import { compactMemoryLink } from './memoryPalace/linkPrecision';
 import { reportDatabaseFailure } from './databaseHealth';
 import { associateDatabaseOpen, beginDatabaseOpen, recordDatabaseOpen } from './databaseOpenDiagnostics';
@@ -5234,6 +5236,7 @@ export const DB = {
       };
 
       const mediaOnly = data.collaborationBackupMode === 'media_only';
+      if (mediaOnly) data.bankState = undefined;
       // Older media archives included entire text records from assets. Recover
       // their pictures only; never roll a user's current history back with them.
       if (mediaOnly && !data.friendFeedMedia) {
@@ -5435,6 +5438,8 @@ export const DB = {
               avatar: media.avatar || c.avatar,
               companionAvatar: media.companionAvatar || c.companionAvatar,
               companionTouchSettings: media.companionTouchSettings || c.companionTouchSettings,
+              videoAvatar: c.videoAvatar ?? media.videoAvatar,
+              videoAvatarWardrobe: c.videoAvatarWardrobe ?? media.videoAvatarWardrobe,
               sprites: media.sprites || c.sprites,
               dateSkinSets: media.dateSkinSets || c.dateSkinSets,
               activeSkinSetId: media.activeSkinSetId || c.activeSkinSetId,
@@ -5454,6 +5459,24 @@ export const DB = {
               ...restoreDecorationMedia(media.decoration),
           } as CharacterProfile;
       };
+
+      const restoreMediaRows = async (storeName: MediaPatchStore, rows: any[], label: string) => {
+          for (let start = 0; start < rows.length; start += 50) {
+              const patches = rows.slice(start, start + 50).filter(row => row?.id != null).map(row => mediaPatchRow(storeName, row));
+              await beforeWrite(patches, label, true);
+              await withStore(storeName, store => {
+                  for (const patch of patches) {
+                      const read = store.get(patch.id);
+                      read.onsuccess = () => {
+                          const merged = mergeMediaPatch(storeName, read.result, patch);
+                          if (merged) store.put(merged);
+                      };
+                  }
+              });
+              report(label, 'items', Math.min(rows.length, start + 50), rows.length);
+          }
+      };
+      const restoreMediaCollection = mediaOnly ? mergeStore : clearAndAdd;
 
       const hasCharacterBackup = Array.isArray(data.characters);
 
@@ -5492,11 +5515,12 @@ export const DB = {
       await runSection('聊天记录', data.messages !== undefined, async () => {
           if (!hasStore(STORE_MESSAGES)) return;
           try {
-              const isPatchMode = !hasCharacterBackup;
-              if (!isPatchMode) {
-                  await clearStore(STORE_MESSAGES);
+              if (mediaOnly) {
+                  await restoreMediaRows('messages', data.messages || [], '聊天记录');
+              } else {
+                  if (hasCharacterBackup) await clearStore(STORE_MESSAGES);
+                  await putItems(STORE_MESSAGES, data.messages || [], '聊天记录', true);
               }
-              await putItems(STORE_MESSAGES, data.messages || [], '聊天记录', true);
               data.messages = undefined as any;
           } finally {
               // 分批导入中途失败也可能已覆盖旧记录；中途读取建立的缓存必须作废。
@@ -5560,7 +5584,7 @@ export const DB = {
       }, data.savedJournalStickers?.length || 0);
 
       await runSection('相册图片', data.galleryImages !== undefined, async () => {
-          await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
+          await restoreMediaCollection(STORE_GALLERY, data.galleryImages, '相册图片', true);
           data.galleryImages = undefined as any;
       }, data.galleryImages?.length || 0);
       await runSection('日记', data.diaries !== undefined, async () => {
@@ -5674,7 +5698,7 @@ export const DB = {
       await runSection('捏脸自定义部件', data.customCreatorParts !== undefined, async () => {
           // restoreAssets=true：部件 src/shadowSrc 是 data:image，media/full 导出时被抽进 zip，
           // 导入必须经 beforeWrite 把 assets/*.png 路径还原回 base64，否则部件图裂成死链。
-          await clearAndAdd(STORE_CC_PARTS, data.customCreatorParts, '捏脸自定义部件', true);
+          await restoreMediaCollection(STORE_CC_PARTS, data.customCreatorParts, '捏脸自定义部件', true);
           data.customCreatorParts = undefined as any;
       }, data.customCreatorParts?.length || 0);
       await runSection('听歌房', data.vrMusicRoom !== undefined, async () => {
@@ -5939,7 +5963,8 @@ export const DB = {
 
       // 角色日程表（每日日程 + 意识流）
       await runSection('每日程', data.dailySchedules !== undefined, async () => {
-          await clearAndAdd(STORE_DAILY_SCHEDULE, data.dailySchedules, '每日程', false);
+          if (mediaOnly) await restoreMediaRows('daily_schedule', data.dailySchedules || [], '每日程');
+          else await clearAndAdd(STORE_DAILY_SCHEDULE, data.dailySchedules, '每日程', true);
           data.dailySchedules = undefined as any;
       }, data.dailySchedules?.length || 0);
       await runSection('角色生活状态', data.characterLifeStates !== undefined, async () => {
@@ -5985,16 +6010,21 @@ export const DB = {
 
       // Pixel Home（小屋像素界面）
       await runSection('像素小屋素材', data.pixelHomeAssets !== undefined, async () => {
-          await clearAndAdd('pixel_home_assets', data.pixelHomeAssets, '像素小屋素材', true);
+          await restoreMediaCollection('pixel_home_assets', data.pixelHomeAssets, '像素小屋素材', true);
           data.pixelHomeAssets = undefined as any;
       }, data.pixelHomeAssets?.length || 0);
       await runSection('像素小屋布局', data.pixelHomeLayouts !== undefined, async () => {
-          await clearAndAdd('pixel_home_layouts', data.pixelHomeLayouts, '像素小屋布局', false);
+          await restoreMediaCollection('pixel_home_layouts', data.pixelHomeLayouts, '像素小屋布局', false);
           data.pixelHomeLayouts = undefined as any;
       }, data.pixelHomeLayouts?.length || 0);
 
       await runSection('用户资料', data.userProfile !== undefined, async () => {
           if (!hasStore(STORE_USER)) return;
+          if (mediaOnly) {
+              if (data.userProfile) await restoreMediaRows('user_profile', [{ ...data.userProfile, id: 'me' }], '用户资料');
+              data.userProfile = undefined;
+              return;
+          }
           await beforeWrite(data.userProfile, '用户资料', true);
           await withStore(STORE_USER, store => {
               store.clear();
@@ -6009,7 +6039,7 @@ export const DB = {
           if (!hasStore(STORE_BANK_DATA)) return;
           await beforeWrite([data.bankState, data.bankDollhouse], '银行状态', true);
           await withStore(STORE_BANK_DATA, store => {
-              store.clear();
+              if (!mediaOnly) store.clear();
               if (data.bankState) {
                   store.put({ ...data.bankState, id: 'main_state' });
               }
@@ -6021,6 +6051,7 @@ export const DB = {
           data.bankDollhouse = undefined as any;
       }, (data.bankState ? 1 : 0) + (data.bankDollhouse ? 1 : 0));
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
+      if (!mediaOnly && data.portableLocalSettings) restorePortableLocalSettings(localStorage, data.portableLocalSettings);
       invalidateStoryTimelineRepair(db);
       await ensureStoryTimelineRepair(db);
       } finally { pinRestore.finish(); }

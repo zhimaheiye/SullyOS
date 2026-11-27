@@ -165,7 +165,7 @@ export function requestQuestionnaireEvaluation(input: NewHeartSyncRequestBase & 
     ...input,
     purpose: '问卷填写·结果结算',
     prompt: buildQuestionnaireEvaluationPrompt(input.session),
-    systemAddon: '你正在按原问卷规则结算已经冻结的答案。不得修改或重新回答任何题目，只返回结算结果与自然反应。',
+    systemAddon: `你是${input.char.name}，这份问卷由你本人填写，用户没有作答。按原规则结算你已冻结的答案，用自己的口吻回应自己的结果。`,
     recallQueryHint: '我刚刚完成了一份问卷，现在只按规则核对结果并表达自己的反应。',
   });
 }

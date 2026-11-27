@@ -15,6 +15,8 @@ import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
 export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
+const SONG_AUDIO_BACKUP_DIR = 'assets/song-recordings';
+export const isSongAudioAssetId = (id: string) => /^(?:acestep_|mmmusic_)/.test(id);
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
 export const VOICE_BACKUP_MARKER = '__sullyChatVoiceBlobV1';
 
@@ -39,6 +41,7 @@ type ReadBinaryFile = (path: string) => Promise<Uint8Array | null>;
 
 const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => {
     if (typeof asset?.id !== 'string') return false;
+    if (isSongAudioAssetId(asset.id)) return true;
     if (isCompanionVoiceAssetId(asset.id)) return true;
     if (asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return true;
     return asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX) && asset.data?.favorite === true;
@@ -46,7 +49,7 @@ const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string }
 
 const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => (
     typeof asset?.id === 'string'
-    && (isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
+    && (isSongAudioAssetId(asset.id) || isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
 );
 
 /**
@@ -58,6 +61,7 @@ export const shouldIncludeVoiceRelatedAssetInBackup = (value: unknown, includeFa
     const asset = value as AssetRecord | null | undefined;
     if (!asset || typeof asset.id !== 'string') return true;
     if (asset.id.startsWith('tts_')) return false;
+    if (isSongAudioAssetId(asset.id)) return includeFavorites;
     if (isCompanionVoiceAssetId(asset.id)) return includeFavorites;
     if (asset.id === VOICE_FAVORITES_INDEX_ASSET_ID || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return includeFavorites;
     if (asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX)) return includeFavorites && asset.data?.favorite === true;
@@ -70,6 +74,7 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
     return marker[VOICE_BACKUP_MARKER] === true
         && typeof marker.path === 'string'
         && (marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
+            || marker.path.startsWith(`${SONG_AUDIO_BACKUP_DIR}/`)
             || marker.path.startsWith(`${COMPANION_VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${LEGACY_VOICE_BACKUP_DIR}/`))
         && typeof marker.mimeType === 'string'
@@ -82,6 +87,9 @@ const safeVoiceFilename = (id: string, index: number): string => {
     return `${safeId}_${index}.bin`;
 };
 
+const audioBackupDir = (id: string) => isSongAudioAssetId(id) ? SONG_AUDIO_BACKUP_DIR
+    : isCompanionVoiceAssetId(id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
+
 /** Synchronous cursor-safe export. Queue the Blob itself; read it only when its
  * ZIP entry is compressed. Marker semantics match the legacy byte writer. */
 export function externalizeVoiceMessageBlob(
@@ -92,7 +100,7 @@ export function externalizeVoiceMessageBlob(
     const asset = value as AssetRecord;
     if (!isVoiceAsset(asset) || !asset.data || !(asset.data.blob instanceof Blob)) return;
     const blob = asset.data.blob;
-    const backupDir = isCompanionVoiceAssetId(asset.id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
+    const backupDir = audioBackupDir(asset.id);
     const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
     writeBlob(path, blob);
     asset.data.blob = { [VOICE_BACKUP_MARKER]: true, path, mimeType: blob.type || 'audio/mpeg', size: blob.size } satisfies VoiceBackupBlobMarker;
@@ -115,7 +123,7 @@ export async function externalizeVoiceMessageBlobs(
         if (!isVoiceAsset(asset) || !asset.data || !(asset.data.blob instanceof Blob)) continue;
 
         const blob = asset.data.blob;
-        const backupDir = isCompanionVoiceAssetId(asset.id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
+        const backupDir = audioBackupDir(asset.id);
         const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
         await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
         asset.data.blob = {

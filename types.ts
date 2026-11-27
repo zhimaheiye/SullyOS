@@ -5215,6 +5215,8 @@ export interface FullBackupData {
     podcastRecords?: import('./utils/podcast/platform').PodcastRecord[];
     taskWorkshopRecords?: TaskWorkshopRecord[]; // 任务工坊：任务盒、工具箱、来访便签与前台轮转设置
     timeCapsuleRecords?: TimeCapsuleRecord[];    // 时间胶囊：用户/角色胶囊与前台轮转设置
+    portableLocalSettings?: Record<string, string>;
+    systemModelFiles?: import('./utils/systemModelFiles').SystemModelFile[];
     myScheduleRecords?: MyScheduleRecord[];      // 我的日程：用户现实时间轴与角色收件设置
     worlds?: WorldProfile[];                   // 家园·世界定义
     worldEpisodes?: WorldEpisode[];            // 家园·演绎历史
@@ -5264,6 +5266,8 @@ export interface FullBackupData {
         avatar?: string;
         companionAvatar?: CompanionAvatarConfig;
         companionTouchSettings?: CompanionTouchSettings;
+        videoAvatar?: CharacterProfile['videoAvatar'];
+        videoAvatarWardrobe?: CharacterProfile['videoAvatarWardrobe'];
         sprites?: Record<string, string>;
         dateSkinSets?: SkinSet[];
         activeSkinSetId?: string;

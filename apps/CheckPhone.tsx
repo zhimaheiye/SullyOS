@@ -8,6 +8,7 @@ import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { useBlobRefUrl } from '../utils/blobRef';
 import { safeResponseJson, extractContent, extractJson } from '../utils/safeApi';
+import { isManualRelayEnabled } from '../utils/manualModelRelay';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
     runRealConversation, runNpcConversation, upsertContact, matchRealChar,
@@ -1276,7 +1277,7 @@ ${AI_VENDOR_LORE}
 
     // 长会话自动总结（参考 TRPG）：超 AI_SUMMARY_THRESHOLD 条就把旧剧情压成前情提要、折叠归档原文
     const maybeSummarizeSession = async (sessionId: string, latestTranscript: string) => {
-        if (!targetChar) return;
+        if (!targetChar || isManualRelayEnabled()) return;
         const lines = parseTranscript(latestTranscript);
         if (lines.length < AI_SUMMARY_THRESHOLD) return;
         const older = lines.slice(0, lines.length - AI_KEEP_RECENT);
@@ -1335,7 +1336,7 @@ ${olderText}
                 assistantStyleLore: session.service === 'assistant' ? AI_VENDOR_LORE : undefined,
             });
             const temperature = session.service === 'assistant' ? 0.6 : session.service === 'claude' ? 0.72 : 0.82;
-            const expandedText = cleanAiInputExpansion(await callLLM(prompt, temperature), session.service);
+            const expandedText = cleanAiInputExpansion(await callLLM(prompt, temperature, false, '查手机输入扩写'), session.service);
 
             if (requestId !== aiExpandRequestRef.current || selectedAiSessionIdRef.current !== session.id) return;
             if (aiInputRef.current !== sourceInput) {
@@ -1346,6 +1347,7 @@ ${olderText}
             aiInputRef.current = expandedText;
             setAiInput(expandedText);
         } catch (e) {
+            if (e instanceof Error && e.name === 'AbortError') return;
             console.error(e);
             if (requestId === aiExpandRequestRef.current && selectedAiSessionIdRef.current === session.id) {
                 addToast('扩写失败，请重试', 'error');
@@ -1590,6 +1592,7 @@ ${olderText}
             selectAiSession(sess.id);
             setActiveAppId('ai_session');
         } catch (e) {
+            if (e instanceof Error && e.name === 'AbortError') return;
             console.error(e); addToast('生成失败', 'error');
         } finally { setIsLoading(false); }
     };
@@ -3118,7 +3121,7 @@ ${olderText}
                         rows={1} placeholder={inputHint}
                         className="flex-1 resize-none rounded-2xl px-3.5 py-2.5 text-[13px] max-h-24 no-scrollbar focus:outline-none"
                         style={{ background: inputBg, color: t.text, border: `1px solid ${hairline}` }} />
-                    <button onClick={handleAiExpand} disabled={aiExpanding || aiSending || !aiInput.trim()}
+                    <button data-manual-relay-action onClick={handleAiExpand} disabled={aiExpanding || aiSending || !aiInput.trim()}
                         aria-label="AI 扩写" title="AI 扩写"
                         className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 disabled:opacity-30 active:scale-90 transition"
                         style={{ background: `${t.accent}1a`, border: `1px solid ${t.accent}66`, color: t.accent }}>
@@ -4128,7 +4131,7 @@ ${olderText}
                 const plays = aiSessions.filter(s => s.service === 'tavern' && s.cardId === c.id).sort((a, b) => b.updatedAt - a.updatedAt);
                 return (
                     <Modal isOpen={true} title={c.kind === 'world' ? '世界卡' : '角色卡'} onClose={() => setAiCardView(null)}
-                        footer={<button onClick={() => handlePlayCard(c)} disabled={isLoading}
+                        footer={<button data-manual-relay-action onClick={() => handlePlayCard(c)} disabled={isLoading}
                             className="w-full py-3 bg-rose-500 text-white font-bold rounded-2xl disabled:opacity-50">{isLoading ? '生成中…' : '用这张卡开一局'}</button>}>
                         <div className="space-y-3">
                             <div className="flex items-start gap-3">

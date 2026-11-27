@@ -1,5 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { ArrowClockwise, Headphones, Pause, Play, Rewind, FastForward, SpeakerHigh } from '@phosphor-icons/react';
+import { useOS } from '../../context/OSContext';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { safeShareFileName } from '../../utils/pngShare';
+import { downloadBlobLocally } from '../../utils/shareExport';
 import { podcastTime, type Segment } from '../../utils/podcast/core';
 import { seekPodcast, setPodcastRate, setPodcastVolume, togglePodcast, usePodcastPlayer } from '../../utils/podcast/player';
 import type { Episode } from '../../utils/podcast/store';
@@ -54,11 +58,28 @@ export function PlayerPanel({ episode, sessionId, onSource, onRefresh }: {
 export function TranscriptPanel({ episode, atMs, busy, onFetch, onImport, onQuote }: {
   episode: Episode; atMs: number; busy: boolean; onFetch: () => void; onImport: (file: File) => void; onQuote?: (segment: Segment) => void;
 }) {
+  const { addToast } = useOS();
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
   const [page, setPage] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const segments = episode.transcript?.segments || [];
+  async function copyTranscript() {
+    const copied = await copyTextToClipboard(segments.map(segment => segment.text).join('\n\n'));
+    addToast(copied ? '已复制文稿全文' : '复制失败，可点击「下载文稿」保存全文', copied ? 'success' : 'error');
+  }
+
+  async function downloadTranscript() {
+    const text = segments.map(segment => `[${podcastTime(segment.startMs)}] ${segment.text}`).join('\n\n');
+    const fileName = safeShareFileName(episode.title || episode.eid) + '-文稿.txt';
+    try {
+      await downloadBlobLocally(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileName);
+      addToast('已开始下载文稿', 'success');
+    } catch {
+      addToast('文稿下载失败，可重试或复制全文', 'error');
+    }
+  }
+
   let active = segments.length - 1;
   while (active >= 0 && segments[active].startMs > atMs) active--;
   const filtered = search.trim() ? segments.filter(segment => segment.text.toLowerCase().includes(search.trim().toLowerCase())) : segments;
@@ -69,6 +90,10 @@ export function TranscriptPanel({ episode, atMs, busy, onFetch, onImport, onQuot
     <div className="flex flex-wrap items-center gap-2">
       <button className={button} disabled={busy} onClick={onFetch}>{segments.length ? '刷新文稿' : '获取文稿'}</button>
       <button className={button} disabled={busy} onClick={() => fileInput.current?.click()}>导入 JSON</button>
+      {!!segments.length && <>
+        <button className={button} onClick={copyTranscript}>复制全文</button>
+        <button className={button} onClick={downloadTranscript}>下载文稿</button>
+      </>}
       <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={event => {
         const file = event.target.files?.[0]; event.target.value = ''; if (file) onImport(file);
       }} />
