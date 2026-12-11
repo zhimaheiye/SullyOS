@@ -143,8 +143,9 @@ export const INSTALLED_APPS: AppConfig[] = [
   // { id: AppID.CommunityCommittee, name: '居委会', icon: 'CommunityCommittee', color: 'emerald' }, // Hidden temporarily, pending update
   { id: AppID.TaskWorkshop, name: '任务工坊', icon: 'TaskWorkshop', color: 'emerald' },
   { id: AppID.ReadingRoom, name: '阅读室', icon: 'ReadingRoom', color: 'emerald' },
-  { id: AppID.MindStation, name: '回神小站', icon: 'MindStation', color: 'emerald' },
-  { id: AppID.WishVault, name: '愿望寄存处', icon: 'WishVault', color: 'emerald' },
+  // 愿望寄存处和回神小站仍在开发，暂时隐藏公开版桌面入口。
+  // { id: AppID.MindStation, name: '回神小站', icon: 'MindStation', color: 'emerald' },
+  // { id: AppID.WishVault, name: '愿望寄存处', icon: 'WishVault', color: 'emerald' },
   { id: AppID.WebBrowser, name: '浏览器', icon: 'Browser', color: 'sky' },
   { id: AppID.GOODS_STUDIO, name: '周边工坊', icon: 'GoodsStudio', color: 'indigo' },
   { id: AppID.Teahouse, name: '听雨茶舍', icon: 'Teahouse', color: 'amber' },

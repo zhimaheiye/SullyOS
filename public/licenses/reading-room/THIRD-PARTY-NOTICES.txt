@@ -1,4 +1,19 @@
-SullyOS 阅读室 · 第三方软件许可
+SullyOS 阅读室 · 开源参考与第三方软件许可
+
+交互设计参考
+
+阅读室在 SullyOS 内独立实现了以下交互，参考了三个开源项目公开展示的做法。
+
+Readest v0.12.26 — 书页旁的笔记面板、划线和阅读进度。
+https://github.com/readest/readest/tree/v0.12.26
+
+react-pdf-highlighter（ae0968f）— 选中文字或框选区域做批注，以及从批注跳回原处。
+https://github.com/agentcooper/react-pdf-highlighter/tree/ae0968f22f8aedcf9eb62207bee31bd71bf095f6
+
+Cinnamon / kotaemon v0.12.0 — 回答附上引文，点击出处回到原文。
+https://github.com/Cinnamon/kotaemon/tree/v0.12.0
+
+随阅读室分发的文件解析组件
 
 PDF 原页阅读及文字提取使用 Mozilla PDF.js 6.5.438。DOCX 转换使用 Mammoth.js 1.10.0，Word 97–2003 转换使用 @mdgate/doc 0.6.25，EPUB 解包使用 JSZip 3.10.2（采用 MIT 许可）。下列声明随这些软件及其依赖提供。
 

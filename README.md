@@ -73,12 +73,12 @@
 
 ### 11 月 28 日至 12 月 11 日的芝麻二改
 
-五个独立桌面应用及此次扩展的原版功能如下。更新日志可在小手机「个人二改」中阅读。[本期日志](public/changelogs/personal-2026-12-11.html)
+桌面新增阅读室、周边工坊和浏览器。愿望寄存处、回神小站仍在开发，暂时隐藏桌面入口。更新日志可在小手机「个人二改」中阅读。[本期日志](public/changelogs/personal-2026-12-11.html)
 
-- **阅读室**　导入 PDF、EPUB、Word、Markdown 或纯文本，也可以从彼方图书馆复制一本书及原批注。圈选原文或图片后可以和角色讨论。默认只谈当前阅读进度以内的内容。 [源码](apps/ReadingRoomApp.tsx) · [第三方许可](public/licenses/reading-room/THIRD-PARTY-NOTICES.txt)
+- **阅读室**　导入 PDF、EPUB、Word、Markdown 或纯文本，也可以从彼方图书馆复制一本书及原批注。圈选原文或图片后可以和角色讨论。默认只谈当前阅读进度以内的内容。旁注和阅读进度参考 Readest，PDF 选区批注与回跳参考 react-pdf-highlighter，回答引用原文的交互参考 Cinnamon 的 kotaemon。 [源码](apps/ReadingRoomApp.tsx) · [开源参考与组件许可](public/licenses/reading-room/THIRD-PARTY-NOTICES.txt)
 - **周边工坊**　从设备或图片网址导入图案，调整物料、排版与工艺，保存成品或发给选中的角色。 [源码](apps/GoodsStudioApp.tsx)
-- **愿望寄存处**　设定冲刺目标，把眼下想做的事记进陈列柜，和角色商量什么时候兑现。可以保留协商原声，也可以查看角色自己的愿望。 [源码](apps/WishVaultApp.tsx)
-- **回神小站**　听角色说一句短话，按配方制作静坐音轨，或在抉择后记下可复用的办法。「答案之书」只提交你写下的问题和候选项。 [源码](apps/MindStationApp.tsx)
+- **愿望寄存处（开发中）**　设定冲刺目标，把眼下想做的事记进陈列柜，和角色商量什么时候兑现。可以保留协商原声，也可以查看角色自己的愿望。 [源码](apps/WishVaultApp.tsx)
+- **回神小站（开发中）**　听角色说一句短话，按配方制作静坐音轨，或在抉择后记下可复用的办法。「答案之书」只提交你写下的问题和候选项。 [源码](apps/MindStationApp.tsx)
 - **浏览器**　从桌面打开外链、浏览推荐站点，选择要摘录的段落，确认后分享到一位角色的私聊。 [源码](apps/WebBrowserApp.tsx)
 - **彼方的随机活动和动态全文**　可以给所有已接入角色设置一个随机来访间隔。点世界页或聊天里的动态卡可读全文，点书评可回到原文和对应批注。 [源码](apps/vrWorld/VRFeedDetail.tsx) · [随机来访](utils/vrWorld/randomVisits.ts)
 - **普通私聊和神经链接**　长按自己发的消息可以写背景附注，角色回复仍以实际发送的原话为准。在神经链接的关系网页签，可为本角色选择熟人、生成单向印象，编辑确认后按需随人设发送。 [源码](components/character/NeuralRelationImpressionsPanel.tsx) · [消息附注](utils/userMessageNote.ts)
