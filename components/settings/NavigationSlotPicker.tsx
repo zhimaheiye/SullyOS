@@ -112,7 +112,7 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
   const modeName = ROOM_SHORTCUT_MODES.find(mode => mode.id === roomTab)?.name || entry?.name;
   const destination = () => ({ appId: appId!, ...(roomTab ? { roomTab } : {}), ...(entryId ? { entryId } : {}) });
   const options = useMemo<Option[]>(() => {
-    if (!appId) return NAVIGATION_SLOT_APPS.map(app => ({ id: app.id, name: app.name, detail: hasShortcutChildren(app.id) ? '可选择具体入口' : '打开 App', icon: app.icon, aliases: APP_SEARCH_ALIASES[app.id], onChoose: () => chooseApp(app.id) }));
+    if (!appId) return [{ id: 'retry', name: '重试上次操作', detail: '系统操作', onChoose: () => onSelect({ appId: AppID.Settings, action: 'retry' }) }, ...NAVIGATION_SLOT_APPS.map(app => ({ id: app.id, name: app.name, detail: hasShortcutChildren(app.id) ? '可选择具体入口' : '打开 App', icon: app.icon, aliases: APP_SEARCH_ALIASES[app.id], onChoose: () => chooseApp(app.id) }))];
     if (isRoomMode) return ROOM_SHORTCUT_MODES.map(mode => ({ id: mode.id, name: mode.name, detail: mode.detail, icon: 'Room', onChoose: () => { setRoomTab(mode.id); setQuery(''); } }));
     if (isAppMode) return APP_SHORTCUT_ENTRIES[appId]!.map(mode => ({ ...mode, onChoose: () => { if (mode.target) { setEntryId(mode.id); setQuery(''); } else onSelect({ appId, entryId: mode.id }); } }));
     if (isWorld) return worlds.map(world => ({ id: world.id, name: world.name, detail: '进入这个家园世界', icon: 'WorldHome', onChoose: () => onSelect({ appId, roomTab, worldId: world.id, targetName: world.name }) }));

@@ -217,17 +217,17 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
 };
 
 // ============ 看剧本 ============
-const ScriptView: React.FC<{ script: VRScript; onBack: () => void; onStage: () => void; onDelete: () => void }> = ({ script, onBack, onStage, onDelete }) => (
+export const ScriptView: React.FC<{ script: VRScript; onBack?: () => void; onStage?: () => void; onDelete?: () => void }> = ({ script, onBack, onStage, onDelete }) => (
     <div>
         <div className="flex items-center gap-2 mb-2">
-            <button onClick={onBack} style={{ color: TH.goldSoft, padding: 4, marginLeft: -4 }}><CaretLeft size={18} /></button>
+            {onBack && <button onClick={onBack} style={{ color: TH.goldSoft, padding: 4, marginLeft: -4 }}><CaretLeft size={18} /></button>}
             <span style={{ fontSize: 14, fontWeight: 800, color: TH.text, fontFamily: SERIF }} className="truncate">《{script.title}》</span>
-            <button onClick={onDelete} style={{ marginLeft: 'auto', color: TH.crimson, padding: 4, opacity: .8 }}><Trash size={15} /></button>
+            {onDelete && <button onClick={onDelete} style={{ marginLeft: 'auto', color: TH.crimson, padding: 4, opacity: .8 }}><Trash size={15} /></button>}
         </div>
         {script.logline && <p style={{ fontSize: 11.5, color: TH.sub, marginBottom: 8, fontStyle: 'italic' }}>{script.logline}</p>}
         <div style={{ fontSize: 10.5, color: TH.goldSoft, marginBottom: 8 }}>登场：{script.roles.map(r => `${r.name}（${r.persona}）`).join('、') || '—'}</div>
         <pre style={{ fontSize: 12, color: TH.text, whiteSpace: 'pre-wrap', lineHeight: 1.75, borderRadius: 10, padding: 12, marginBottom: 12, background: TH.bg2, border: `1px solid ${TH.line}`, fontFamily: SERIF }}>{script.body}</pre>
-        <TButton variant="primary" block icon={<FilmSlate size={14} weight="fill" />} onClick={onStage}>编排这出戏</TButton>
+        {onStage && <TButton variant="primary" block icon={<FilmSlate size={14} weight="fill" />} onClick={onStage}>编排这出戏</TButton>}
     </div>
 );
 
@@ -284,7 +284,7 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
             for (const n of result) {
                 if (n.actorId.startsWith('npc')) continue;
                 const act = !n.cooperative ? `对舞台剧《${script.title}》有点抵触，觉得：${n.note}` : n.lines ? `把自己在《${script.title}》里的戏份改成了自己的演法，觉得：${n.note}` : `读了舞台剧《${script.title}》，觉得：${n.note}`;
-                await DB.saveMessage({ charId: n.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${n.actorName}${act}`, metadata: { vrCard: true, room: 'theater', activity: act, behavior: n.lines } } as any);
+                await DB.saveMessage({ charId: n.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${n.actorName}${act}`, metadata: { vrCard: true, room: 'theater', activity: act, scriptId: script.id, behavior: n.lines } } as any);
             }
         } catch (e: any) { addToast?.('编排失败：' + (e?.message || '检查网络/API'), 'error'); }
         finally { setBusy(''); }
@@ -298,7 +298,7 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
             const d = await runDirector(script, cast, notes, ctx, api, userReq.trim() || undefined);
             const play: VRStagedPlay = { id: tid('play'), scriptId: script.id, title: script.title, logline: script.logline, cast, notes, stage: d.stage, reviews: d.reviews, rating: d.rating, createdAt: Date.now() };
             const castNames = cast.map(c => c.actorName).join('、');
-            for (const c of cast) { if (c.isNpc) continue; const act = `参演的舞台剧《${script.title}》落幕了（演员：${castNames}）。综评 ${d.rating}`; await DB.saveMessage({ charId: c.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${act}`, metadata: { vrCard: true, room: 'theater', activity: act } } as any); }
+            for (const c of cast) { if (c.isNpc) continue; const act = `参演的舞台剧《${script.title}》落幕了（演员：${castNames}）。综评 ${d.rating}`; await DB.saveMessage({ charId: c.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${act}`, metadata: { vrCard: true, room: 'theater', activity: act, playId: play.id } } as any); }
             onStaged(play);
         } catch (e: any) { addToast?.('导演罢工了：' + (e?.message || '检查网络/API'), 'error'); }
         finally { setBusy(''); }
@@ -427,9 +427,9 @@ const ActorNoteCard: React.FC<{ note: VRActorNote; cast: VRCastAssign[]; charact
 };
 
 // ============ 演出回放（大舞台 · chibi 蹦跶） ============
-const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[]; onBack: () => void; onDelete: () => void }> = ({ play, characters, onBack, onDelete }) => {
+export const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[]; onBack?: () => void; onDelete?: () => void; initialShowScript?: boolean }> = ({ play, characters, onBack, onDelete, initialShowScript = false }) => {
     const [i, setI] = useState(0);
-    const [showScript, setShowScript] = useState(false);
+    const [showScript, setShowScript] = useState(initialShowScript);
     const [confirmDel, setConfirmDel] = useState(false);
     const beats = play.stage;
     const ended = i >= beats.length;
@@ -469,11 +469,11 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
         <div>
             <style>{`@keyframes thHop{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}@keyframes thHopA{0%,100%{transform:translateY(0)}28%{transform:translateY(-18px)}55%{transform:translateY(-3px)}}@keyframes thFoot{0%,100%{opacity:.5}50%{opacity:1}}`}</style>
             <div className="flex items-center gap-2 mb-2">
-                <button onClick={onBack} style={{ color: TH.goldSoft, padding: 4, marginLeft: -4 }}><CaretLeft size={18} /></button>
+                {onBack && <button onClick={onBack} style={{ color: TH.goldSoft, padding: 4, marginLeft: -4 }}><CaretLeft size={18} /></button>}
                 <span style={{ fontSize: 14, fontWeight: 800, color: TH.text, fontFamily: SERIF }} className="truncate">《{play.title}》</span>
                 <span className="ml-auto" style={{ fontSize: 11, fontWeight: 800, color: TH.warn }}>{play.rating?.split(/\s/)[0]}</span>
                 <button onClick={() => setShowScript(s => !s)} title="看终本" style={{ color: showScript ? TH.gold : TH.goldSoft, padding: 4, fontSize: 16 }}>📜</button>
-                <button onClick={() => setConfirmDel(true)} title="删除这场演出" style={{ color: TH.crimson, padding: 4, opacity: .8 }}><Trash size={15} /></button>
+                {onDelete && <button onClick={() => setConfirmDel(true)} title="删除这场演出" style={{ color: TH.crimson, padding: 4, opacity: .8 }}><Trash size={15} /></button>}
             </div>
 
             {/* 终本（导演整合后的最终剧本，可读文本） */}
@@ -489,7 +489,7 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
             )}
 
             {/* 删除确认 */}
-            {confirmDel && (
+            {confirmDel && onDelete && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 340, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(10,4,7,.62)' }} onClick={() => setConfirmDel(false)}>
                     <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 300, background: TH.bg2, border: `1px solid ${TH.line}`, borderRadius: 14, padding: 16, color: TH.text, textAlign: 'center' }}>
                         <div style={{ fontSize: 13, fontFamily: SERIF, marginBottom: 14 }}>删除这场《{play.title}》？</div>
@@ -577,7 +577,7 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
                     <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 800, color: TH.warn, fontFamily: SERIF, marginBottom: 12 }}>综合评级：{play.rating}</div>
                     <div className="flex gap-2">
                         <TButton block onClick={() => setI(0)}>重看一遍</TButton>
-                        <TButton block variant="primary" onClick={onBack}>收工</TButton>
+                        {onBack && <TButton block variant="primary" onClick={onBack}>收工</TButton>}
                     </div>
                 </div>
             )}

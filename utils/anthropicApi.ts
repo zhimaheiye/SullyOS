@@ -1,3 +1,4 @@
+import { adaptGeminiCompatibleRequestInit } from './geminiCompatibleApi';
 import { adaptOpenAiOfficialRequestInit, isOpenAiOfficialRequest, normalizeOpenAiOfficialRequestUrl } from './openaiOfficialApi';
 import { isAnthropicEndpoint, nativeRequestUrl, readLlmResponseText, type LlmRequestInit } from './llmEndpoint';
 import { modelRejectsSamplingParams } from './samplingParamCompat';
@@ -214,6 +215,7 @@ export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestIni
     if ((transport as FetchTransport).__sullyAnthropic) return transport(resource,init);
     const inputUrl = typeof resource === 'string' ? resource : resource instanceof URL ? resource.href : resource.url;
     if (!isAnthropicEndpoint(inputUrl)) {
+        if (init?.__sullyApiType === 'gemini-compatible') init = adaptGeminiCompatibleRequestInit(inputUrl, init);
         if (typeof resource === 'string' && isOpenAiOfficialRequest(inputUrl, init)) {
             const url = normalizeOpenAiOfficialRequestUrl(inputUrl);
             return transport(url, adaptOpenAiOfficialRequestInit(url, init));

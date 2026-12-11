@@ -49,6 +49,11 @@ export enum AppID {
   LifeReplay = 'life_replay', // 人生重映 — 私密过去事件预设；角色携聊天上下文与记忆共同进入叙事模拟
   CommunityCommittee = 'community_committee', // 居委会 — 多角色陪伴梳理现实两难，结案默认写回聊天与记忆
   TaskWorkshop = 'task_workshop', // 任务工坊 — 多角色轮流查看共享任务空间，自动来访只留下本机建议
+  ReadingRoom = 'reading_room',
+  MindStation = 'mind_station',
+  WishVault = 'wish_vault',
+  WebBrowser = 'web_browser',
+  GOODS_STUDIO = 'goods_studio',
   Teahouse = 'teahouse',
   CharacterCardWorkbench = 'character_card_workbench',
   TimeCapsule = 'time_capsule', // 时间胶囊 — 用户与角色写给未来的本机私密胶囊
@@ -348,8 +353,21 @@ export interface VisionApiConfig {
 /** A complete dialogue endpoint, separate from TTS/vision configuration. */
 export type DialogueApiConfig = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'maxTokens' | 'apiType'>;
 
+export type DecisionFormatId = 'gemini' | 'openai' | 'openrouter';
+export interface DecisionProfile {
+  /** Gemini 可按行保存同级密钥，其余格式为单个密钥。 */
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+export interface DecisionApiConfig extends DecisionProfile {
+  format: DecisionFormatId;
+  /** 旧配置直接使用顶层连接字段。首次编辑后按厂商保存，顶层连接字段留空。 */
+  profiles?: Partial<Record<DecisionFormatId, DecisionProfile>>;
+}
+
 export interface APIConfig {
-  apiType?: 'openai' | 'openai-official' | 'anthropic';
+  apiType?: import('./utils/llmEndpoint').LlmApiType;
   /** 私聊单次生成上限；未设置沿用 8000，不改变历史范围。 */
   maxTokens?: number;
   baseUrl: string;
@@ -1567,7 +1585,7 @@ export interface VRCardMeta {
     /** 本次写下的批注摘要（保留正文，原文省略） */
     annotationExcerpts?: string[];
     /** 带段落锚点的批注引用（用于从动态点回原文跳转） */
-    annotationRefs?: { segIdx: number; text: string }[];
+    annotationRefs?: { id?: string; segIdx: number; text: string }[];
     // --- 听歌房专用 ---
     /** 本次评/听的当前歌（名 - 歌手） */
     songLabel?: string;
@@ -1584,8 +1602,12 @@ export interface VRCardMeta {
     boardReplyToName?: string;
     /** 这条卡片是"用户在留言簿发言"广播给该 char 的 */
     userBoardPost?: boolean;
+    /** 本地剧本投稿／编排或已收录演出的来源。 */
+    scriptId?: string;
+    playId?: string;
     // --- 邮局专用 ---
-    /** 本次写信/回信的正文摘要 */
+    letterId?: string;
+    /** 本次写信、回信或读后感的原文；列表仅显示摘录。 */
     letterExcerpt?: string;
     // --- 信号坠落处（跨用户接龙诗）专用 ---
     /** 这次贡献所在的诗的标题 */
@@ -2974,7 +2996,20 @@ export interface MemoryPalaceWaterlineConfig {
   bufferThreshold?: number;
 }
 
+export interface NeuralRelationImpression {
+  characterId: string;
+  name: string;
+  impression: string;
+}
+
+export interface NeuralRelationImpressions {
+  enabled: boolean;
+  entries: NeuralRelationImpression[];
+}
+
 export interface CharacterProfile {
+  /** This character's confirmed impressions of people they know. */
+  relationImpressions?: NeuralRelationImpressions;
   /** 自主生活默认关闭；习惯为长期人工可编辑配置，运行态另存 character_life。 */
   lifeConfig?: {
     enabled: boolean;
@@ -3872,6 +3907,7 @@ export interface DebateReport {
 }
 
 export interface DebateSession {
+    pendingSpeech?: DebateSpeech;
     id: string;
     mode: DebateMode;
     topic: string;
@@ -4177,9 +4213,12 @@ export interface TaskWorkshopUnit {
     updatedAt: number;
 }
 
+export type TaskWorkshopToolTemplateId = 'codex-cli';
+
 export interface TaskWorkshopTool {
     id: string;
     kind: 'tool';
+    templateId?: TaskWorkshopToolTemplateId;
     name: string;
     description: string;
     tags: string[];
@@ -5210,7 +5249,7 @@ export interface OneChangeSettings {
     updatedAt: number;
 }
 
-export type MessageType = 'friend_feed_share_card' | 'friend_feed_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card';
+export type MessageType = 'time_capsule_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card';
 
 export interface Message {
     id: number;
@@ -5309,6 +5348,8 @@ export interface FullBackupData {
     healingMessages?: HealingMessage[];         // 聊愈：完整原始文字与图片引用
     healingMemoryNodes?: HealingMemoryNode[];   // 聊愈：跨角色共享、仅本 App 可读的用户记忆
     healingMemoryVectors?: HealingMemoryVector[]; // 聊愈：用户记忆向量（无 charId owner）
+    mindStationRecords?: import('./utils/mindStationTypes').MindStationRecord[];
+    wishVaultRecords?: import('./utils/wishVaultTypes').WishVaultRecord[];
     oneChangeChanges?: OneChangeItem[];
     oneChangeRecords?: OneChangeRecord[];
     oneChangeStandardVersions?: OneChangeStandardVersion[];
@@ -5341,6 +5382,8 @@ export interface FullBackupData {
     taskWorkshopRecords?: TaskWorkshopRecord[]; // 任务工坊：任务盒、工具箱、来访便签与前台轮转设置
     characterCardWorkbenches?: import('./utils/characterCardWorkbenchModel').Workbench[];
     newYearCourtyardSessions?: import('./utils/newYearCourtyard').CourtyardSession[];
+    readingRoomRecords?: import('./utils/studioRecords').StudioRecord[];
+    goodsWorks?: import('./utils/studioRecords').StudioRecord[];
     timeCapsuleRecords?: TimeCapsuleRecord[];    // 时间胶囊：用户/角色胶囊与前台轮转设置
     portableLocalSettings?: Record<string, string>;
     systemModelFiles?: import('./utils/systemModelFiles').SystemModelFile[];

@@ -1,9 +1,11 @@
+import { formatTimeCapsuleDate } from '../../utils/timeCapsule';
 import { resolveMyScheduleTag } from '../../utils/myScheduleTags';
 import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anniversaryGifts';
 
 
 
 import React, { useEffect, useRef, useState } from 'react';
+import type { FeedAnnotation } from '../../apps/vrWorld/VRFeedDetail';
 import { createPortal } from 'react-dom';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
 import { Message, ChatTheme } from '../../types';
@@ -1189,6 +1191,7 @@ interface MessageItemProps {
     onLongPress: (m: Message) => void;
     onReply: (m: Message) => void;
     onOpenFriendPost?: (postId: string) => void;
+    onOpenVRFeed?: (message: Message, annotation?: FeedAnnotation) => void;
     selectionMode: boolean;
     isSelected: boolean;
     onToggleSelect: (id: number) => void;
@@ -1254,6 +1257,7 @@ const MessageItem = React.memo(({
     onLongPress,
     onReply,
     onOpenFriendPost,
+    onOpenVRFeed,
     selectionMode,
     isSelected,
     onToggleSelect,
@@ -1302,7 +1306,7 @@ const MessageItem = React.memo(({
     // 于是气泡列底恒等于气泡尖角——头像贴 bottom-0 就始终对齐：
     // 组末/组中、时间戳开或关都一样，发新消息也不会因参考高度变化而位移。
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const suppressFriendFeedClick = useRef(false);
+    const suppressCardClick = useRef(false);
     const startPos = useRef({ x: 0, y: 0 });
     const activePointerId = useRef<number | null>(null);
     const activePointerType = useRef<string>('');
@@ -1335,7 +1339,7 @@ const MessageItem = React.memo(({
     };
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        suppressFriendFeedClick.current = false;
+        suppressCardClick.current = false;
         if (selectionMode || e.button !== 0) return;
         activePointerId.current = e.pointerId;
         activePointerType.current = e.pointerType;
@@ -1344,7 +1348,7 @@ const MessageItem = React.memo(({
 
         clearLongPressTimer();
         longPressTimer.current = setTimeout(() => {
-            suppressFriendFeedClick.current = true;
+            suppressCardClick.current = true;
             longPressTimer.current = null;
             activePointerId.current = null;
             activePointerType.current = '';
@@ -1366,10 +1370,11 @@ const MessageItem = React.memo(({
                 && diffX < -8
                 && Math.abs(diffX) > Math.abs(diffY);
             if (!startsReplySwipe) {
-                if (Math.abs(diffX) > 10 || Math.abs(diffY) > 10) {clearLongPressTimer(); suppressFriendFeedClick.current = true;}
+                if (Math.abs(diffX) > 10 || Math.abs(diffY) > 10) {clearLongPressTimer(); suppressCardClick.current = true;}
                 return;
             }
             clearLongPressTimer();
+            suppressCardClick.current = true;
             replyGestureActiveRef.current = true;
             setIsReplyGestureActive(true);
         }
@@ -1421,7 +1426,7 @@ const MessageItem = React.memo(({
         onPointerMove: handlePointerMove,
         onPointerCancel: handlePointerCancel,
         onContextMenu: (e: React.MouseEvent) => {
-            suppressFriendFeedClick.current = true;
+            suppressCardClick.current = true;
             e.preventDefault();
             if (selectionMode || replyGestureActiveRef.current) return;
             clearLongPressTimer();
@@ -1501,7 +1506,7 @@ const MessageItem = React.memo(({
     if (m.type === 'secret_note') return null;
     if (m.type === 'friend_feed_card' && m.metadata?.friendFeedComment) {
         return <div className={`w-full relative ${selectionMode ? 'pl-8' : ''}`} {...interactionProps}
-            onClickCapture={event => {if (event.detail > 0 && suppressFriendFeedClick.current) {event.preventDefault(); event.stopPropagation();}}}>
+            onClickCapture={event => {if (event.detail > 0 && suppressCardClick.current) {event.preventDefault(); event.stopPropagation();}}}>
             {selectionMode && <button type="button" aria-label="选择好友圈记录" aria-pressed={isSelected}
                 className="absolute left-1 top-2 text-xs" onClick={event => {event.stopPropagation(); onToggleSelect(m.id);}}>
                 {isSelected ? '☑' : '□'}
@@ -2328,6 +2333,21 @@ const MessageItem = React.memo(({
         );
     }
 
+    if (m.type === 'time_capsule_card') {
+        const card = m.metadata?.timeCapsule;
+        if (typeof card?.body !== 'string') return commonLayout(<span>{m.content}</span>);
+        return commonLayout(<details className="sully-chat-card-face w-64 max-w-full overflow-hidden rounded-2xl border shadow-sm"
+            style={{ background: '#fffdf7', color: '#46443f', borderColor: '#d8c8aa' }}>
+            <summary className="cursor-pointer px-4 py-3 text-xs font-bold" style={{ background: '#f4ead6', color: '#7a433b' }}>
+                时间胶囊 · {card.authorName}
+                <span className="mt-1 block break-words font-serif text-base">{card.title}</span>
+            </summary>
+            <div className="max-h-[50vh] overflow-y-auto overscroll-contain px-4 py-3">
+                <p className="mb-2 text-xs">封存于 {formatTimeCapsuleDate(card.createdAt)}<br />开封于 {formatTimeCapsuleDate(card.openedAt)}</p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-7">{card.body}</p>
+            </div>
+        </details>);
+    }
     if (m.type === 'vr_card') {
         const md: any = m.metadata || {};
         const roomNameMap: Record<string, string> = {
@@ -2335,13 +2355,23 @@ const MessageItem = React.memo(({
         };
         const roomInfo = { name: roomNameMap[md.room] || '彼方' };
         const activity: string = md.activity || '在彼方度过了一段时间。';
-        const excerpts: string[] = Array.isArray(md.annotationExcerpts) ? md.annotationExcerpts : [];
+        const refs: FeedAnnotation[] = Array.isArray(md.annotationRefs) ? md.annotationRefs : [];
+        const excerpts: string[] = Array.isArray(md.annotationExcerpts) && md.annotationExcerpts.length
+            ? md.annotationExcerpts : refs.map(ref => ref.text);
+        const canOpen = !!onOpenVRFeed && !!md.room && !selectionMode;
+        const openDetail = (event: React.MouseEvent, annotation?: FeedAnnotation) => {
+            if (canOpen && !(event.detail > 0 && suppressCardClick.current)) onOpenVRFeed?.(m, annotation);
+        };
+        const detailButton = canOpen && <button type="button" aria-label={`查看${roomInfo.name}动态全文`}
+            className="absolute inset-0 z-[1] h-full w-full rounded-[inherit] focus-visible:outline-indigo-300"
+            onClick={event => openDetail(event)} />;
         const timeStr = new Date(m.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
         const sarNote: any = md.sarCabinetNote;
         if (sarNote?.id) {
             const card = (
                 <div className="w-72 max-w-[82vw]">
                     <div className="relative overflow-hidden border border-stone-400/65 shadow-[4px_6px_0_rgba(86,78,66,.18)]" style={{ background: '#f4eddf', color: '#3f4744' }}>
+                        {detailButton}
                         <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-teal-700/80 via-slate-500/60 to-rose-700/70" />
                         <div className="px-4 pl-5 pt-3 pb-2.5 flex items-start gap-2 border-b border-stone-400/45">
                             <span className="mt-0.5 text-[15px] text-teal-700">✦</span>
@@ -2358,7 +2388,7 @@ const MessageItem = React.memo(({
                             </div>
                             <blockquote className="my-2.5 px-2.5 py-2 border-l-2 border-rose-700/45 bg-[#e8ddce] text-[11px] leading-relaxed text-stone-700" style={{ fontFamily: "'Noto Serif SC',serif" }}>“{sarNote.highlight}”</blockquote>
                             <p className="text-[11px] leading-[1.65] text-stone-600">{activity}</p>
-                            <details className="group mt-2 border-t border-dashed border-stone-400/50 pt-2 [&_summary]:list-none [&::-webkit-details-marker]:hidden">
+                            <details className="group relative z-[2] mt-2 border-t border-dashed border-stone-400/50 pt-2 [&_summary]:list-none [&::-webkit-details-marker]:hidden">
                                 <summary className="cursor-pointer select-none text-[9px] font-bold text-teal-800/70">展开完整事故与 TA 的随笔 <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
                                 <div className="mt-2 space-y-2.5">
                                     <div><div className="text-[8px] tracking-[0.14em] text-stone-400">事情经过</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-600">{sarNote.story}</p></div>
@@ -2381,6 +2411,7 @@ const MessageItem = React.memo(({
                     style={{ background: 'linear-gradient(155deg,#2a2350 0%,#1b1838 100%)' }}
                 >
                     {/* 头部：彼方 · 房间 */}
+                    {detailButton}
                     <div className="px-3 pt-2.5 pb-2 flex items-center gap-2 border-b border-white/10">
                         <span className="text-base leading-none text-indigo-200/80" style={{ filter: 'drop-shadow(0 0 5px rgba(170,180,255,.6))' }}>✦</span>
                         <div className="flex-1 min-w-0">
@@ -2388,6 +2419,7 @@ const MessageItem = React.memo(({
                             <div className="text-[12px] text-indigo-100 font-semibold truncate">{roomInfo.name}{md.novelTitle ? ` · 《${md.novelTitle}》` : ''}</div>
                         </div>
                         <span className="text-[9px] text-indigo-300/60">{timeStr}</span>
+                        {canOpen && <span aria-hidden="true" className="text-xs text-indigo-300/75">›</span>}
                     </div>
                     {/* 活动播报 */}
                     <div className="px-3 py-2.5">
@@ -2398,17 +2430,22 @@ const MessageItem = React.memo(({
                         </p>
                         {excerpts.length > 0 && (
                             <div className="mt-2 space-y-1">
-                                {excerpts.map((ex, i) => (
-                                    <div key={i} className="text-[11px] leading-snug text-indigo-200/80 pl-2 border-l-2 border-amber-300/50">
-                                        {ex}
-                                    </div>
-                                ))}
+                                {excerpts.map((ex, i) => {
+                                    const ref = refs[i];
+                                    const style = "text-[11px] leading-snug text-indigo-200/80 pl-2 border-l-2 border-amber-300/50";
+                                    return canOpen && md.room === 'library' && md.novelId && ref?.text === ex && Number.isInteger(ref.segIdx)
+                                        ? <button key={ref.id ?? i} type="button" onClick={event => openDetail(event, ref)}
+                                            className={`relative z-[2] block w-full text-left hover:text-amber-100 ${style}`}>
+                                            {ex} <span className="text-amber-300/70">↗原文</span>
+                                        </button>
+                                        : <div key={i} className={style}>{ex}</div>;
+                                })}
                             </div>
                         )}
                         {/* 留言簿：把角色在墙上留的原话也显示出来 */}
                         {md.privateWords && <blockquote className="mt-2 border-l-2 border-teal-200/50 pl-2 text-[12px] leading-relaxed text-indigo-50 whitespace-pre-wrap">{md.privateWords}</blockquote>}
                         {md.fishing?.sale && <React.Suspense fallback={null}><AivenFishSaleReceipt sale={md.fishing.sale} sellerName={charName || 'Ta'} sellerWords={md.fishing.sale.sellerWords}/></React.Suspense>}
-                        {(md.marketActivity || md.marketEventId) && <details className="mt-2 text-[11px] text-indigo-200/80">
+                        {(md.marketActivity || md.marketEventId) && <details className="relative z-[2] mt-2 text-[11px] text-indigo-200/80">
                             <summary className="cursor-pointer">展开经过与原话</summary>
                             <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
                         </details>}
@@ -3990,6 +4027,8 @@ const MessageItem = React.memo(({
            prev.onTranslateThinking === next.onTranslateThinking &&
            prev.thinkingTranslationError === next.thinkingTranslationError &&
            prev.onOpenFriendPost === next.onOpenFriendPost &&
+           prev.onOpenVRFeed === next.onOpenVRFeed &&
+           (prev.msg.type !== 'vr_card' || prev.msg.metadata === next.msg.metadata) &&
            prev.suppressEntranceAnimation === next.suppressEntranceAnimation &&
            prev.voiceData?.url === next.voiceData?.url &&
            prev.voiceLoading === next.voiceLoading &&

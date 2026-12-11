@@ -34,7 +34,7 @@ export function conversationMessagePreview(message: Message): string {
         return '[互动卡片]';
     }
     if (message.type.endsWith('_card')) return `[${({
-        music_card: '音乐', xhs_card: '小红书', webpage_card: '网页', theater_card: '小剧场',
+        music_card: '音乐', xhs_card: '小红书', time_capsule_card: '时间胶囊', webpage_card: '网页', theater_card: '小剧场',
         social_card: '动态', news_card: '新闻', phone_card: '手机', life_card: '生活记录',
     } as Record<string, string>)[message.type] || '卡片'}]`;
     const content = oneLine(typeof message.content === 'string' ? message.content : '');

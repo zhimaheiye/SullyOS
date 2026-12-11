@@ -1,5 +1,6 @@
 import { resolveEffectiveEmotion } from './emotionLifecycle';
 import { resolveCharacterUser } from './userPersona';
+import { getCharacterGenerationPersona } from './characterGenerationPersona';
 import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from './sullyIdentity';
 import {getDailyScheduleForChar} from './dailySchedule';
 import {getLastInnerState} from './emotionState';
@@ -70,7 +71,8 @@ export function canCharSeeUserListening(
 
 function characterInstructions(char: CharacterProfile): string {
     const persona = char.systemPrompt || '你是一个温柔、拟人化的AI伴侣。';
-    return char.id === BUILTIN_SULLY_ID ? persona + '\n\n' + BUILTIN_SULLY_IDENTITY : persona;
+    const identity = char.id === BUILTIN_SULLY_ID ? persona + '\n\n' + BUILTIN_SULLY_IDENTITY : persona;
+    return getCharacterGenerationPersona(char, identity);
 }
 
 export const ContextBuilder = {

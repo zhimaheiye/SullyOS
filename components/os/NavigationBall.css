@@ -9,5 +9,6 @@
 .navigation-ball-target-kind{display:block;margin-top:3px;font-size:9px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .navigation-ball-panel>button:hover,.navigation-ball-panel>button:focus-visible{background:#ffffff16;outline:2px solid #ffffff50;outline-offset:-2px}
 .navigation-ball-panel>button:active{transform:scale(.94)}
+.navigation-ball-panel>button:disabled{opacity:.5;cursor:default;transform:none;background:transparent;outline:0}
 @keyframes navigation-panel-in{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.navigation-ball-panel{animation:none}.navigation-ball-panel>button{transition:none}}

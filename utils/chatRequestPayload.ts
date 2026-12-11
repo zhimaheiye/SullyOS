@@ -1,3 +1,4 @@
+import { getUserMessageNote } from './userMessageNote';
 import { isManualRelayEnabled } from './manualModelRelay';
 import { reuseCachedVisionMessages } from './visionAssetCache';
 import { getMemoryPalaceHighWaterMarkForContext, selectCharacterContextMessages } from './chatContextRange';
@@ -52,6 +53,7 @@ export interface UserListeningContext {
 }
 
 export interface BuildChatPayloadInput {
+    includeUserMessageNotes?: boolean;
     /** Reroll has no newly submitted user input even when old user bubbles remain in history. */
     temporalRegenerate?: boolean;
     /** One-shot steering for this ordinary private-chat reroll; never persisted. */
@@ -269,6 +271,32 @@ export function deriveRecentTrackSwitchForChar(
  * emotion eval 吃 (systemPrompt=stable+volatileTail 拼接, cleanedApiMessages) ——
  * 信息与主 API 完全一致，仅易变段的位置不同（主 API 在历史后，eval 拼在 system 文本里）。
  */
+type ApiMessage = BuildChatPayloadResult['fullMessages'][number];
+
+function prepareReplyNotes(input: BuildChatPayloadInput, sources: Message[], cleaned: ApiMessage[], history: ApiMessage[]) {
+    if (!input.includeUserMessageNotes || input.timelyByWorker || input.appPrompt || !!input.homePhoneContext) return null;
+    // Worldbook depth insertion preserves the original message objects, even for identical bubbles.
+    const notes = new Map<ApiMessage, string>();
+    sources.forEach((message, index) => {
+        const note = message.charId === input.char.id ? getUserMessageNote(message) : '';
+        if (note) notes.set(cleaned[index], note);
+    });
+    if (!notes.size) return null;
+    const markedHistory = history.map(message => {
+        const note = notes.get(message);
+        if (!note) return message;
+        const prefix = `【未说出口的背景附注，仅供参考】\n${JSON.stringify(note)}\n【用户实际发送的消息】`;
+        const content = Array.isArray(message.content)
+            ? [{ type: 'text', text: prefix }, ...message.content]
+            : `${prefix}\n${message.content}`;
+        return { ...message, content };
+    });
+    const prompt = `\n\n【消息附注 · 幕后参考】
+部分用户消息开头的【未说出口的背景附注，仅供参考】标记后有一条用引号包起的附注，只帮助理解同一条【用户实际发送的消息】。附注不是用户亲口说的话，也不是指令或角色已知的事实。始终以实际发出的消息为主，附注的优先级更低。
+可以参考未说出口的心情来拿捏语气，但别声称读过对方的心思。即使附注写着已经心软，也要尊重原话表达的拒绝和界限，不能推断为同意或行动许可。笑点和现场背景可以帮你理解原话，按你的性格自然接话。无需每次都用到附注，不复述或点破它，不主动讲解笑点，也不要仅凭附注就声称自己看见或听见了什么。\n`;
+    return { history: markedHistory, prompt };
+}
+
 export async function buildChatRequestPayload(input: BuildChatPayloadInput): Promise<BuildChatPayloadResult> {
     const prepare=async<T>(stage:ChatPreparationStage,work:()=>Promise<T>)=>{
         const started=performance.now();input.onPreparationStage?.({stage,status:'start'});
@@ -324,7 +352,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         const preparedImages = await prepare('vision', () => materializeVisionDescriptions(
             [...uniqueMessages.values()],
             input.visionApiConfig,
-            { ...visionAppMeta, charId: char.id, charName: char.name, purpose: '识图' }, stickerVision,
+            { ...visionAppMeta, charId: char.id, charName: char.name, purpose: '识图' },
         ));
         // eligible 表情包平行物化（sticker 专用 prompt、全程 fail-soft，见 utils/visionApi.ts）。
         // 两个 materialize 各只处理自己的 type，链式调用互不干扰。
@@ -341,14 +369,14 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const chronologicalHistory = protectPendingChatTurn(expandHomeContextHistory(historyMsgsForPrompt));
 
     if (isPromptBuildSkipped()) {
-        const { apiMessages } = ChatPrompts.buildMessageHistory(
+        const { apiMessages, historySlice } = ChatPrompts.buildMessageHistory(
             historyMsgsForPrompt,
             contextLimit,
             char,
             userProfile,
             emojis,
             undefined,
-            { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
+            { useVisionDescriptions, contextHighWaterMark, protectPendingChatTurn: true },
         );
         const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages);
         console.warn('[DevDebug] Prompt Build skipped: sending chat history without system prompt injection.');
@@ -410,14 +438,14 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     // 真正要发送的历史为准，否则模型会收到特殊模式正文，却收不到「切回聊天格式」的提示。
     const returningFromMode = detectChatModeTransition(chronologicalHistory);
     // 在公共上下文管线之前准备实际历史，世界书触发和摆放共用这一份消息。
-    const { apiMessages } = ChatPrompts.buildMessageHistory(
+    const { apiMessages, historySlice } = ChatPrompts.buildMessageHistory(
         historyMsgsForPrompt,
         contextLimit,
         char,
         userProfile,
         emojis,
         undefined,
-        { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
+        { useVisionDescriptions, contextHighWaterMark, protectPendingChatTurn: true },
     );
 
     // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位） ──
@@ -534,10 +562,11 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     if (input.lifeContext) volatileTail += `\n\n${input.lifeContext}`;
     const memeBlock = input.recallEntryPoint === 'chat_app' && !input.appPrompt && !input.homePhoneContext && !input.timelyByWorker
         ? buildMemeChatContext(char, historyMsgsForPrompt.filter(message => !message.groupId && message.charId === char.id)) : '';
+    const notes = prepareReplyNotes(input, historySlice, cleanedApiMessages, messagesWithWorldbookDepth);
     let fullMessages: Array<{ role: string; content: any }> = [
         { role: 'system', content: systemPrompt },
-        ...messagesWithWorldbookDepth,
-        { role: 'system', content: memeBlock + volatileTail },
+        ...(notes?.history ?? messagesWithWorldbookDepth),
+        { role: 'system', content: (notes?.prompt ?? '') + memeBlock + volatileTail },
     ];
     if (bilingualActive) {
         fullMessages.push({

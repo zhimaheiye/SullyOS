@@ -1,0 +1,14 @@
+[
+  {
+    "title": "相声宇宙门户",
+    "description": "走进郭德纲、于谦的相声世界，翻人物档案、看街区地图，找找那些在段子里听过的地方。",
+    "url": "https://zhimaheiye.github.io/xiangsheng-web/",
+    "openMode": "embedded"
+  },
+  {
+    "title": "小手机表情包管理工具",
+    "description": "给小手机里的表情包分分类，整理好后一批导出。用原来的浏览器打开，可以接着上次的分类继续整理。",
+    "url": "https://helpful-kulfi-c3f6dd.netlify.app/",
+    "openMode": "external"
+  }
+]

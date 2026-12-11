@@ -31,6 +31,7 @@ export const hasShortcutChildren = (appId: AppID) => appId === AppID.Room || !!A
 export const getShortcutEntry = (appId: AppID, entryId?: string) => APP_SHORTCUT_ENTRIES[appId]?.find(entry => entry.id === entryId);
 export type NavigationShortcut = {
   appId: AppID;
+  action?: 'retry';
   roomTab?: 'room' | 'worldHome' | 'home3D';
   characterId?: string;
   worldId?: string;
@@ -49,6 +50,7 @@ export function normalizeNavigationShortcut(value: unknown): NavigationShortcut 
   const raw: Record<string, unknown> | null = typeof value === 'string' ? { appId: value } : value && typeof value === 'object' ? value as Record<string, unknown> : null;
   const app = NAVIGATION_SLOT_APPS.find(item => item.id === raw?.appId);
   if (!raw || !app) return null;
+  if (raw.action === 'retry' && app.id === AppID.Settings) return { appId: app.id, action: 'retry' };
   const shortcut: NavigationShortcut = { appId: app.id };
   const entry = getShortcutEntry(app.id, typeof raw.entryId === 'string' ? raw.entryId : undefined);
   if (entry) shortcut.entryId = entry.id;
@@ -64,6 +66,7 @@ export function normalizeNavigationShortcut(value: unknown): NavigationShortcut 
   return shortcut;
 }
 export function describeNavigationShortcut(shortcut: NavigationShortcut | null, characters: readonly ShortcutCharacter[] = []) {
+  if (shortcut?.action === 'retry') return { name: '重试上次操作', detail: '查看最近一次可重试的操作' };
   const app = NAVIGATION_SLOT_APPS.find(item => item.id === shortcut?.appId);
   if (!shortcut || !app) return { name: '未设置', detail: '选择 App 或具体入口' };
   const mode = ROOM_SHORTCUT_MODES.find(item => item.id === shortcut.roomTab);

@@ -1,0 +1,65 @@
+.rr-shelf {
+  --rr-ink: #273c35;
+  --rr-muted: #66736b;
+  --rr-leaf: #345848;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f6f5ee;
+  color: var(--rr-ink);
+  padding-top: var(--chrome-top, env(safe-area-inset-top, 0px));
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
+}
+.rr-shelf button, .rr-shelf input { font: inherit; }
+.rr-shelf button:focus-visible, .rr-shelf input:focus-visible { outline: 2px solid #56836c; outline-offset: 3px; }
+.rr-shelf button:disabled { opacity: .56; }
+.rr-shelf-bar {
+  display: flex; align-items: center; gap: 12px; padding: 9px 18px;
+  background: #fafaf5; border-bottom: 1px solid #d9ddd2; flex-shrink: 0;
+}
+.rr-shelf-bar > span, .rr-import-actions button, .rr-attach, .rr-status, .rr-search { display: flex; align-items: center; gap: 8px; }
+.rr-shelf-bar > span { font-weight: 650; letter-spacing: .04em; }
+.rr-back { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #e9ede3; color: var(--rr-leaf); }
+.rr-shelf-body {
+  width: 100%; max-width: 810px; margin: 0 auto; flex: 1; min-height: 0; overflow: auto;
+  padding: clamp(24px, 5vw, 48px) clamp(18px, 5vw, 52px) calc(32px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+.rr-shelf-heading h1, .rr-detail-title h1 { margin: 0; font-size: clamp(25px, 4vw, 34px); font-weight: 650; letter-spacing: .025em; line-height: 1.28; overflow-wrap: anywhere; }
+.rr-shelf-heading, .rr-detail-title { padding-bottom: 17px; }
+.rr-import-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 3px 0 22px; }
+.rr-import-actions button, .rr-attach { min-height: 44px; padding: 9px 16px; border-radius: 12px; font-weight: 600; }
+.rr-import-file { background: var(--rr-leaf); color: #fff; }
+.rr-from-kanata, .rr-attach { background: #e9ede1; color: var(--rr-leaf); }
+.rr-attach { margin-top: 12px; font-size: 14px; }
+.rr-import-hint, .rr-detail-count, .rr-detail-title p { color: var(--rr-muted); margin: 0 0 14px; }
+.rr-search { padding: 8px 12px; background: #efefe6; border: 1px solid #dfe2d6; border-radius: 10px; margin-bottom: 12px; color: var(--rr-muted); }
+.rr-search input { width: 100%; min-width: 0; color: var(--rr-ink); background: transparent; font-size: 14px; }
+.rr-book-list { display: grid; gap: 8px; }
+.rr-book, .rr-person {
+  display: flex; align-items: center; text-align: left; width: 100%; gap: 15px;
+  padding: 13px 15px; border: 1px solid #dce0d4; border-radius: 14px; background: #fffef9;
+}
+.rr-book:hover, .rr-person:hover { background: #f1f4e9; }
+.rr-book-text, .rr-person > span:nth-child(2) { min-width: 0; flex: 1; }
+.rr-book strong, .rr-person strong { display: block; overflow-wrap: anywhere; }
+.rr-book small, .rr-person small { margin-top: 4px; color: var(--rr-muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.rr-book small svg { margin-left: 3px; }
+.rr-spine { border-radius: 3px 6px 6px 3px; width: 40px; height: 50px; display: grid; place-items: center; border-left: 4px solid #0002; box-shadow: inset 0 -3px #0001; flex-shrink: 0; }
+.rr-spine-spruce { background: #d2dfc7; color: #39553e; }
+.rr-spine-ochre { background: #eadcb8; color: #755d29; }
+.rr-spine-clay { background: #ecd4c6; color: #794e3a; }
+.rr-spine-slate { background: #d3dfe0; color: #425f65; }
+.rr-detail-title { display: flex; align-items: center; gap: 18px; }
+.rr-detail-title p { font-size: 13px; margin-bottom: 5px; }
+.rr-detail-title .rr-spine { width: 48px; height: 65px; }
+.rr-collection-title { margin: 24px 0 10px; font-size: 17px; font-weight: 650; }
+.rr-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.rr-person-avatar { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; background: #d9e4d5; color: #425b43; overflow: hidden; }
+.rr-person-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.rr-blank { text-align: center; color: var(--rr-muted); padding: 32px 16px; line-height: 1.7; }
+.rr-blank svg { margin: 0 auto 12px; }
+.rr-status, .rr-error { padding: 12px 0; font-size: 14px; }
+.rr-error { color: #934931; overflow-wrap: anywhere; }
+.rr-error button { display: block; margin-top: 8px; text-decoration: underline; }

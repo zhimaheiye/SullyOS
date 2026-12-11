@@ -13,6 +13,8 @@
  */
 
 import type { VRSARActivity } from '../../types';
+import { SESSION_SPACE_ID } from '../userSpaces';
+import { claimRandomVisit, randomVisitSnapshot, readRandomVisits, VR_RANDOM_SETTINGS_CHANGED } from './randomVisits';
 
 export interface VRSchedule {
     charId: string;
@@ -82,6 +84,8 @@ function removeLastFire(charId: string) {
     saveLastFire(m);
 }
 
+let randomCallback: (() => Promise<void>) | undefined;
+let settingsChannel: BroadcastChannel | null = null;
 let triggerCallback: ((charId: string, room?: string, manual?: boolean, sarActivity?: VRSARActivity) => void | Promise<void>) | null = null;
 let visibilityListener: (() => void) | null = null;
 let focusListener: (() => void) | null = null;
@@ -90,18 +94,37 @@ let preciseTimer: ReturnType<typeof setTimeout> | null = null;
 
 const MAIN_THREAD_CHECK_INTERVAL = 20_000;
 
-function checkOverdue() {
-    if (!triggerCallback) return;
+function checkIndividualSchedules(individualSince = 0) {
     const schedules = Object.values(loadSchedules());
     const now = Date.now();
     for (const s of schedules) {
-        const lastFire = getLastFire(s.charId);
+        const lastFire = Math.max(individualSince, getLastFire(s.charId));
         if (lastFire > 0 && now - lastFire >= s.intervalMs) {
             setLastFire(s.charId, now);
-            void triggerCallback(s.charId);
+            void triggerCallback?.(s.charId);
         }
     }
-    schedulePreciseTimer();
+}
+
+async function checkOverdue() {
+    if (!triggerCallback) return;
+    const runRandom = randomCallback;
+    try {
+        const schedule = runRandom ? await readRandomVisits() : null;
+        if (!triggerCallback || runRandom !== randomCallback) return;
+        if (schedule?.enabled && runRandom) {
+            if (schedule.nextAt <= Date.now() && await claimRandomVisit() && runRandom === randomCallback) {
+                // The next turn is already scheduled even if this visit fails or the page closes.
+                void runRandom().catch(error => console.error('[VRScheduler] 随机活动失败', error));
+            }
+        } else {
+            checkIndividualSchedules(schedule?.individualSince);
+        }
+        schedulePreciseTimer();
+    } catch (error) {
+        console.error('[VRScheduler] 无法读取活动安排', error);
+        // The heartbeat will try again. Never dispatch individual visits on an unknown mode.
+    }
 }
 
 function schedulePreciseTimer() {
@@ -110,19 +133,23 @@ function schedulePreciseTimer() {
         preciseTimer = null;
     }
     if (!triggerCallback) return;
-    const schedules = Object.values(loadSchedules());
-    if (schedules.length === 0) return;
-
+    const shared = randomCallback ? randomVisitSnapshot() : null;
+    if (randomCallback && !shared) return;
     const now = Date.now();
-    let nextDue = Infinity;
-    for (const s of schedules) {
-        const lastFire = getLastFire(s.charId);
+    let nextDue = shared?.enabled ? shared.nextAt : Infinity;
+    for (const s of shared?.enabled ? [] : Object.values(loadSchedules())) {
+        const lastFire = Math.max(shared?.individualSince || 0, getLastFire(s.charId));
         const base = lastFire > 0 ? lastFire : now;
         const due = base + s.intervalMs;
         if (due < nextDue) nextDue = due;
     }
-    if (!Number.isFinite(nextDue)) return;
+    if (!Number.isFinite(nextDue)) {
+        // With cross-tab wakeups, an idle space needs no polling timer.
+        if (settingsChannel && mainThreadTimer) { clearInterval(mainThreadTimer); mainThreadTimer = null; }
+        return;
+    }
 
+    if (!mainThreadTimer) mainThreadTimer = setInterval(checkOverdue, MAIN_THREAD_CHECK_INTERVAL);
     const delay = Math.min(Math.max(nextDue - now, 500), 2_147_000_000);
     preciseTimer = setTimeout(() => {
         preciseTimer = null;
@@ -137,7 +164,7 @@ function stopSchedule(charId: string) {
     saveSchedules(schedules);
     removeLastFire(charId);
     removeFailStreak(charId);
-    if (Object.keys(schedules).length === 0) detachListeners();
+    if (!randomCallback && Object.keys(schedules).length === 0) detachListeners();
     else schedulePreciseTimer();
 }
 
@@ -146,17 +173,24 @@ function handleVisibility() {
     checkOverdue();
 }
 
+function handleSettingsChange() {
+    settingsChannel?.postMessage('changed');
+    void checkOverdue();
+}
+
 function attachListeners() {
     detachListeners();
     visibilityListener = handleVisibility;
     document.addEventListener('visibilitychange', visibilityListener);
     focusListener = checkOverdue;
     window.addEventListener('focus', focusListener);
+    window.addEventListener(VR_RANDOM_SETTINGS_CHANGED, handleSettingsChange);
     if (!mainThreadTimer) mainThreadTimer = setInterval(checkOverdue, MAIN_THREAD_CHECK_INTERVAL);
     schedulePreciseTimer();
 }
 
 function detachListeners() {
+    window.removeEventListener(VR_RANDOM_SETTINGS_CHANGED, handleSettingsChange);
     if (visibilityListener) {
         document.removeEventListener('visibilitychange', visibilityListener);
         visibilityListener = null;
@@ -177,8 +211,18 @@ function detachListeners() {
 
 export const VRScheduler = {
     /** 注册触发回调（应用启动时调一次）。 */
-    onTrigger(callback: (charId: string, room?: string, manual?: boolean, sarActivity?: VRSARActivity) => void | Promise<void>) {
+    onTrigger(callback: ((charId: string, room?: string, manual?: boolean, sarActivity?: VRSARActivity) => void | Promise<void>) | null, onRandomVisit?: () => Promise<void>) {
         triggerCallback = callback;
+        randomCallback = onRandomVisit;
+        settingsChannel?.close();
+        settingsChannel = null;
+        if (!callback) { detachListeners(); return; }
+        if (onRandomVisit && typeof window.BroadcastChannel === 'function') {
+            try {
+                settingsChannel = new BroadcastChannel('vr-random-visits:' + SESSION_SPACE_ID);
+                settingsChannel.onmessage = checkOverdue;
+            } catch { /* Restricted WebViews can still observe changes on the existing heartbeat. */ }
+        }
         attachListeners();
         checkOverdue();
     },
@@ -235,7 +279,7 @@ export const VRScheduler = {
     /** 重载后恢复所有计划。 */
     resume() {
         const schedules = Object.values(loadSchedules());
-        if (schedules.length === 0) return;
+        if (!randomCallback && schedules.length === 0) return;
         attachListeners();
         handleVisibility();
     },
@@ -281,7 +325,7 @@ export const VRScheduler = {
         }
 
         if (changed) saveSchedules(schedules);
-        if (Object.keys(schedules).length > 0) attachListeners();
+        if (randomCallback || Object.keys(schedules).length > 0) attachListeners();
         else detachListeners();
     },
 

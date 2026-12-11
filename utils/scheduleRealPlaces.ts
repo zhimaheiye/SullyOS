@@ -1,3 +1,4 @@
+import { createLocalId } from './localId';
 import type { CharacterLifePlace, CharacterProfile, CharacterRealPlaceSchedule, ScheduleRealPlace } from '../types';
 import { wgs84ToAmap } from './amapCoordinates';
 import { loadUserLocationConfig, locationDistanceMeters, type UserPrivacyRegion } from './userLocationPrivacy';
@@ -199,6 +200,44 @@ function outsideHiddenRegions(longitude: number, latitude: number, regions: User
     ) > region.radiusKm * 1000 + 300);
 }
 
+const HIDDEN_PLACE_REASON = '位于本机隐藏范围内（含边界余量）';
+const isMunicipalRegion = (area: PlaceRegion) => ['110000', '120000', '310000', '500000', '810000', '820000'].includes(area.adcode);
+const placePrivacyKey = (place: ScheduleRealPlace) => `os_schedule_place_privacy_v1:${place.source}:${place.id}`;
+let sessionCircles: { geometry: string; stamp: string } | undefined;
+async function circleStamp(regions: UserPrivacyRegion[]): Promise<string | undefined> {
+    if (!regions.length) return;
+    const geometry = [...regions].sort((a, b) => a.id.localeCompare(b.id))
+        .map(({ id, longitude, latitude, radiusKm }) => [id, longitude, latitude, radiusKm]);
+    const serialized = JSON.stringify(geometry);
+    if (globalThis.crypto?.subtle) {
+        try {
+            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(serialized));
+            return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        } catch { /* Fall back to a stamp scoped to the current page. */ }
+    }
+    // Local HTTP can lack SubtleCrypto. Do not persist the underlying circle geometry.
+    if (sessionCircles?.geometry !== serialized) sessionCircles = { geometry: serialized, stamp: createLocalId() };
+    return sessionCircles.stamp;
+}
+
+const sameMapRegion = (a?: PlaceRegion, b?: PlaceRegion) => !!a && !!b && (a.source || 'amap') === (b.source || 'amap')
+    && (a.source === 'geoapify' ? !!a.placeId && a.placeId === b.placeId : a.adcode === b.adcode);
+
+/** Within an AMap city the narrower of the two explicit areas wins. */
+function sharedActivityRegion(mapArea: PlaceRegion, lifeArea?: PlaceRegion): PlaceRegion | undefined {
+    if (!lifeArea || sameMapRegion(mapArea, lifeArea)) return mapArea;
+    if (mapArea.source === 'geoapify' || lifeArea.source === 'geoapify') return;
+    const contains = (city: PlaceRegion, area: PlaceRegion) => city.adcode.endsWith('00') &&
+        area.adcode.startsWith(city.adcode.slice(0, isMunicipalRegion(city) ? 2 : 4));
+    if (contains(mapArea, lifeArea)) return lifeArea;
+    if (contains(lifeArea, mapArea)) return mapArea;
+}
+
+function requestGeoPlaces(region: PlaceRegion, category: PlaceCategory, keyword?: string) {
+    return requestGeo('/v2/places', { categories: GEO_CATEGORIES[category], filter: `place:${region.placeId}`, limit: '25', lang: 'zh',
+        ...(keyword?.trim() ? { name: keyword.trim().slice(0, 100) } : {}) });
+}
+
 type PlaceRejection = '资料不完整' | '区域不符' | '类别不符' | '位于本机隐藏范围内（含边界余量）';
 
 export function parseSchedulePlaces(data: any, region: PlaceRegion, category: PlaceCategory, regions: UserPrivacyRegion[], rejected?: Set<PlaceRejection>): PlaceCandidate[] {
@@ -230,14 +269,14 @@ export function parseSchedulePlaces(data: any, region: PlaceRegion, category: Pl
     });
 }
 
-export function getScheduleMapAccess(char: CharacterProfile): { key: string; region: PlaceRegion; hidden: UserPrivacyRegion[]; provider: PlaceProvider } | undefined {
+export function getScheduleMapAccess(char: CharacterProfile, region = char.realPlaceSchedule?.region, deviceConfig?: ReturnType<typeof loadUserLocationConfig>): { key: string; region: PlaceRegion; hidden: UserPrivacyRegion[]; provider: PlaceProvider } | undefined {
     const provider = char.realPlaceSchedule?.provider || 'amap';
-    if (char.scheduleStyle === 'mindful' || !char.realPlaceSchedule?.enabled || !validProviderRegion(char.realPlaceSchedule.region, provider)) return;
+    if (char.scheduleStyle === 'mindful' || !char.realPlaceSchedule?.enabled || !validProviderRegion(region, provider)) return;
     // An invalid privacy config fails closed, including when device location itself is disabled.
-    const config = loadUserLocationConfig();
+    const config = deviceConfig ?? loadUserLocationConfig();
     const key = provider === 'geoapify' ? config.geoapifyKey : config.amapKey;
     if (!key || !validKey(key)) return;
-    return { key, region: char.realPlaceSchedule.region, hidden: config.regions, provider };
+    return { key, region, hidden: config.regions, provider };
 }
 
 export function isSchedulePlaceSafetyCurrent(snapshot: string): boolean {
@@ -294,7 +333,7 @@ async function requestGeo(path: '/v1/geocode/search' | '/v2/places', params: Rec
     return request;
 }
 
-function parseGeoPlaces(data: any, region: PlaceRegion, category: PlaceCategory, hidden: UserPrivacyRegion[]): PlaceCandidate[] {
+function parseGeoPlaces(data: any, region: PlaceRegion, category: PlaceCategory, hidden: UserPrivacyRegion[], rejected?: Set<PlaceRejection>): PlaceCandidate[] {
     const categories = GEO_CATEGORIES[category].split(',');
     return (Array.isArray(data?.features) ? data.features : []).slice(0, 25).flatMap((feature: any): PlaceCandidate[] => {
         const p = feature?.properties;
@@ -302,8 +341,11 @@ function parseGeoPlaces(data: any, region: PlaceRegion, category: PlaceCategory,
         const longitude = p?.lon, latitude = p?.lat;
         if (!validGeoId(p?.place_id) || !name || !city || p?.country_code !== region.countryCode
             || !Array.isArray(p?.categories) || !p.categories.some((value: unknown) => typeof value === 'string' && categories.some(category => value === category || value.startsWith(category + '.')))
-            || !Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(longitude) > 180 || Math.abs(latitude) > 90
-            || !hidden.every(circle => locationDistanceMeters({ longitude, latitude }, circle) > circle.radiusKm * 1000 + 300)) return [];
+            || !Number.isFinite(longitude) || !Number.isFinite(latitude) || Math.abs(longitude) > 180 || Math.abs(latitude) > 90) return [];
+        if (hidden.some(circle => locationDistanceMeters({ longitude, latitude }, circle) <= circle.radiusKm * 1000 + 300)) {
+            rejected?.add(HIDDEN_PLACE_REASON);
+            return [];
+        }
         // Area membership is constrained by the selected public administrative place ID at the API.
         return [{ source: 'geoapify', id: p.place_id, name, city, district: clean(p.district || p.suburb), category, longitude, latitude }];
     });
@@ -354,59 +396,135 @@ export async function searchSchedulePlaces(region: PlaceRegion, category: PlaceC
     return found;
 }
 
-export async function prepareSchedulePlaces(char: CharacterProfile): Promise<{ candidates: PlaceCandidate[]; warning?: string; safetySnapshot?: string }> {
-    let access: ReturnType<typeof getScheduleMapAccess>;
-    try { access = getScheduleMapAccess(char); }
-    catch { return { candidates: [], warning: '隐藏地点设置需要检查，本次按普通日程生成' }; }
-    if (!access) return { candidates: [], warning: char.realPlaceSchedule?.enabled && char.scheduleStyle !== 'mindful' ? '请设置所选地图服务的角色生活区域和本机 Key；本次按普通日程生成' : undefined };
-    const { key, region, hidden, provider } = access;
-    let safetySnapshot: string;
-    try {
-        const latest = loadUserLocationConfig();
-        if ((provider === 'geoapify' ? latest.geoapifyKey : latest.amapKey) !== key || JSON.stringify(latest.regions) !== JSON.stringify(hidden))
-            return { candidates: [], warning: '隐藏地点设置已变化，本次按普通日程生成' };
-        safetySnapshot = JSON.stringify(latest);
-    }
-    catch { return { candidates: [], warning: '隐藏地点设置需要检查，本次按普通日程生成' }; }
-    const categories: PlaceCategory[] = ['food', 'shop', 'park'];
-    const anchors = char.realPlaceSchedule?.anchors || {};
-    if (anchors.school || /学生|就读|上学|大学|中学|小学/.test(`${char.systemPrompt} ${char.description}`)) categories.unshift('school');
-    if (anchors.work || /上班|公司|工作|职业|职员|雇员/.test(`${char.systemPrompt} ${char.description}`)) categories.unshift('work');
-    const candidates: PlaceCandidate[] = [];
-    let warning: string | undefined;
-    const queries: { category: PlaceCategory; fixed?: ScheduleRealPlace }[] = categories.map(category => ({
-        category, fixed: category === 'school' ? anchors.school : category === 'work' ? anchors.work : undefined,
-    }));
-    const namedAnchors = char.realPlaceSchedule?.lifePlaces?.filter(item => item.name.trim()).map(item => item.binding?.place) || [];
-    for (const fixed of [anchors.residence, ...(anchors.favorites || []), ...namedAnchors]) {
-        if (fixed) queries.push({ category: fixed.category, fixed });
-    }
-    for (const { category, fixed } of queries) {
-        try {
-            if (fixed && fixed.source !== provider) continue;
-            if (fixed && provider === 'amap' && !validId(fixed.id)) continue;
-            if (provider === 'geoapify') {
-                const found = await searchSchedulePlaces(region, category, fixed?.name, provider);
-                candidates.push(...(fixed ? found.filter(place => place.id === fixed.id && place.name === fixed.name) : found).slice(0, 6));
-                continue;
-            }
-            const path = fixed && validId(fixed.id) ? '/v3/place/detail' : '/v3/place/text';
-            const params: Record<string, string> = path === '/v3/place/detail' ? { id: fixed!.id }
-                : { keywords: CATEGORY[category].keyword, types: CATEGORY[category].prefix.padEnd(6, '0'), city: region.adcode, citylimit: 'true', offset: '25', page: '1' };
-            const data = await requestPlace(buildScheduleAmapUrl(path, key, params));
-            if (JSON.stringify(loadUserLocationConfig()) !== safetySnapshot) return { candidates: [], warning: '隐藏地点设置已变化，本次按普通日程生成' };
-            const found = parseSchedulePlaces(data, region, category, hidden);
-            candidates.push(...(fixed ? found.filter(place => place.id === fixed.id && place.name === fixed.name) : found).slice(0, 6));
-        } catch (error) { warning = error instanceof Error ? error.message : '地图地点搜索暂不可用'; break; }
-    }
-    try { if (JSON.stringify(loadUserLocationConfig()) !== safetySnapshot) return { candidates: [], warning: '隐藏地点设置已变化，本次按普通日程生成' }; }
-    catch { return { candidates: [], warning: '隐藏地点设置需要检查，本次按普通日程生成' }; }
-    const distinct = new Map<string, PlaceCandidate>();
-    for (const place of candidates) if (!distinct.has(place.id)) distinct.set(place.id, place);
-    return { candidates: [...distinct.values()], warning, safetySnapshot };
+type SavedBinding = NonNullable<CharacterLifePlace['binding']>;
+
+function savedPlaceInArea({ place, region }: SavedBinding, provider: PlaceProvider, area?: PlaceRegion): boolean {
+    if (place.source !== provider || typeof place.id !== 'string' || !clean(place.name) || !clean(place.city) || !Object.prototype.hasOwnProperty.call(CATEGORY, place.category)
+        || !(provider === 'amap' ? validId(place.id) : validGeoId(place.id))) return false;
+    if (!area) return validProviderRegion(region, provider);
+    if (!validProviderRegion(area, provider)) return false;
+    if (region && (!validProviderRegion(region, provider) || !sharedActivityRegion(area, region))) return false;
+    if (sameMapRegion(area, region)) return true;
+    if (provider === 'geoapify') return false;
+    if (!area.adcode.endsWith('00')) return place.district === area.name;
+    return place.city === area.name || !!region && sameMapRegion(sharedActivityRegion(area, region), region);
 }
 
-export function verifiedSchedulePlace(id: unknown, location: unknown, activity: unknown, description: unknown, home: unknown, candidates: PlaceCandidate[]): ScheduleRealPlace | undefined {
+export async function prepareSchedulePlaces(char: CharacterProfile, mapBindings: SavedBinding[] = [], area = char.realPlaceSchedule?.region): Promise<{ candidates: ScheduleRealPlace[]; warning?: string; safetySnapshot?: string }> {
+    const settings = char.realPlaceSchedule;
+    if (!settings?.enabled || char.scheduleStyle === 'mindful') return { candidates: [] };
+    const provider = settings.provider || 'amap';
+    const entries = editableLifePlaces(settings).filter(item => item.name.trim());
+    const bindings = [...entries.flatMap(item => item.binding ? [item.binding] : []), ...mapBindings];
+    const candidates = new Map<string, ScheduleRealPlace>();
+    let config: ReturnType<typeof loadUserLocationConfig>, safetySnapshot: string, stamp: string | undefined;
+    let access: ReturnType<typeof getScheduleMapAccess>;
+    const hiddenSaved = new Set<string>();
+    const pending = new Map<SavedBinding, PlaceRegion>();
+    const recordCheck = (place: ScheduleRealPlace, hidden: boolean) => {
+        if (!stamp) return;
+        try { localStorage.setItem(placePrivacyKey(place), hidden ? `hidden:${stamp}` : stamp); }
+        catch { /* The current result is still valid if this device cannot cache it. */ }
+    };
+    try {
+        config = loadUserLocationConfig();
+        safetySnapshot = JSON.stringify(config);
+        access = getScheduleMapAccess(char, area, config);
+        stamp = bindings.length ? await circleStamp(config.regions) : undefined;
+        for (const binding of bindings) {
+            if (!savedPlaceInArea(binding, provider, area)) continue;
+            if (config.regions.length) {
+                const recorded = localStorage.getItem(placePrivacyKey(binding.place));
+                if (stamp && recorded === `hidden:${stamp}`) { hiddenSaved.add(binding.place.id); continue; }
+                if (!stamp || recorded !== stamp) {
+                    const checkRegion = area && binding.region ? sharedActivityRegion(area, binding.region) : area || binding.region;
+                    if (checkRegion) pending.set(binding, checkRegion);
+                    continue;
+                }
+            }
+            candidates.set(binding.place.id, schedulePlaceMetadata(binding.place));
+        }
+    } catch { return { candidates: [], warning: '隐藏地点设置需要检查，本次按普通日程生成' }; }
+
+    const warnings: string[] = [];
+    if (access) {
+        const categories: PlaceCategory[] = ['food', 'shop', 'park'];
+        const persona = `${char.systemPrompt} ${char.description}`;
+        if (!entries.some(item => item.binding?.place.source === provider && item.binding.place.category === 'school') && /学生|就读|上学|大学|中学|小学/.test(persona)) categories.unshift('school');
+        if (!entries.some(item => item.binding?.place.source === provider && item.binding.place.category === 'work') && /上班|公司|工作|职业|职员|雇员/.test(persona)) categories.unshift('work');
+        for (const category of categories) {
+            if (!isSchedulePlaceSafetyCurrent(safetySnapshot)) break;
+            try {
+                const found = provider === 'geoapify' ? await searchSchedulePlaces(access.region, category, undefined, provider)
+                    : parseSchedulePlaces(await requestPlace(buildScheduleAmapUrl('/v3/place/text', access.key, {
+                        keywords: CATEGORY[category].keyword, types: CATEGORY[category].prefix.padEnd(6, '0'),
+                        city: access.region.adcode, citylimit: 'true', offset: '25', page: '1',
+                    })), access.region, category, access.hidden);
+                // An ordinary area search may already have checked a saved POI, even beyond the six new options.
+                for (const [binding, region] of pending) {
+                    if (!sameMapRegion(region, access.region)) continue;
+                    const saved = binding.place;
+                    if ((saved.category === category || saved.category === 'place') && found.some(p => p.id === saved.id && p.name === saved.name)) {
+                        candidates.set(saved.id, schedulePlaceMetadata(saved));
+                        recordCheck(saved, false);
+                        pending.delete(binding);
+                    }
+                }
+                for (const place of found.filter(place => !hiddenSaved.has(place.id) && !candidates.has(place.id)).slice(0, 6)) candidates.set(place.id, schedulePlaceMetadata(place));
+            } catch (error) {
+                warnings.push(`新地点搜索未完成：${error instanceof Error ? error.message : '地图服务暂不可用'}`);
+                break;
+            }
+        }
+    } else if (!candidates.size && !hiddenSaved.size && !pending.size) {
+        warnings.push('搜索新地点需要设置角色生活区域和本机地图 Key');
+    }
+    for (const [binding, region] of pending) {
+        if (!isSchedulePlaceSafetyCurrent(safetySnapshot)) break;
+        const result = await checkSavedPlace(region, binding.place, config);
+        if (result === 'service-error') break; // Do not repeat an unavailable service's timeout for every saved POI.
+        if (!result) continue;
+        pending.delete(binding);
+        recordCheck(binding.place, result === 'hidden');
+        if (result === 'hidden') {
+            hiddenSaved.add(binding.place.id);
+            candidates.delete(binding.place.id);
+        } else candidates.set(binding.place.id, schedulePlaceMetadata(binding.place));
+    }
+    if (!isSchedulePlaceSafetyCurrent(safetySnapshot)) return { candidates: [], warning: '隐藏地点设置已变化，本次按普通日程生成' };
+    if (hiddenSaved.size) warnings.push('部分已存地点在隐藏圈内或距圈边 300 米以内，本次已略过');
+    if ([...pending.keys()].some(({ place }) => candidates.get(place.id)?.name !== place.name)) {
+        warnings.push('部分已存地点暂时无法核实位置，本次先使用其他地点');
+    }
+    return { candidates: [...candidates.values()], warning: warnings.join('。') || undefined, safetySnapshot };
+}
+
+/** Recheck the exact saved POI. Only a matching result rejected by a circle counts as hidden. */
+async function checkSavedPlace(region: PlaceRegion, anchor: ScheduleRealPlace, config: ReturnType<typeof loadUserLocationConfig>): Promise<PlaceCandidate | 'hidden' | 'service-error' | undefined> {
+    try {
+        if (!validProviderRegion(region, anchor.source)) return;
+        const snapshot = JSON.stringify(config);
+        const rejected = new Set<PlaceRejection>();
+        let found: PlaceCandidate[];
+        if (anchor.source === 'geoapify') {
+            if (!validGeoId(anchor.id) || !config.geoapifyKey) return;
+            const data = await requestGeoPlaces(region, anchor.category, anchor.name);
+            const features = data.features.filter((f: any) => f?.properties?.place_id === anchor.id && clean(f.properties.name) === anchor.name);
+            found = parseGeoPlaces({ features }, region, anchor.category, config.regions, rejected);
+        } else {
+            if (!validId(anchor.id) || !config.amapKey) return;
+            const data = await requestPlace(buildScheduleAmapUrl('/v3/place/detail', config.amapKey, { id: anchor.id }));
+            const pois = Array.isArray(data.pois) ? data.pois.filter((p: any) => p?.id === anchor.id && clean(p.name) === anchor.name) : [];
+            found = parseSchedulePlaces({ ...data, pois }, region, anchor.category, config.regions, rejected);
+        }
+        if (!isSchedulePlaceSafetyCurrent(snapshot)) return;
+        return found[0] ?? (rejected.has(HIDDEN_PLACE_REASON) ? 'hidden' : undefined);
+    } catch { return 'service-error'; }
+}
+
+
+
+export function verifiedSchedulePlace(id: unknown, location: unknown, activity: unknown, description: unknown, home: unknown, candidates: ScheduleRealPlace[]): ScheduleRealPlace | undefined {
     if (typeof id !== 'string' || typeof location !== 'string' || typeof activity !== 'string' || home && typeof home === 'object' && (home as any).kind === 'home') return;
     const place = candidates.find(candidate => candidate.id === id && candidate.name === location.trim());
     if (!place) return;
@@ -421,12 +539,11 @@ export function verifiedSchedulePlace(id: unknown, location: unknown, activity: 
         park: /散步|跑|公园|游|休闲|骑行/,
     };
     if (!relevant[place.category].test(text)) return;
-    const { longitude: _longitude, latitude: _latitude, ...saved } = place;
-    return saved;
+    return schedulePlaceMetadata(place);
 }
 
 /** A user-confirmed institution wins over a generic model label, after fresh ID/privacy recheck. */
-export function fixedSchedulePlaceForSlot(char: CharacterProfile, activity: unknown, location: unknown, home: unknown, candidates: PlaceCandidate[]): ScheduleRealPlace | undefined {
+export function fixedSchedulePlaceForSlot(char: CharacterProfile, activity: unknown, location: unknown, home: unknown, candidates: ScheduleRealPlace[]): ScheduleRealPlace | undefined {
     if (home && typeof home === 'object' && (home as any).kind === 'home' || typeof activity !== 'string') return;
     const kind = /课|上学|校园|教室|学校|自习/.test(activity) ? 'school'
         : /上班|工作|开会|办公|值班|公司/.test(activity) ? 'work' : undefined;
@@ -437,6 +554,9 @@ export function fixedSchedulePlaceForSlot(char: CharacterProfile, activity: unkn
     if (label && label !== anchor.name && !/^(学校|校园|教室|公司|单位|办公室|工作地点)$/.test(label)) return;
     const candidate = candidates.find(place => place.source === anchor.source && place.category === kind && place.id === anchor.id && place.name === anchor.name);
     if (!candidate) return;
-    const { longitude: _longitude, latitude: _latitude, ...saved } = candidate;
-    return saved;
+    return schedulePlaceMetadata(candidate);
+}
+
+function schedulePlaceMetadata({ source, id, name, city, district, category }: ScheduleRealPlace): ScheduleRealPlace {
+    return { source, id, name, city, district, category };
 }

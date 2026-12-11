@@ -89,6 +89,7 @@ interface ChatModalsProps {
     onEnterSelectionMode: () => void;
     onReplyMessage: () => void;
     onEditMessageStart: () => void;
+    onEditUserMessageNote?: () => void;
     onConfirmEditMessage: () => void;
     onDeleteMessage: () => void;
     onCopyMessage: () => void;
@@ -275,7 +276,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     onTransfer, onImportEmoji, onSaveSettings,
     onOpenHistoryCleanup,
     onArchive, onCreatePrompt, onEditPrompt, onSavePrompt, onDeletePrompt,
-    onSetHistoryStart, onRestoreAdaptiveContext, onJumpToMessageInChat, onEnterSelectionMode, onReplyMessage, onEditMessageStart, onConfirmEditMessage, onDeleteMessage, onCopyMessage, onQuickRepairHtml, onToggleMessageFavorite, messageFavorited, onDescribeImage, onDeleteEmoji, onDeleteCategory, onRenameCategory, onDownloadCategory,
+    onSetHistoryStart, onRestoreAdaptiveContext, onJumpToMessageInChat, onEnterSelectionMode, onReplyMessage, onEditMessageStart, onConfirmEditMessage, onEditUserMessageNote, onDeleteMessage, onCopyMessage, onQuickRepairHtml, onToggleMessageFavorite, messageFavorited, onDescribeImage, onDeleteEmoji, onDeleteCategory, onRenameCategory, onDownloadCategory,
     allCharacters = [], onSaveCategoryVisibility,
     translationEnabled, onToggleTranslation, translationExpanded, onToggleTranslationExpanded, translationStyle = 'bubble', onSetTranslationStyle, translateSourceLang, translateTargetLang, onSetTranslateSourceLang, onSetTranslateLang,
     xhsEnabled, onToggleXhs,
@@ -1014,6 +1015,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             </Modal>
 
             <Modal isOpen={modalType === 'message-options'} title="消息操作" onClose={() => setModalType('none')}>
+                {onEditUserMessageNote && <button type="button" onClick={onEditUserMessageNote} className="w-full rounded-2xl bg-sky-50 py-3 font-medium text-sky-700">
+                    {selectedMessage?.metadata?.userMessageNote ? '编辑消息附注' : '添加消息附注'}
+                </button>}
                 <div className="space-y-3">{compactHome?<button className="w-full py-3 rounded-2xl bg-amber-50 text-amber-800" onClick={()=>{onToggleMessageFavorite?.();setModalType('none');}}>{messageFavorited?'取消收藏':'收藏这条消息'}</button>:<>
                     <button onClick={onQuickRepairHtml} className="w-full py-3 bg-fuchsia-50 text-fuchsia-700 font-medium rounded-2xl active:bg-fuchsia-100 transition-colors">
                         快速修复格式

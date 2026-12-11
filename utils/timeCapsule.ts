@@ -7,6 +7,13 @@ export const DEFAULT_TIME_CAPSULE_SETTINGS: TimeCapsuleSettings = {
 export const createTimeCapsuleId = (): string =>
   `capsule_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
+export function formatTimeCapsuleDate(time: number, timeZone?: string): string {
+  if (!Number.isFinite(time)) return '日期未知';
+  return new Date(time).toLocaleString('zh-CN', {
+    year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone,
+  });
+}
+
 export function maxTimeCapsuleUnlockAt(now = Date.now()): number {
   const date = new Date(now);
   date.setFullYear(date.getFullYear() + 1);

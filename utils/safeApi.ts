@@ -1,4 +1,4 @@
-import { matchesSavedOpenAiOfficialEndpoint } from './openaiOfficialApi';
+import { findSavedChatApiType } from './openaiOfficialApi';
 import { planApiRotation, rotationAttempt, canFailoverRotation, failRotationCandidate, succeedRotation, supportsMainTextRotation, type RotationScope } from './apiChannelRotation';
 import { beginApiDiagnostic, noteApiDiagnosticError, type ApiDiagnosticAttempt } from './apiCallDiagnostics';
 /**
@@ -595,8 +595,8 @@ export async function safeFetchJson(
                     const storedApi = JSON.parse(localStorage.getItem('os_api_config') || 'null');
                     const presets = JSON.parse(localStorage.getItem('os_api_presets') || '[]');
                     const model = JSON.parse(String(adaptedOptions.body || '{}')).model;
-                    if (matchesSavedOpenAiOfficialEndpoint(urlStr, adaptedOptions.headers, model,
-                        [storedApi, ...(Array.isArray(presets) ? presets.map(item => item.config) : [])])) adaptedOptions.__sullyApiType = 'openai-official';
+                    adaptedOptions.__sullyApiType = findSavedChatApiType(urlStr, adaptedOptions.headers, model,
+                        [storedApi, ...(Array.isArray(presets) ? presets.map(item => item.config) : [])]);
                 } catch { /* Explicit or official-domain routing is still available. */ }
             }
             const response = await fetchLlm(urlStr, adaptedOptions);

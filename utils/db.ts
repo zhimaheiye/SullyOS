@@ -1,3 +1,7 @@
+import { mergeStudioMedia } from './readingRoom/media';
+import { readStationLocalDrafts, restoreStationLocalParts, isStationPartId, patchStationAudio, isStationAudioId, stationPartRange, stationAudioRange } from './mindStationTypes';
+import { patchWishMedia, isWishMediaId } from './wishVaultTypes';
+
 import { customTagDefinitions, scheduleTagName, MY_SCHEDULE_TAG_OPTIONS, MY_SCHEDULE_COLOR_PALETTE } from './myScheduleTags';
 import { groupRevision, isIndependentGroup } from './groupChat/mode';
 import { CONVERSATION_PINS_KEY, beginConversationPinsRestore, readConversationPins, restoreConversationPins } from './conversationPins';
@@ -49,7 +53,7 @@ import {
     VRWorldNovel, VRLibraryCategory, VRNovelAnnotation, CustomCreatorPart, VRMusicRoomState, VRGuestbookState, VRScript, VRStagedPlay, VRLetter,
     WorldProfile, WorldEpisode, StoryTheaterEntry, StoryTheaterPreset, StoryTheaterMask,
     HeartSyncRecord, HeartSyncPsychQuestion, HeartSyncPsychSession, HeartSyncQuestionnaire, HeartSyncQuestionnaireSession,
-    DebateSession, BoardGameSession, CharacterStudySession, LifeReplayRecord, CommunityCommitteeSession, TaskWorkshopRecord, TaskWorkshopSettings,
+    DebateSession, BoardGameSession, CharacterStudySession, LifeReplayRecord, CommunityCommitteeSession, TaskWorkshopRecord, TaskWorkshopSettings, TaskWorkshopTool,
     TimeCapsuleRecord, TimeCapsuleSettings, TimeCapsuleInviteBatch, TimeCapsuleInviteItem, TimeCapsuleInviteStatus, TimeCapsuleEntry, MyScheduleRecord, MyScheduleSettings, MyScheduleEntry, MyScheduleArchive,
     HealingSession, HealingMessage, HealingMemoryNode, HealingMemoryVector,
     OneChangeItem, OneChangeRecord, OneChangeStandardVersion, OneChangeStateEvent, OneChangeSettings,
@@ -101,7 +105,7 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // 时不会触发 upgrade，必须占一个版本号才真正建得出来。
 // v96: 每角色实际生活状态与自动回复 episode；习惯仍保存在角色资料。
 // v99: 公开小宇宙的独立节目、文稿与讨论存储。
-export const DB_VERSION = 100;
+export const DB_VERSION = 101;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -571,6 +575,10 @@ function makeSpaceOpener(DB_NAME: string) {
       createStore(STORE_PODCAST, { keyPath: 'id' });
       createStore(STORE_CHARACTER_CARD_WORKBENCH, { keyPath: 'charId' });
       createStore(STORE_NEW_YEAR_COURTYARD, { keyPath: 'id' });
+      createStore('mind_station_records', { keyPath: 'id' });
+      createStore('wish_vault_records', { keyPath: 'id' });
+      createStore('reading_room', { keyPath: 'id' });
+      createStore('goods_works', { keyPath: 'id' });
       createStore(STORE_TIME_CAPSULE, { keyPath: 'id' });
       createStore(STORE_MY_SCHEDULE, { keyPath: 'id' });
       createStore(STORE_XIAOHONGSHU, { keyPath: 'id' });
@@ -815,12 +823,12 @@ const normalizeWorldRelationships = (world: WorldProfile): WorldProfile => {
     return { ...world, relationships: out };
 };
 
-const idbRequest = <T,>(request: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
+export const idbRequest = <T,>(request: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
 });
 
-const idbTransaction = (transaction: IDBTransaction): Promise<void> => new Promise((resolve, reject) => {
+export const idbTransaction = (transaction: IDBTransaction): Promise<void> => new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error || new Error('IndexedDB transaction aborted'));
@@ -1590,31 +1598,67 @@ export const DB = {
     });
   },
 
-  /** One persisted message per logical delivery, including retries after a tab closes. */
-  saveMessageOnce: async (deliveryId: string, msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }): Promise<number> => {
+  saveCharacterRelationImpressions: async (id: string, expected: CharacterProfile['relationImpressions'],
+    next: NonNullable<CharacterProfile['relationImpressions']>): Promise<void> => {
+    const db = await openDB();
+    await new Promise<CharacterProfile>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      const store = tx.objectStore(STORE_CHARACTERS);
+      const read = store.get(id);
+      let updated: CharacterProfile;
+      let failure: Error | undefined;
+      read.onsuccess = () => {
+        const current: CharacterProfile | undefined = read.result;
+        if (!current) failure = Error('角色已删除，无法保存关系网');
+        else if (JSON.stringify(current.relationImpressions) !== JSON.stringify(expected)) {
+          failure = Error('这份关系网已在其他页面更新，请重新打开编辑后保存');
+        } else {
+          updated = { ...current, relationImpressions: next };
+          store.put(updated);
+          return;
+        }
+        tx.abort();
+      };
+      tx.oncomplete = () => resolve(updated);
+      tx.onabort = () => reject(failure ?? tx.error ?? Error('关系网保存失败'));
+    });
+  },
+
+
+  saveMessageOnce: async (deliveryId: string, msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, checkAccess?: () => void, source?: { stores: string[]; check: (tx: IDBTransaction) => Promise<void> }): Promise<number> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+      const tx = db.transaction([STORE_MESSAGES, STORE_ASSETS, ...(source?.stores ?? [])], 'readwrite');
       const store = tx.objectStore(STORE_MESSAGES);
       let savedId = 0;
       let inserted = false;
-      const indexed = store.indexNames.contains('charId_deliveryId');
-      const cursorRequest = store.index(indexed ? 'charId_deliveryId' : 'charId').openCursor(
-        IDBKeyRange.only(indexed ? [msg.charId, deliveryId] : msg.charId), 'prev',
-      );
-      cursorRequest.onsuccess = () => {
-        const cursor = cursorRequest.result;
-        if (cursor) {
-          if (cursor.value.metadata?.deliveryId === deliveryId) { savedId = cursor.value.id; return; }
-          cursor.continue(); return;
-        }
-        const request = store.add({ ...msg, timestamp: msg.timestamp ?? Date.now(), metadata: { ...msg.metadata, deliveryId } });
-        request.onsuccess = () => {
-          savedId = request.result as number;
-          inserted = true;
-          clearStaleMemoryMirror(tx, msg.charId, savedId);
+      const deliver = () => {
+        checkAccess?.();
+        const indexed = store.indexNames.contains('charId_deliveryId');
+        const cursorRequest = store.index(indexed ? 'charId_deliveryId' : 'charId').openCursor(
+          IDBKeyRange.only(indexed ? [msg.charId, deliveryId] : msg.charId), 'prev',
+        );
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (cursor) {
+            if (cursor.value.metadata?.deliveryId === deliveryId) { savedId = cursor.value.id; return; }
+            cursor.continue(); return;
+          }
+          const request = store.add({ ...msg, timestamp: msg.timestamp ?? Date.now(), metadata: { ...msg.metadata, deliveryId } });
+          request.onsuccess = () => {
+            savedId = request.result as number;
+            inserted = true;
+            clearStaleMemoryMirror(tx, msg.charId, savedId);
+          };
         };
       };
+      if (source) {
+        // Only read from this transaction, so source validation and delivery commit together.
+        void source.check(tx).then(deliver).catch(error => {
+          reject(error);
+          try { tx.abort(); } catch { /* The failed request already aborted the transaction. */ }
+        });
+      } else { try { deliver(); } catch (error) { reject(error); tx.abort(); } }
       tx.oncomplete = () => {
         if (inserted) {
           try {
@@ -4575,11 +4619,27 @@ export const DB = {
       });
   },
 
-  saveDebateSession: async (session: DebateSession): Promise<void> => {
+  getDebateSession: async (id: string): Promise<DebateSession | undefined> => {
+      const db = await openDB();
+      return idbRequest(db.transaction(STORE_DEBATE).objectStore(STORE_DEBATE).get(id));
+  },
+
+  saveDebateSession: async (session: DebateSession, expectedUpdatedAt?: number): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_DEBATE, 'readwrite');
-          tx.objectStore(STORE_DEBATE).put(session);
+          const store = tx.objectStore(STORE_DEBATE);
+          if (expectedUpdatedAt === undefined) store.put(session);
+          else {
+              const current = store.get(session.id);
+              current.onsuccess = () => {
+                  if (current.result?.updatedAt === expectedUpdatedAt) store.put(session);
+                  else {
+                      reject(new Error('这场辩论已在另一页面更改，请重新打开后继续。'));
+                      tx.abort();
+                  }
+              };
+          }
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error);
@@ -4753,6 +4813,25 @@ export const DB = {
       });
   },
 
+  updateTaskWorkshopTool: async (id: string, update: (tool: TaskWorkshopTool) => TaskWorkshopTool): Promise<TaskWorkshopTool | null> => {
+      const db = await openDB();
+      if (!db.objectStoreNames.contains(STORE_TASK_WORKSHOP)) return null;
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_TASK_WORKSHOP, 'readwrite');
+          const store = tx.objectStore(STORE_TASK_WORKSHOP);
+          const request = store.get(id);
+          let result: TaskWorkshopTool | null = null;
+          request.onsuccess = () => {
+              const current = request.result as TaskWorkshopRecord | undefined;
+              if (current?.kind !== 'tool') return;
+              result = update(current);
+              if (result !== current) store.put(result);
+          };
+          tx.oncomplete = () => resolve(result);
+          tx.onabort = () => reject(tx.error);
+      });
+  },
+
   saveTaskWorkshopRecord: async (record: TaskWorkshopRecord): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
@@ -4785,6 +4864,20 @@ export const DB = {
           request.onsuccess = () => resolve(request.result || []);
           request.onerror = () => reject(request.error || tx.error);
       });
+  },
+
+  openTimeCapsule: async (id: string): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_TIME_CAPSULE, 'readwrite');
+      const store = tx.objectStore(STORE_TIME_CAPSULE);
+      const saved: TimeCapsuleRecord | undefined = await idbRequest(store.get(id));
+      if (saved?.kind !== 'capsule') throw new Error('胶囊已不存在');
+      if (!saved.openedAt) {
+          const now = Date.now();
+          if (!(saved.unlockAt <= now)) throw new Error('还没到开启时间');
+          store.put({ ...saved, openedAt: now });
+      }
+      await idbTransaction(tx);
   },
 
   getTimeCapsuleSettings: async (): Promise<TimeCapsuleSettings> => {
@@ -5424,6 +5517,10 @@ export const DB = {
           podcastRecords,
           characterCardWorkbenches,
           newYearCourtyardSessions,
+          mindStationRecords: (await getAllFromStore('mind_station_records')).map(row => restoreStationLocalParts(row)),
+          wishVaultRecords: await getAllFromStore('wish_vault_records'),
+          readingRoomRecords: await getAllFromStore('reading_room'),
+          goodsWorks: await getAllFromStore('goods_works'),
           timeCapsuleRecords,
           myScheduleRecords,
           vrPostOffice: exportPostOfficeLocal(), // 邮局本机配置（身份/后端地址，存 localStorage）
@@ -5492,7 +5589,7 @@ export const DB = {
           STORE_MED_PLANS,
           STORE_LIFE_SETTINGS,
           STORE_HOTNEWS,
-          STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_HEART_SYNC, STORE_DEBATE, STORE_BOARD_GAME_SESSIONS, STORE_MURDER_MYSTERY_SCRIPTS, STORE_MURDER_MYSTERY_SESSIONS, STORE_MURDER_MYSTERY_EVENTS, STORE_LIFE_REPLAY, STORE_COMMUNITY_COMMITTEE, STORE_TASK_WORKSHOP, STORE_PODCAST, STORE_CHARACTER_CARD_WORKBENCH, STORE_NEW_YEAR_COURTYARD, STORE_TIME_CAPSULE, STORE_MY_SCHEDULE, STORE_XIAOHONGSHU,
+          STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_HEART_SYNC, STORE_DEBATE, STORE_BOARD_GAME_SESSIONS, STORE_MURDER_MYSTERY_SCRIPTS, STORE_MURDER_MYSTERY_SESSIONS, STORE_MURDER_MYSTERY_EVENTS, STORE_LIFE_REPLAY, STORE_COMMUNITY_COMMITTEE, STORE_TASK_WORKSHOP, STORE_PODCAST, STORE_CHARACTER_CARD_WORKBENCH, STORE_NEW_YEAR_COURTYARD, 'mind_station_records', 'wish_vault_records', 'reading_room', 'goods_works', STORE_TIME_CAPSULE, STORE_MY_SCHEDULE, STORE_XIAOHONGSHU,
           STORE_WORLDS, STORE_WORLD_EPISODES,
           'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
           'room_plates', 'digest_reports',
@@ -5630,6 +5727,10 @@ export const DB = {
           data.recentConversationPins !== undefined,
           data.characterCardWorkbenches !== undefined,
           data.newYearCourtyardSessions !== undefined,
+          !mediaOnly && data.mindStationRecords !== undefined,
+          !mediaOnly && data.wishVaultRecords !== undefined,
+          data.readingRoomRecords !== undefined,
+          data.goodsWorks !== undefined,
           data.timeCapsuleRecords !== undefined,
           data.myScheduleRecords !== undefined,
           (data as any).vrPostOffice !== undefined,
@@ -5715,7 +5816,10 @@ export const DB = {
               await beforeWrite(chunk, label, restoreAssets);
               await withStore(storeName, store => {
                   for (const item of chunk) {
-                      if (mediaOnly && storeName === STORE_MESSAGES && item.type === 'emoji') {
+                      if (mediaOnly && (storeName === 'reading_room' || storeName === 'goods_works')) {
+                          const read = store.get(item.id);
+                          read.onsuccess = () => { if (read.result) store.put(mergeStudioMedia(storeName, read.result, item)); };
+                      } else if (mediaOnly && storeName === STORE_MESSAGES && item.type === 'emoji') {
                           const read = store.get(item.id);
                           read.onsuccess = () => {
                               const patched = patchSentSticker(read.result, item);
@@ -5875,8 +5979,25 @@ export const DB = {
       await runSection('系统资源', data.assets !== undefined, async () => {
           await loaded(data.assets);
           if (mediaOnly) {
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => !isActivityTextAsset(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset), '系统资源', true);
-          } else await clearAndAdd(STORE_ASSETS, (data.assets || []).filter(a => a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset), '系统资源', true);
+              const owned = (data.assets || []).filter(row => isWishMediaId(row.id) || isStationAudioId(row.id));
+              if (owned.length) {
+                  const tx = db.transaction([STORE_ASSETS, 'mind_station_records', 'wish_vault_records'], 'readwrite');
+                  const table = tx.objectStore(STORE_ASSETS);
+                  for (const row of owned) {
+                      if (isWishMediaId(row.id)) patchWishMedia(table, row); else patchStationAudio(table, row);
+                  }
+                  await idbTransaction(tx);
+              }
+              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => !isStationPartId(a.id) && !isWishMediaId(a.id) && !isStationAudioId(a.id) && !isActivityTextAsset(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset), '系统资源', true);
+          } else {
+              const readLocalAssets = (range: IDBKeyRange) => idbRequest<any[]>(db.transaction(STORE_ASSETS).objectStore(STORE_ASSETS).getAll(range));
+              const keep = await readLocalAssets(stationPartRange());
+              if (data.mindStationRecords === undefined || data.collaborationBackupMode === 'text_only') keep.push(...await readLocalAssets(stationAudioRange()));
+              if (data.wishVaultRecords === undefined || data.collaborationBackupMode === 'text_only')
+                  keep.push(...await readLocalAssets(IDBKeyRange.bound('wishvault_', 'wishvault_\uffff')));
+              const imported = (data.assets || []).filter(a => !isStationPartId(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset);
+              await clearAndAdd(STORE_ASSETS, [...keep, ...imported], '系统资源', true);
+          }
           data.assets = undefined as any;
       }, data.assets?.length || 0);
       await runSection('客服咨询记录', data.helpDeskHistory !== undefined && !mediaOnly, async () => {
@@ -6115,6 +6236,27 @@ export const DB = {
       await runSection('新年饺子小院', data.newYearCourtyardSessions !== undefined, async () => {
           await clearAndAdd(STORE_NEW_YEAR_COURTYARD, await loaded(data.newYearCourtyardSessions), '新年饺子小院', false);
       }, data.newYearCourtyardSessions?.length || 0);
+      await runSection('回神小站', !mediaOnly && data.mindStationRecords !== undefined, async () => {
+          const drafts = await readStationLocalDrafts(db);
+          const rows = await loaded(data.mindStationRecords);
+          await clearAndAdd('mind_station_records', rows?.map(row => restoreStationLocalParts(row, drafts)), '回神小站', false);
+          data.mindStationRecords = undefined;
+      }, data.mindStationRecords?.length || 0);
+      await runSection('愿望寄存处', !mediaOnly && data.wishVaultRecords !== undefined, async () => {
+          await clearAndAdd('wish_vault_records', data.wishVaultRecords, '愿望寄存处', false);
+          data.wishVaultRecords = undefined;
+      }, data.wishVaultRecords?.length || 0);
+      await runSection('阅读室', data.readingRoomRecords !== undefined, async () => {
+          await (mediaOnly ? mergeStore : clearAndAdd)('reading_room', data.readingRoomRecords, '阅读室', true);
+          if (!mediaOnly) await withStore('reading_room', store => {
+              store.put({ id: 'readingRoom:meta', kind: 'reading_meta', epoch: crypto.randomUUID() });
+          });
+          data.readingRoomRecords = undefined;
+      }, data.readingRoomRecords?.length || 0);
+      await runSection('周边工坊', data.goodsWorks !== undefined, async () => {
+          await (mediaOnly ? mergeStore : clearAndAdd)('goods_works', data.goodsWorks, '周边工坊', true);
+          data.goodsWorks = undefined;
+      }, data.goodsWorks?.length || 0);
       await runSection('时间胶囊', data.timeCapsuleRecords !== undefined, async () => {
           await clearAndAdd(STORE_TIME_CAPSULE, data.timeCapsuleRecords, '时间胶囊', false);
           data.timeCapsuleRecords = undefined as any;

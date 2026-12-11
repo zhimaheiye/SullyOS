@@ -246,9 +246,10 @@ type WorkerFetchResult =
  * worker 优先用 Jina Reader 渲染 + 正文提取（SPA 也能读），失败回退裸 HTML。
  * 失败抛错（由 extractWebpageContent 兜底到直连）。
  */
-async function fetchViaWorker(url: string): Promise<WorkerFetchResult> {
+async function fetchViaWorker(url: string, signal?: AbortSignal): Promise<WorkerFetchResult> {
   const res = await fetch(`${sfworkerUrl()}/fetch-webpage`, {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),
   });
@@ -272,12 +273,18 @@ async function fetchViaWorker(url: string): Promise<WorkerFetchResult> {
 }
 
 /** 直连兜底：大多数站点会被 CORS 挡掉，仅对放开跨域的页面有效。 */
-async function fetchHtmlDirect(url: string): Promise<{ html: string }> {
-  const res = await fetch(url, { headers: { Accept: 'text/html,application/xhtml+xml' } });
+async function fetchHtmlDirect(url: string, signal?: AbortSignal, publicPage = false) {
+  const res = await fetch(url, { headers: { Accept: 'text/html,application/xhtml+xml' }, signal,
+    ...(publicPage ? { credentials: 'omit', referrerPolicy: 'no-referrer' } as const : {}) });
   if (!res.ok) throw new Error(`直连抓取失败 (HTTP ${res.status})`);
+  const type = res.headers.get('content-type');
+  if (publicPage && type && !/^(?:text\/html|application\/xhtml\+xml|text\/plain)\b/i.test(type)) {
+    await res.body?.cancel();
+    throw new Error('这个链接未返回网页文字');
+  }
   const html = await res.text();
   if (!html) throw new Error('网页内容为空');
-  return { html };
+  return { html, finalUrl: res.url || url };
 }
 
 /** 从一段正文生成短摘要（截到 EXCERPT_CHARS）。 */
@@ -374,7 +381,7 @@ function firstImageFromMarkdown(md: string): string | undefined {
  * 主路径：apizero content-extract 服务端正文提取（浏览器直连）。
  * 业务失败 / 正文过短（疑似 SPA 壳）抛错，由 extractWebpageContent 降级到 Jina 链路。
  */
-async function extractViaApizero(url: string): Promise<ExtractedWebpage> {
+async function extractViaApizero(url: string, signal?: AbortSignal): Promise<ExtractedWebpage> {
   const params = new URLSearchParams({ url });
   const key = getVideoParseKey(); // apizero 的 key 是账号级的，视频解析 / 正文提取通用
   if (key) params.set('key', key);
@@ -383,7 +390,9 @@ async function extractViaApizero(url: string): Promise<ExtractedWebpage> {
   const timer = setTimeout(() => controller.abort(), APIZERO_TIMEOUT_MS);
   let parsed: any = null;
   try {
-    const res = await fetch(`${APIZERO_EXTRACT_ENDPOINT}?${params.toString()}`, { signal: controller.signal });
+    const res = await fetch(`${APIZERO_EXTRACT_ENDPOINT}?${params.toString()}`, {
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+    });
     const text = await res.text().catch(() => '');
     try { parsed = text ? JSON.parse(text) : null; } catch { /* non-json */ }
     if (!parsed) throw new Error(`正文提取服务无响应 (HTTP ${res.status})`);
@@ -425,9 +434,25 @@ async function extractViaApizero(url: string): Promise<ExtractedWebpage> {
  * 抓取 + 解析一个网页，返回可直接塞进 webpage_card metadata 的结构。
  * 抓取失败（CORS / worker 报错 / 网络）时抛错，调用方负责给用户 toast。
  */
-export async function extractWebpageContent(url: string): Promise<ExtractedWebpage> {
+export async function extractWebpageContent(url: string, options: { signal?: AbortSignal; directFirst?: boolean } = {}): Promise<ExtractedWebpage> {
+  const { signal, directFirst } = options;
+  signal?.throwIfAborted();
+  let shortDirectPage: ExtractedWebpage | undefined;
+  if (directFirst) {
+    try {
+      const deadline = AbortSignal.timeout(6000);
+      const direct = await fetchHtmlDirect(url, signal ? AbortSignal.any([signal, deadline]) : deadline, true);
+      const page = parseWebpageHtml(direct.html, direct.finalUrl);
+      if (page.content || page.excerpt) shortDirectPage = {
+        ...page, url, finalUrl: direct.finalUrl, truncated: page.content.length >= MAX_CONTENT_CHARS,
+        fetchedAt: Date.now(), provider: 'direct',
+      };
+      if (shortDirectPage && page.content.length >= MIN_EXTRACT_CHARS) return shortDirectPage;
+    } catch { signal?.throwIfAborted(); }
+  }
   // 主路径：apizero 正文提取。失败（服务挂 / SPA 壳 / 配额）降级到 sfworker/Jina 老链路。
-  const viaApizero = await extractViaApizero(url).catch((e) => {
+  const viaApizero = await extractViaApizero(url, signal).catch((e) => {
+    signal?.throwIfAborted();
     console.warn('[webpageExtractor] apizero extract failed, fallback to worker/Jina:', e);
     return null;
   });
@@ -436,7 +461,8 @@ export async function extractWebpageContent(url: string): Promise<ExtractedWebpa
   // 用户自备 Firecrawl Key 时，用它接手 apizero 抓不到的动态页。Key 只在本机保存，
   // 客户端直连 Firecrawl，不经过公共 Worker，也不会挤作者的共享额度。
   if (getFirecrawlApiKey()) {
-    const viaFirecrawl = await scrapeWebpageWithFirecrawl(url).catch((e) => {
+    const viaFirecrawl = await scrapeWebpageWithFirecrawl(url, undefined, signal).catch((e) => {
+      signal?.throwIfAborted();
       console.warn('[webpageExtractor] Firecrawl failed, fallback to worker/Jina:', e);
       return null;
     });
@@ -460,7 +486,8 @@ export async function extractWebpageContent(url: string): Promise<ExtractedWebpa
     }
   }
 
-  const viaWorker = await fetchViaWorker(url).catch((e) => {
+  const viaWorker = await fetchViaWorker(url, signal).catch((e) => {
+    signal?.throwIfAborted();
     // sfworker 抓取报错：记录后让直连兜底再试一把。
     console.warn('[webpageExtractor] sfworker fetch failed, will try direct:', e);
     return null;
@@ -493,7 +520,11 @@ export async function extractWebpageContent(url: string): Promise<ExtractedWebpa
     html = viaWorker.html;
     finalUrl = viaWorker.finalUrl;
   } else {
-    const direct = await fetchHtmlDirect(url); // 失败直接抛给调用方
+    if (directFirst) {
+      if (shortDirectPage) return shortDirectPage;
+      throw new Error('未能读取这个网页的正文');
+    }
+    const direct = await fetchHtmlDirect(url, signal); // 失败直接抛给调用方
     html = direct.html;
   }
 

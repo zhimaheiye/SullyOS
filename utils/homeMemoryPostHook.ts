@@ -1,3 +1,5 @@
+import { getCharacterGenerationPersona } from './characterGenerationPersona';
+
 import type {CharacterProfile, APIConfig} from '../types';
 import {DB} from './db';
 import {homeRecords} from './homeRecords';
@@ -41,7 +43,7 @@ function processHomeRecordMemory(charId:string,previous:HomeRecord[],records:Hom
   for(const _reply of freshReplies){
    const latest=await DB.getCharacter(live.id);
    if(!latest?.memoryPalaceEnabled)return;
-   if(incrementDigestRound(live.id))await runCognitiveDigestion(live.id,latest.name,[latest.systemPrompt,latest.worldview].filter(Boolean).join('\n'),llm,false,userName,emb);
+   if(incrementDigestRound(live.id))await runCognitiveDigestion(live.id,latest.name,[getCharacterGenerationPersona(latest),latest.worldview].filter(Boolean).join('\n'),llm,false,userName,emb);
   }
  });
  chains.set(charId,task);

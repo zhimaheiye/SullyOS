@@ -18,6 +18,7 @@ import { CharacterProfile } from '../types';
  */
 export const CARD_STRIPPED_FIELDS = [
   'userPersona',
+  'relationImpressions',     // 对本机其他角色的印象随用户存档保留
   // 1) 凭据（含 apiKey，灾难级泄漏）
   'dialogueApi', 'stickerVision',
   'emotionConfig',

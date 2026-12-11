@@ -1,5 +1,8 @@
+import { studioMediaPatch, mergeStudioMedia } from './readingRoom/media';
+import { portableStationRecord, restoreStationLocalParts, readStationLocalDrafts, isStationPartId } from './mindStationTypes';
+
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
-import { DB, openSpaceDB } from './db';
+import { DB, openSpaceDB, idbRequest } from './db';
 import { createBackupArchive } from './backupArchive';
 import { collectBlobRefs } from './backupBlobs';
 import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
@@ -26,11 +29,12 @@ interface SpaceArchive {
     blobs: Array<{ id: string; path: string; type: string; size: number }>;
     missingAssets?: BackupMissingAsset[];
 }
-const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'bank_data']);
+const mediaStores = new Set(['reading_room', 'goods_works', 'characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'bank_data']);
 const mediaAsset = (id: string) => id === 'friend_feed_v1' || !isActivityTextAsset(id);
 const retiredStores = new Set(['xiaohongshu_library', 'online_prompt_presets']);
-const privateLocalExcluded = (key: string) => /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^os_xiaohongshu_protected_bridge_v1$|^online_prompt_active_v1$|^vr_po_base$/i.test(key);
+const privateLocalExcluded = (key: string) => /sully\.taskWorkshop\.deviceTools|sully_gemini_decisions_key|sully_system_decision_profile|location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^os_xiaohongshu_protected_bridge_v1$|^online_prompt_active_v1$|^vr_po_base$/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
+    if (store === 'reading_room' || store === 'goods_works') return studioMediaPatch(store, row);
     if (store === 'characters') {
         const keys = ['id', 'avatar', 'sprites', 'dateSkinSets', 'activeSkinSetId', 'customDateSprites', 'spriteConfig', 'chibiStudio', 'videoAvatar', 'videoAvatarWardrobe', 'companionAvatar', 'companionTouchSettings', 'companionBackground', 'videoCallBackground', 'dateBackground', 'roomConfig'];
         const homeKeys = ['version', 'assetVersion', 'roomSizeVersion', 'homePalette', 'rooms'];
@@ -138,7 +142,9 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
                         if (!savedSongAudio.has(row.id) || !(row.data?.blob instanceof Blob)) continue;
                         savedSongAudio.delete(row.id);
                     }
-                    processed.push(await pack(mode === 'media_only' ? spaceMediaRow(store, row) : row, '', backupAssetSource(space.name, store, row, characterNames)));
+                    const value = store === 'mind_station_records' ? portableStationRecord(row) : mode === 'media_only' ? spaceMediaRow(store, row) : row;
+                    if (!value) continue;
+                    processed.push(await pack(value, '', backupAssetSource(space.name, store, row, characterNames)));
                 }
                 const text = JSON.stringify(processed); collectBlobRefs(text, refs);
                 const path = `spaces/${space.id}/${store}.${part++}.json`;
@@ -302,9 +308,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     for (const { space, db, tables, collaboration, collabTables } of prepared) {
         if (manifest.mode === 'media_only') {
             for (const [store, rows] of Object.entries(tables)) {
-                if (store !== 'characters' && store !== 'user_profile' && store !== 'messages' && store !== 'assets' && store !== 'daily_schedule') continue;
+                if (store !== 'characters' && store !== 'user_profile' && store !== 'messages' && store !== 'assets' && store !== 'daily_schedule' && store !== 'reading_room' && store !== 'goods_works') continue;
                 tables[store] = await Promise.all(rows.map(async row => {
                     const existing = await new Promise<any>((resolve, reject) => { const req = db.transaction(store).objectStore(store).get(row.id); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+                    if (store === 'reading_room' || store === 'goods_works') return existing ? mergeStudioMedia(store, existing, row) : null;
                     if (store === 'assets') {
                         if (row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(applyFriendFeedMedia(parseFriendFeed(existing?.data ?? null), JSON.parse(row.data))) };
                         return mediaAsset(row.id) ? row : null;
@@ -322,7 +329,21 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     for (const { space, db, tables, collaboration, collabTables } of prepared) {
         if (manifest.mode !== 'media_only') prepareUserSpaceRestore(space.id, true);
         if (Object.keys(collabTables).length) await commitSpaceRows(collaboration, collabTables, manifest.mode !== 'media_only');
-        await commitSpaceRows(db, tables, manifest.mode !== 'media_only');
+        if (tables.assets) tables.assets = tables.assets.filter(row => !isStationPartId(row.id));
+        if (manifest.mode !== 'media_only') {
+            if (tables.mind_station_records) {
+                const drafts = asNewUsers ? undefined : await readStationLocalDrafts(db);
+                tables.mind_station_records = tables.mind_station_records.map(row => restoreStationLocalParts(row, drafts));
+            }
+            if (tables.assets && !asNewUsers) {
+                const preserved = (prefix: string) => idbRequest<any[]>(db.transaction('assets').objectStore('assets').getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')));
+                const keep = await preserved('mindstation_part_');
+                if (!tables.mind_station_records || manifest.mode === 'text_only') keep.push(...await preserved('mindstation_audio_'));
+                if (!tables.wish_vault_records || manifest.mode === 'text_only') keep.push(...await preserved('wishvault_'));
+                tables.assets = [...keep, ...tables.assets];
+            }
+        }
+        await commitSpaceRows(db, tables, manifest.mode !== 'media_only', manifest.mode === 'media_only');
         if (manifest.mode !== 'media_only' && rawSpaceStorage) {
             const view = createSpaceStorage(rawSpaceStorage, space.id);
             for (const key of Object.keys(readSpaceLocal(space.id))) if (!privateLocalExcluded(key)) view.removeItem(key);

@@ -1,3 +1,5 @@
+import { runDebateAutoRequest } from '../utils/debateAutoRun';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, Broadcast, CaretDown, CaretLeft, Check, ClockCounterClockwise, Gavel, MicrophoneStage,
@@ -75,6 +77,7 @@ const DebateApp: React.FC = () => {
   const [busyLabel, setBusyLabel] = useState('');
   const [error, setError] = useState('');
   const [shareConfirm, setShareConfirm] = useState(false);
+  const [autoRun, setAutoRun] = useState(false);
   const busyRef = useRef(false);
   const operationController = useRef<AbortController | null>(null);
   useEffect(() => () => operationController.current?.abort(), []);
@@ -91,6 +94,7 @@ const DebateApp: React.FC = () => {
 
   const goBack = useCallback(() => {
     if (busyRef.current) return true;
+    setAutoRun(false);
     if (shareConfirm) { setShareConfirm(false); return true; }
     if (view === 'home') { closeApp(); return true; }
     if (view === 'lineup') { setView('recall'); return true; }
@@ -101,10 +105,10 @@ const DebateApp: React.FC = () => {
 
   useEffect(() => registerBackHandler(goBack), [goBack, registerBackHandler]);
 
-  const saveSession = async (session: DebateSession) => {
+  const saveSession = async (session: DebateSession, expectedUpdatedAt?: number) => {
     operationController.current?.signal.throwIfAborted();
-    const next = { ...session, updatedAt: Date.now() };
-    await DB.saveDebateSession(next);
+    const next = { ...session, updatedAt: Math.max(Date.now(), session.updatedAt + 1) };
+    await DB.saveDebateSession(next, expectedUpdatedAt);
     setSessions(prev => newestFirst([next, ...prev.filter(item => item.id !== next.id)]));
     operationController.current?.signal.throwIfAborted();
     return next;
@@ -116,7 +120,7 @@ const DebateApp: React.FC = () => {
     operationController.current = new AbortController();
     setBusy(true); setError('');
     try { await action(); }
-    catch (cause) { if (!operationController.current?.signal.aborted) setError(cause instanceof Error ? cause.message : '操作失败，请重试。'); }
+    catch (cause) { setAutoRun(false); if (!operationController.current?.signal.aborted) setError(cause instanceof Error ? cause.message : '操作失败，请重试。'); }
     finally { busyRef.current = false; operationController.current = null; setBusy(false); setBusyLabel(''); }
   };
 
@@ -204,19 +208,21 @@ const DebateApp: React.FC = () => {
     const turn = getCurrentDebateTurn(session);
     if (!turn) return;
     setBusyLabel('主持人正在评分');
-    const rawJudgement = await requestDebateJudgement({ apiConfig, session, speech: draft, signal: operationController.current?.signal });
-    const judgement = parseDebateJudgement(rawJudgement);
+    if (!session.pendingSpeech) session = await saveSession({ ...session, pendingSpeech: draft }, session.updatedAt);
+    const judge = async () => parseDebateJudgement(await requestDebateJudgement({ apiConfig, session, speech: draft, signal: operationController.current?.signal }));
+    const judgement = autoRun ? await runDebateAutoRequest(apiConfig, operationController.current!.signal, '主持人正在评分', setBusyLabel, judge) : await judge();
     const speech = { ...draft, ...judgement, judgeComment: judgement.comment };
-    const withSpeech: DebateSession = { ...session, speeches: [...session.speeches, speech] };
+    const withSpeech: DebateSession = { ...session, pendingSpeech: undefined, speeches: [...session.speeches, speech] };
     const isLast = turn.index >= getDebateTurns(withSpeech).length - 1;
     if (!isLast) {
       const next = withSpeech.mode === 'solo'
         ? { ...withSpeech, solo: { ...withSpeech.solo!, turnIndex: turn.index + 1 } }
         : { ...withSpeech, team: { ...withSpeech.team!, turnIndex: turn.index + 1 } };
-      await saveSession(next);
+      await saveSession(next, session.updatedAt);
       return;
     }
-    await saveSession({ ...withSpeech, stage: 'summary' });
+    await saveSession({ ...withSpeech, stage: 'summary' }, session.updatedAt);
+    setAutoRun(false);
   };
 
   const submitUserSpeech = async () => {
@@ -241,14 +247,28 @@ const DebateApp: React.FC = () => {
         side: currentTurn.side, round: currentTurn.round, phase: currentTurn.phase, role: currentTurn.role,
         content: '', createdAt: Date.now(),
       };
-      draft.content = await requestDebateCharacter({
+      const generate = () => requestDebateCharacter({
         char, userProfile, groups, apiConfig, realtimeConfig, session: activeSession,
         purpose: 'speech', side: currentTurn.side, speech: draft,
         signal: operationController.current?.signal,
       });
+      draft.content = autoRun ? await runDebateAutoRequest(apiConfig, operationController.current!.signal, char.name + ' 正在准备发言', setBusyLabel, generate) : await generate();
       await finishSpeech(activeSession, draft);
     });
   };
+
+  const resumeScore = () => runAction(async () => {
+    if (activeSession?.pendingSpeech) await finishSpeech(activeSession, activeSession.pendingSpeech);
+  });
+
+  useEffect(() => {
+    if (!autoRun || view !== 'debate' || busy || busyRef.current || activeSession?.stage !== 'debate') return;
+    if (activeSession.pendingSpeech) void resumeScore();
+    else if (currentTurn?.speakerType === 'character') {
+      if (!charById.has(currentTurn.charId || '')) { setAutoRun(false); setError('找不到当前发言角色。'); return; }
+      void generateCharacterSpeech();
+    }
+  }, [autoRun, busy, view, activeSession?.id, activeSession?.updatedAt]);
 
   const retrySummary = async () => {
     if (!activeSession || activeSession.stage !== 'summary') return;
@@ -396,7 +416,7 @@ const DebateApp: React.FC = () => {
           const selected = recallSelection.includes(char.id);
           return <button key={char.id} disabled={busy} onClick={() => setRecallSelection(prev => selected ? prev.filter(id => id !== char.id) : [...prev, char.id])} className={`relative flex min-h-28 flex-col items-center justify-center rounded-2xl p-3 ${selected ? 'bg-amber-300 text-amber-950 ring-2 ring-stone-900' : 'bg-white text-stone-700'}`}><Avatar char={char} /><span className="mt-2 max-w-full truncate text-sm font-semibold">{char.name}</span>{selected && <Check className="absolute right-2 top-2" size={18} weight="bold" />}</button>;
         })}</div> : <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950/75">所有角色都已经完成观点召回。</p>}
-        {busy && <div className="mt-5 flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-4 text-sm font-semibold text-white"><Broadcast size={20} className="animate-pulse" />{busyLabel}<button onClick={() => operationController.current?.abort()} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div>}
+        {busy && <div className="mt-5 flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-4 text-sm font-semibold text-white"><Broadcast size={20} className="animate-pulse" />{busyLabel}<button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div>}
         {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         <button onClick={() => void runRecall()} disabled={busy || !recallSelection.length} className="mt-5 h-[52px] min-h-[52px] w-full rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35">召回所选角色的观点</button>
         <button onClick={() => setView('lineup')} disabled={proCount < 4 || conCount < 4 || busy} className="mt-3 flex h-[52px] min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950 disabled:opacity-35">进入排阵 <ArrowRight size={19} /></button>
@@ -428,7 +448,10 @@ const DebateApp: React.FC = () => {
     const waitingForReport = activeSession.stage === 'summary';
     if (!waitingForReport && !currentTurn) return null;
     const currentChar = currentTurn?.charId ? charById.get(currentTurn.charId) : null;
-    return <><Header title={waitingForReport ? '对局结束' : '直播赛场'} onBack={goBack} right={<span className="text-xs font-bold text-stone-500">{waitingForReport ? '发言完毕' : `${currentTurn!.index + 1}/${getDebateTurns(activeSession).length}`}</span>} />
+    return <><Header title={waitingForReport ? '对局结束' : '直播赛场'} onBack={goBack} right={<div className="flex items-center gap-2">{!waitingForReport && <button type="button" disabled={busy && !autoRun} onClick={() => {
+        if (autoRun) operationController.current?.abort();
+        setAutoRun(!autoRun);
+      }} className="min-h-11 px-2 font-bold">{autoRun ? '停止挂机' : '开始挂机'}</button>}<span className="text-xs font-bold text-stone-500">{waitingForReport ? '发言完毕' : `${currentTurn!.index + 1}/${getDebateTurns(activeSession).length}`}</span></div>} />
       <main className="min-h-0 flex-1 overflow-y-auto bg-[#f7efe2]" style={{ paddingBottom: 'calc(var(--safe-bottom) + 24px)' }}>
         <div className="sticky top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center bg-stone-900 px-5 py-3 text-white shadow-[0_8px_20px_rgba(28,25,23,0.22)]">
           <div><div className="text-xs font-bold text-red-300">正方</div><div className="text-2xl font-black tabular-nums">{proScore}</div></div>
@@ -446,7 +469,7 @@ const DebateApp: React.FC = () => {
 
           <div className="mt-5 space-y-4">{activeSession.speeches.map(speech => <DebateSpeechCard key={speech.id} speech={speech} />)}</div>
 
-          {busy ? <div className="mt-5 flex min-h-24 items-center justify-center gap-3 rounded-2xl bg-stone-900 px-5 text-sm font-semibold text-white"><Broadcast size={22} className="animate-pulse" />{busyLabel}<button onClick={() => operationController.current?.abort()} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div> : waitingForReport ? <button onClick={() => void retrySummary()} className="mt-5 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950"><Gavel size={20} /> 查看总结 / 进入赛后报告</button> : currentTurn!.speakerType === 'user' ? <section className="mt-5 rounded-2xl bg-white p-4 shadow-[0_6px_20px_rgba(69,49,24,0.08)]"><label className="font-bold text-stone-900">说出你的发言</label><textarea value={speechDraft} onChange={e => setSpeechDraft(e.target.value)} placeholder="提出论点、回应对方，并说明为什么你的判断标准更有说服力……" className="mt-3 min-h-36 w-full resize-none rounded-xl bg-stone-100 p-4 text-stone-900 outline-none focus:ring-2 focus:ring-amber-400" /><button onClick={() => void submitUserSpeech()} disabled={!speechDraft.trim()} className="mt-3 h-12 w-full rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35">提交发言并请主持人评分</button></section> : <button onClick={() => void generateCharacterSpeech()} className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-stone-900 font-bold text-white"><MicrophoneStage size={21} /> 请 {currentChar?.name} 发言</button>}
+          {busy ? <div className="mt-5 flex min-h-24 items-center justify-center gap-3 rounded-2xl bg-stone-900 px-5 text-sm font-semibold text-white"><Broadcast size={22} className="animate-pulse" />{busyLabel}<button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div> : waitingForReport ? <button onClick={() => void retrySummary()} className="mt-5 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950"><Gavel size={20} /> 查看总结 / 进入赛后报告</button> : activeSession.pendingSpeech ? <button onClick={() => void resumeScore()} className="mt-5 w-full rounded-xl bg-amber-400 p-4">继续为已保存的发言评分</button> : currentTurn!.speakerType === 'user' ? <section className="mt-5 rounded-2xl bg-white p-4 shadow-[0_6px_20px_rgba(69,49,24,0.08)]"><label className="font-bold text-stone-900">说出你的发言</label><textarea value={speechDraft} onChange={e => setSpeechDraft(e.target.value)} placeholder="提出论点、回应对方，并说明为什么你的判断标准更有说服力……" className="mt-3 min-h-36 w-full resize-none rounded-xl bg-stone-100 p-4 text-stone-900 outline-none focus:ring-2 focus:ring-amber-400" /><button onClick={() => void submitUserSpeech()} disabled={!speechDraft.trim()} className="mt-3 h-12 w-full rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35">提交发言并请主持人评分</button></section> : <button onClick={() => void generateCharacterSpeech()} className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-stone-900 font-bold text-white"><MicrophoneStage size={21} /> 请 {currentChar?.name} 发言</button>}
           {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         </div>
       </main></>;
@@ -462,7 +485,7 @@ const DebateApp: React.FC = () => {
       <main className="min-h-0 flex-1 overflow-y-auto bg-[#fffaf1] px-5 py-6" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
         <div className="rounded-2xl bg-stone-900 p-5 text-white shadow-[0_14px_34px_rgba(69,49,24,0.2)]"><div className="flex items-center gap-2 text-amber-300"><Gavel size={22} /><span className="text-sm font-bold">主持人宣布</span></div><h2 className="mt-4 text-3xl font-black tracking-[-0.03em]">{winner}</h2><p className="mt-3 text-sm leading-6 text-stone-300">{activeSession.topic}</p><div className="mt-6 grid grid-cols-2 gap-3"><div className="rounded-xl bg-red-500 p-4"><div className="text-xs font-bold text-red-100">正方总分</div><div className="mt-1 text-3xl font-black tabular-nums">{report.proScore}</div></div><div className="rounded-xl bg-blue-600 p-4"><div className="text-xs font-bold text-blue-100">反方总分</div><div className="mt-1 text-3xl font-black tabular-nums">{report.conScore}</div></div></div></div>
         <section className="mt-5 rounded-2xl bg-white p-5 shadow-[0_7px_22px_rgba(69,49,24,0.08)]"><h3 className="font-bold text-stone-900">关键交锋</h3><p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-stone-700">{report.summary}</p></section>
-        {busy && <p role="status" className="mt-4 text-sm text-amber-800">{busyLabel || '正在处理…'}{busyLabel && <button onClick={() => operationController.current?.abort()} className="ml-3 min-h-11 px-2 font-semibold">停止生成</button>}</p>}
+        {busy && <p role="status" className="mt-4 text-sm text-amber-800">{busyLabel || '正在处理…'}{busyLabel && <button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-3 min-h-11 px-2 font-semibold">停止生成</button>}</p>}
         <details className="group mt-5 overflow-hidden rounded-2xl bg-white shadow-[0_7px_22px_rgba(69,49,24,0.08)]">
           <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left">
             <span><b className="block text-stone-900">查看完整辩论对局记录</b><span className="mt-1 block text-xs text-stone-500">逐轮复盘 · {activeSession.speeches.length} 次原始发言</span></span>

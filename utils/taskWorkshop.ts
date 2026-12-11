@@ -1,8 +1,23 @@
 import type {
-  TaskWorkshopSettings, TaskWorkshopTool, TaskWorkshopUnit, TaskWorkshopUnitStatus, TaskWorkshopVisit,
+  TaskWorkshopSettings, TaskWorkshopTool, TaskWorkshopToolTemplateId, TaskWorkshopUnit, TaskWorkshopUnitStatus, TaskWorkshopVisit,
 } from '../types';
 
 const VISITABLE_STATUS: TaskWorkshopUnitStatus[] = ['blocked', 'active', 'inbox'];
+
+export const TASK_WORKSHOP_TOOL_TEMPLATES = {
+  'codex-cli': {
+    name: 'Codex CLI',
+    description: '用户可在自己的电脑上用 Codex 阅读、编写和检查代码',
+    tags: ['编程', '本机 CLI'],
+  },
+} satisfies Record<TaskWorkshopToolTemplateId, { name: string; description: string; tags: string[] }>;
+
+export function getTaskWorkshopToolTemplate(id: unknown) {
+  return typeof id === 'string' && Object.hasOwn(TASK_WORKSHOP_TOOL_TEMPLATES, id)
+    ? TASK_WORKSHOP_TOOL_TEMPLATES[id as TaskWorkshopToolTemplateId] : undefined;
+}
+
+export const TASK_WORKSHOP_DEVICE_KEY = 'sully.taskWorkshop.deviceTools.v1';
 
 export const DEFAULT_TASK_WORKSHOP_SETTINGS: TaskWorkshopSettings = {
   id: 'settings',
@@ -39,10 +54,12 @@ export function createTaskWorkshopTool(input: {
   name: string;
   description?: string;
   tags?: string[];
+  templateId?: TaskWorkshopToolTemplateId;
 }): TaskWorkshopTool {
   const now = Date.now();
   return {
     id: createTaskWorkshopId('tool'), kind: 'tool', name: input.name.trim(),
+    ...(getTaskWorkshopToolTemplate(input.templateId) ? { templateId: input.templateId } : {}),
     description: input.description?.trim() || '', tags: normalizeTaskWorkshopTags(input.tags || []),
     status: 'available', notes: '', createdAt: now, updatedAt: now,
   };

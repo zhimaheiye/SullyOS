@@ -4,6 +4,7 @@ import { readMaintenanceSettings } from './maintenanceMode';
 import { loadRangeMessageContents } from './rangeMessagePage';
 import { loadCharacterContextMessages } from '../chatContextRange';
 import { expandPromptMacros } from '../worldbook';
+import { getCharacterGenerationPersona } from '../characterGenerationPersona';
 /**
  * Memory Palace — 集成管线 (Pipeline)
  *
@@ -1566,7 +1567,7 @@ export async function ingestDiaryToPalace(
     if (fakeMessages.length === 0) return { status: 'empty_input' };
 
     // 角色 / 用户档案给 LLM 当上下文
-    let charContext = `[角色档案]\n名字: ${char.name}\n核心设定:\n${expandPromptMacros(char.systemPrompt || '无', char.name, userName || '')}\n`;
+    let charContext = `[角色档案]\n名字: ${char.name}\n核心设定:\n${expandPromptMacros(getCharacterGenerationPersona(char, char.systemPrompt || '无'), char.name, userName || '')}\n`;
     if (char.worldview?.trim()) charContext += `世界观: ${expandPromptMacros(char.worldview, char.name, userName || '')}\n`;
     charContext += `\n[用户档案]\n名字: ${userName || '用户'}\n\n[来源说明]\n这是来自【交换日记】app 的一次归档，不是普通聊天，是一篇双方各写一页的正式日记。\n`;
 
@@ -1784,7 +1785,7 @@ async function extractAndStoreMemories(
             if (charProfile) {
                 charContext += `[角色档案]\n`;
                 charContext += `名字: ${charProfile.name}\n`;
-                charContext += `核心设定:\n${expandPromptMacros(charProfile.systemPrompt || '无', charProfile.name, userProfile?.name || '')}\n`;
+                charContext += `核心设定:\n${expandPromptMacros(getCharacterGenerationPersona(charProfile, charProfile.systemPrompt || '无'), charProfile.name, userProfile?.name || '')}\n`;
                 if (charProfile.worldview?.trim()) {
                     charContext += `世界观: ${expandPromptMacros(charProfile.worldview, charProfile.name, userProfile?.name || '')}\n`;
                 }

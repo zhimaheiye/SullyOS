@@ -72,6 +72,11 @@ const DebateApp = lazyApp(() => import('../apps/DebateApp'));
 const LifeReplayApp = lazyApp(() => import('../apps/LifeReplayApp'));
 const HealingApp = lazyApp(() => import('../apps/HealingApp'));
 const TaskWorkshopApp = lazyApp(() => import('../apps/TaskWorkshopApp'));
+const ReadingRoomApp = lazyApp(() => import('../apps/ReadingRoomApp'));
+const MindStationApp = lazyApp(() => import('../apps/MindStationApp'));
+const WishVaultApp = lazyApp(() => import('../apps/WishVaultApp'));
+const WebBrowserApp = lazyApp(() => import('../apps/WebBrowserApp'));
+const GoodsStudioApp = lazyApp(() => import('../apps/GoodsStudioApp'));
 const TeahouseApp = lazyApp(() => import('../apps/TeahouseApp'));
 const CharacterCardWorkbench = lazyApp(() => import('../apps/CharacterCardWorkbench'));
 const TimeCapsuleApp = lazyApp(() => import('../apps/TimeCapsuleApp'));
@@ -120,6 +125,11 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.LifeReplay]: LifeReplayApp,
   [AppID.Healing]: HealingApp,
   [AppID.TaskWorkshop]: TaskWorkshopApp,
+  [AppID.ReadingRoom]: ReadingRoomApp,
+  [AppID.MindStation]: MindStationApp,
+  [AppID.WishVault]: WishVaultApp,
+  [AppID.WebBrowser]: WebBrowserApp,
+  [AppID.GOODS_STUDIO]: GoodsStudioApp,
   [AppID.Teahouse]: TeahouseApp,
   [AppID.CharacterCardWorkbench]: CharacterCardWorkbench,
   [AppID.TimeCapsule]: TimeCapsuleApp,
@@ -1079,6 +1089,11 @@ const PhoneShell: React.FC = () => {
       case AppID.LifeReplay: return <LifeReplayApp />;
       case AppID.Healing: return <HealingApp />;
       case AppID.TaskWorkshop: return <TaskWorkshopApp />;
+      case AppID.ReadingRoom: return <ReadingRoomApp />;
+      case AppID.MindStation: return <MindStationApp />;
+      case AppID.WishVault: return <WishVaultApp />;
+      case AppID.WebBrowser: return <WebBrowserApp />;
+      case AppID.GOODS_STUDIO: return <GoodsStudioApp />;
       case AppID.Teahouse: return <TeahouseApp />;
       case AppID.CharacterCardWorkbench: return null;
       case AppID.TimeCapsule: return <TimeCapsuleApp />;

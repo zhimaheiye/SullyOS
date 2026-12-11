@@ -1,4 +1,5 @@
 import { resolveDialogueApi } from '../characterApi';
+import { getCharacterGenerationPersona } from '../characterGenerationPersona';
 import type { APIConfig, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, resolveSARReplyRetry } from './sarSimulationEdits';
 import { DB } from '../db';
@@ -610,7 +611,7 @@ export const buildSARLongTermContext = (
 角色名：${char.name}
 用户备注：${char.description?.trim() || '无'}
 核心人设：
-${char.systemPrompt?.trim() || '保持角色原有且稳定的表达、价值判断与行动逻辑。'}
+${getCharacterGenerationPersona(char, char.systemPrompt?.trim() || '保持角色原有且稳定的表达、价值判断与行动逻辑。')}
 
 【互动对象】
 名字：${userProfile.name}

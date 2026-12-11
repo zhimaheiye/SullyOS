@@ -1,27 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown, ArrowRight, ArrowUp, Bell, Briefcase, CaretDown, CaretLeft, Check, ClipboardText, Clock,
-  NotePencil, PaperPlaneTilt, Plus, Robot, Toolbox, Trash, UserCirclePlus, UsersThree, Wrench, X,
+  OpenAiLogo, NotePencil, PaperPlaneTilt, Plus, Robot, Toolbox, Trash, UserCirclePlus, UsersThree, Wrench, X,
 } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { TASK_WORKSHOP_UPDATED_EVENT } from '../components/taskWorkshop/TaskWorkshopRuntime';
 import type {
   CharacterProfile, LifeReminderRecord, TaskWorkshopEntryKind, TaskWorkshopRecord, TaskWorkshopSettings,
-  TaskWorkshopTool, TaskWorkshopUnit, TaskWorkshopUnitStatus, TaskWorkshopVisit,
+  TaskWorkshopTool, TaskWorkshopToolTemplateId, TaskWorkshopUnit, TaskWorkshopUnitStatus, TaskWorkshopVisit,
 } from '../types';
 import { DB } from '../utils/db';
 import {
   createTaskWorkshopId, createTaskWorkshopTool, createTaskWorkshopUnit, DEFAULT_TASK_WORKSHOP_SETTINGS,
-  normalizeTaskWorkshopTags, refreshTaskWorkshopToolStatuses,
+  getTaskWorkshopToolTemplate, normalizeTaskWorkshopTags, resolveTaskWorkshopToolStatus, TASK_WORKSHOP_TOOL_TEMPLATES,
+  refreshTaskWorkshopToolStatuses,
 } from '../utils/taskWorkshop';
+import { removeTaskWorkshopDeviceTool } from '../utils/taskWorkshopDeviceTools';
 import { persistTaskWorkshopShare, persistTaskWorkshopVisit, requestTaskWorkshopVisit } from '../utils/taskWorkshopService';
 import { AppID } from '../types';
 import { ReminderPanel } from '../components/taskWorkshop/ReminderPanel';
+import { CodexToolStatus } from '../components/taskWorkshop/CodexToolStatus';
 import { useWorkshopCalendarLaunch } from '../utils/workshopCalendarLaunch';
 import { LIFE_REMINDERS_UPDATED_EVENT } from '../utils/lifeReminderRecords';
 
 type View = 'tasks' | 'tools' | 'reminders' | 'visitors' | 'unit' | 'tool';
 type EditorKind = 'unit' | 'tool' | null;
+const toolTemplates = Object.keys(TASK_WORKSHOP_TOOL_TEMPLATES) as TaskWorkshopToolTemplateId[];
+
+function ToolIcon({ tool, detail = false }: { tool: TaskWorkshopTool; detail?: boolean }) {
+  const special = getTaskWorkshopToolTemplate(tool.templateId);
+  const Icon = special ? OpenAiLogo : detail ? Toolbox : Wrench;
+  const size = detail ? 'h-14 w-14' : 'h-11 w-11';
+  const color = special ? 'bg-white text-black ring-1 ring-emerald-100' : 'bg-amber-50 text-amber-800';
+  return <span className={`flex ${size} shrink-0 items-center justify-center rounded-2xl ${color}`}>
+    <Icon size={detail ? 28 : 22} weight={special ? 'regular' : 'duotone'} aria-hidden="true" />
+  </span>;
+}
 
 const STATUS_META: Record<TaskWorkshopUnitStatus, { label: string; color: string }> = {
   inbox: { label: '收件箱', color: 'bg-slate-100 text-slate-600' },
@@ -68,6 +82,7 @@ const TaskWorkshopApp: React.FC = () => {
   const [lifeReminders, setLifeReminders] = useState<LifeReminderRecord[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [editor, setEditor] = useState<EditorKind>(null);
+  const [draftTemplateId, setDraftTemplateId] = useState<TaskWorkshopToolTemplateId>();
   const [draftTitle, setDraftTitle] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
   const [draftTags, setDraftTags] = useState('');
@@ -128,27 +143,53 @@ const TaskWorkshopApp: React.FC = () => {
     if (!current || current.kind !== 'unit') return;
     await save({ ...current, ...patch, updatedAt: Date.now() });
   };
-  const patchTool = async (patch: Partial<TaskWorkshopTool>) => {
+  const patchTool = async (patch: Partial<TaskWorkshopTool> | ((current: TaskWorkshopTool) => Partial<TaskWorkshopTool>)) => {
     if (!selectedTool) return;
-    const current = await DB.getTaskWorkshopRecord(selectedTool.id);
-    if (!current || current.kind !== 'tool') return;
-    await save({ ...current, ...patch, updatedAt: Date.now() });
+    try {
+      await DB.updateTaskWorkshopTool(selectedTool.id, current => ({
+        ...current, ...(typeof patch === 'function' ? patch(current) : patch), updatedAt: Date.now(),
+      }));
+      await load();
+    } catch { addToast('工具更新失败', 'error'); }
+  };
+
+  const applyTemplate = (id: TaskWorkshopToolTemplateId) => {
+    const template = TASK_WORKSHOP_TOOL_TEMPLATES[id];
+    void patchTool(current => ({
+      templateId: id,
+      name: current.name?.trim() ? current.name : template.name,
+      description: current.description?.trim() ? current.description : template.description,
+      tags: [...new Set([...(current.tags ?? []), ...template.tags])],
+    }));
+  };
+
+  const selectDraftTemplate = (id?: TaskWorkshopToolTemplateId) => {
+    const template = getTaskWorkshopToolTemplate(id);
+    setDraftTemplateId(id);
+    setDraftTitle(template?.name ?? '');
+    setDraftDescription(template?.description ?? '');
+    setDraftTags(template?.tags.join('，') ?? '');
   };
 
   const openCreate = (kind: Exclude<EditorKind, null>) => {
-    setDraftTitle(''); setDraftDescription(''); setDraftTags(''); setEditor(kind);
+    selectDraftTemplate(); setEditor(kind);
   };
   const createRecord = async () => {
     if (!draftTitle.trim()) { addToast('请先填写名称', 'error'); return; }
     const record = editor === 'unit'
       ? createTaskWorkshopUnit({ title: draftTitle, description: draftDescription, tags: normalizeTaskWorkshopTags(draftTags) })
-      : createTaskWorkshopTool({ name: draftTitle, description: draftDescription, tags: normalizeTaskWorkshopTags(draftTags) });
+      : createTaskWorkshopTool({ name: draftTitle, description: draftDescription, tags: normalizeTaskWorkshopTags(draftTags), templateId: draftTemplateId });
     await save(record); setEditor(null); setSelectedId(record.id); setView(record.kind === 'unit' ? 'unit' : 'tool');
   };
 
   const removeRecord = async (id: string, label: string, returnView: View) => {
     if (!window.confirm(`删除“${label}”？本机中的这条记录将无法恢复。`)) return;
-    await DB.deleteTaskWorkshopRecord(id); setSelectedId(''); setView(returnView); await load(); addToast('已删除', 'success');
+    await DB.deleteTaskWorkshopRecord(id);
+    if (returnView === 'tools') {
+      try { removeTaskWorkshopDeviceTool(id); }
+      catch { addToast('工具已删除，本机额度缓存无法清除', 'error'); }
+    }
+    setSelectedId(''); setView(returnView); await load(); addToast('已删除', 'success');
   };
 
   const addEntry = async () => {
@@ -317,7 +358,13 @@ const TaskWorkshopApp: React.FC = () => {
 
   const renderTool = () => {
     if (!selectedTool) return null;
-    return <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[calc(var(--safe-bottom)+32px)] pt-6"><div className="flex items-start gap-3"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-800"><Toolbox size={28} weight="duotone" /></div><div className="min-w-0 flex-1"><input key={`${selectedTool.id}-name-${selectedTool.updatedAt}`} defaultValue={selectedTool.name} onBlur={event => { if (event.target.value.trim() && event.target.value !== selectedTool.name) void patchTool({ name: event.target.value.trim() }); }} className="w-full bg-transparent text-2xl font-black text-slate-900 outline-none" /><p className="mt-1 text-xs text-slate-500">工具说明只提供给角色判断，不会在任务工坊内执行。</p></div><button onClick={() => void removeRecord(selectedTool.id, selectedTool.name, 'tools')} className="flex h-10 w-10 items-center justify-center text-slate-400"><Trash size={18} /></button></div><label className="mt-7 block"><span className="mb-2 block text-xs font-black text-slate-700">它能做什么</span><textarea key={`${selectedTool.id}-description-${selectedTool.updatedAt}`} defaultValue={selectedTool.description} onBlur={event => { if (event.target.value !== selectedTool.description) void patchTool({ description: event.target.value }); }} rows={5} className="w-full rounded-2xl bg-white px-4 py-3 text-sm leading-6 outline-none ring-1 ring-emerald-100" /></label><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">使用限制与备注</span><textarea key={`${selectedTool.id}-notes-${selectedTool.updatedAt}`} defaultValue={selectedTool.notes} onBlur={event => { if (event.target.value !== selectedTool.notes) void patchTool({ notes: event.target.value }); }} rows={5} placeholder="例如：只能工作日使用、需要先确认权限……" className="w-full rounded-2xl bg-white px-4 py-3 text-sm leading-6 outline-none ring-1 ring-emerald-100" /></label><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">状态</span><select value={selectedTool.status} onChange={event => void patchTool({ status: event.target.value as TaskWorkshopTool['status'] })} className="h-12 w-full rounded-xl bg-white px-3 text-sm outline-none ring-1 ring-emerald-100"><option value="available">可用</option><option value="limited">受限</option><option value="unavailable">暂不可用</option></select></label><div className="mt-5 grid grid-cols-2 gap-3"><label><span className="mb-2 block text-xs font-black text-slate-700">到日恢复可用</span><input type="date" value={selectedTool.availableFrom || ''} onChange={event => void patchTool({ availableFrom: event.target.value || undefined })} className="h-12 w-full rounded-xl bg-white px-3 text-xs outline-none ring-1 ring-emerald-100" /></label><label><span className="mb-2 block text-xs font-black text-slate-700">到日变为不可用</span><input type="date" value={selectedTool.unavailableFrom || ''} onChange={event => void patchTool({ unavailableFrom: event.target.value || undefined })} className="h-12 w-full rounded-xl bg-white px-3 text-xs outline-none ring-1 ring-emerald-100" /></label></div><p className="mt-2 text-[10px] leading-4 text-slate-400">到达日期后自动改状态，条目不会被删除；若两项都设置，以已到达的较晚日期为准。</p><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">标签</span><input key={`${selectedTool.id}-tags-${selectedTool.updatedAt}`} defaultValue={selectedTool.tags.join('，')} onBlur={event => void patchTool({ tags: normalizeTaskWorkshopTags(event.target.value) })} className="h-12 w-full rounded-xl bg-white px-3 text-sm outline-none ring-1 ring-emerald-100" /></label></div>;
+    return <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[calc(var(--safe-bottom)+32px)] pt-6"><div className="flex items-start gap-3"><ToolIcon tool={selectedTool} detail /><div className="min-w-0 flex-1"><input key={`${selectedTool.id}-name-${selectedTool.updatedAt}`} defaultValue={selectedTool.name} onBlur={event => { if (event.target.value.trim() && event.target.value !== selectedTool.name) void patchTool({ name: event.target.value.trim() }); }} className="w-full bg-transparent text-2xl font-black text-slate-900 outline-none" /><p className="mt-1 text-xs text-slate-500">工具说明只提供给角色判断，不会在任务工坊内执行。</p></div><button onClick={() => void removeRecord(selectedTool.id, selectedTool.name, 'tools')} className="flex h-10 w-10 items-center justify-center text-slate-400"><Trash size={18} /></button></div><label className="mt-7 block"><span className="mb-2 block text-xs font-black text-slate-700">它能做什么</span><textarea key={`${selectedTool.id}-description-${selectedTool.updatedAt}`} defaultValue={selectedTool.description} onBlur={event => { if (event.target.value !== selectedTool.description) void patchTool({ description: event.target.value }); }} rows={5} className="w-full rounded-2xl bg-white px-4 py-3 text-sm leading-6 outline-none ring-1 ring-emerald-100" /></label><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">使用限制与备注</span><textarea key={`${selectedTool.id}-notes-${selectedTool.updatedAt}`} defaultValue={selectedTool.notes} onBlur={event => { if (event.target.value !== selectedTool.notes) void patchTool({ notes: event.target.value }); }} rows={5} placeholder="例如：只能工作日使用、需要先确认权限……" className="w-full rounded-2xl bg-white px-4 py-3 text-sm leading-6 outline-none ring-1 ring-emerald-100" /></label><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">状态</span><select value={selectedTool.status} onChange={event => void patchTool({ status: event.target.value as TaskWorkshopTool['status'] })} className="h-12 w-full rounded-xl bg-white px-3 text-sm outline-none ring-1 ring-emerald-100"><option value="available">可用</option><option value="limited">受限</option><option value="unavailable">暂不可用</option></select></label><div className="mt-5 grid grid-cols-2 gap-3"><label><span className="mb-2 block text-xs font-black text-slate-700">到日恢复可用</span><input type="date" value={selectedTool.availableFrom || ''} onChange={event => void patchTool({ availableFrom: event.target.value || undefined })} className="h-12 w-full rounded-xl bg-white px-3 text-xs outline-none ring-1 ring-emerald-100" /></label><label><span className="mb-2 block text-xs font-black text-slate-700">到日变为不可用</span><input type="date" value={selectedTool.unavailableFrom || ''} onChange={event => void patchTool({ unavailableFrom: event.target.value || undefined })} className="h-12 w-full rounded-xl bg-white px-3 text-xs outline-none ring-1 ring-emerald-100" /></label></div><p className="mt-2 text-[10px] leading-4 text-slate-400">到达日期后自动改状态，条目不会被删除；若两项都设置，以已到达的较晚日期为准。</p><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">标签</span><input key={`${selectedTool.id}-tags-${selectedTool.updatedAt}`} defaultValue={selectedTool.tags.join('，')} onBlur={event => void patchTool({ tags: normalizeTaskWorkshopTags(event.target.value) })} className="h-12 w-full rounded-xl bg-white px-3 text-sm outline-none ring-1 ring-emerald-100" /></label>
+      {selectedTool.templateId === 'codex-cli' ? <CodexToolStatus key={selectedTool.id + ':' + selectedTool.createdAt} tool={selectedTool} characters={characters} />
+        : <section className="mt-6">
+          <h3 className="mb-2 text-xs font-black text-slate-700">套用特殊模板</h3>
+          <div className="flex flex-wrap gap-2">{toolTemplates.map(id => <button key={id} type="button" onClick={() => applyTemplate(id)} className="rounded-full bg-emerald-100 px-3 py-2 text-xs font-bold text-emerald-800">{TASK_WORKSHOP_TOOL_TEMPLATES[id].name}</button>)}</div>
+        </section>}
+    </div>;
   };
 
   const title = view === 'unit' ? selectedUnit?.title || '任务详情' : view === 'tool' ? selectedTool?.name || '工具详情' : '任务工坊';
@@ -325,7 +372,14 @@ const TaskWorkshopApp: React.FC = () => {
     <Header title={title} onBack={goBack} right={view === 'tasks' ? <button onClick={() => openCreate('unit')} className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-800"><Plus size={20} /></button> : undefined} />
     {(view === 'tasks' || view === 'tools' || view === 'reminders' || view === 'visitors') && renderNav()}
     {view === 'tasks' && renderTasks()}{view === 'tools' && renderTools()}{view === 'reminders' && <ReminderPanel units={units} initialUnitId={selectedId || undefined} calendarLaunch={calendarLaunch} onUnitsChanged={load} onSettings={() => openApp(AppID.MySchedule)} />}{view === 'visitors' && renderVisitors()}{view === 'unit' && renderUnit()}{view === 'tool' && renderTool()}
-    {editor && <Sheet title={editor === 'unit' ? '新建任务' : '新建工具'} onClose={() => setEditor(null)}><label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">名称</span><input autoFocus value={draftTitle} onChange={event => setDraftTitle(event.target.value)} className="h-12 w-full rounded-xl bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-400" /></label><label className="mt-4 block"><span className="mb-2 block text-xs font-black text-slate-700">说明</span><textarea value={draftDescription} onChange={event => setDraftDescription(event.target.value)} rows={5} className="w-full rounded-xl bg-slate-50 px-3 py-3 text-sm leading-6 outline-none focus:ring-2 focus:ring-emerald-400" /></label><label className="mt-4 block"><span className="mb-2 block text-xs font-black text-slate-700">标签</span><input value={draftTags} onChange={event => setDraftTags(event.target.value)} placeholder="用逗号分隔" className="h-12 w-full rounded-xl bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-400" /></label><button onClick={() => void createRecord()} className="mt-5 h-12 w-full rounded-xl bg-emerald-700 text-sm font-black text-white">保存</button></Sheet>}
+    {editor && <Sheet title={editor === 'unit' ? '新建任务' : '新建工具'} onClose={() => setEditor(null)}>
+      {editor === 'tool' && <fieldset className="mt-4 flex flex-wrap gap-2">
+        <legend className="mb-2 text-xs font-black text-slate-700">工具模板</legend>
+        {([undefined, ...toolTemplates]).map(id => <button key={id ?? 'custom'} type="button" aria-pressed={draftTemplateId === id} onClick={() => { if (draftTemplateId !== id) selectDraftTemplate(id); }} className={'rounded-full px-3 py-2 text-xs font-bold ' + (draftTemplateId === id ? 'bg-emerald-700 text-white' : 'bg-emerald-50 text-emerald-800')}>
+          {getTaskWorkshopToolTemplate(id)?.name ?? '自定义'}
+        </button>)}
+      </fieldset>}
+      <label className="mt-5 block"><span className="mb-2 block text-xs font-black text-slate-700">名称</span><input autoFocus value={draftTitle} onChange={event => setDraftTitle(event.target.value)} className="h-12 w-full rounded-xl bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-400" /></label><label className="mt-4 block"><span className="mb-2 block text-xs font-black text-slate-700">说明</span><textarea value={draftDescription} onChange={event => setDraftDescription(event.target.value)} rows={5} className="w-full rounded-xl bg-slate-50 px-3 py-3 text-sm leading-6 outline-none focus:ring-2 focus:ring-emerald-400" /></label><label className="mt-4 block"><span className="mb-2 block text-xs font-black text-slate-700">标签</span><input value={draftTags} onChange={event => setDraftTags(event.target.value)} placeholder="用逗号分隔" className="h-12 w-full rounded-xl bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-400" /></label><button onClick={() => void createRecord()} className="mt-5 h-12 w-full rounded-xl bg-emerald-700 text-sm font-black text-white">保存</button></Sheet>}
   </div>;
 };
 

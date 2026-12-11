@@ -1,3 +1,6 @@
+import { buildSharedTaskWorkshopToolPrompt, readSharedTaskWorkshopTools } from '../utils/taskWorkshopDeviceTools';
+
+import { getUserMessageNote } from '../utils/userMessageNote';
 import { mainApiRotationEnabled } from '../utils/apiChannelRotation';
 import { getActiveBuffsAt } from '../utils/emotionLifecycle';
 import { settleApiDiagnostic, apiDiagnosticErrorSummary } from '../utils/apiCallDiagnostics';
@@ -13,6 +16,7 @@ import { extractReasoningContent, safeFetchJson, safeResponseJson } from '../uti
 import { completeMainChat } from '../utils/mainChatCompletion';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
+import { getCharacterGenerationPersona } from '../utils/characterGenerationPersona';
 import { ContextBuilder } from '../utils/context';
 import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
@@ -914,7 +918,10 @@ export const useChatAI = ({
                     : instantChatReadiness.workerBundleCurrent === undefined ? 'sar-module-worker-unverified'
                         : null;
             const rotationRequiresLocal = !overrideApiConfig && !char.dialogueApi?.baseUrl && mainApiRotationEnabled();
-            const instantChatVeto: string | null = rotationRequiresLocal ? 'main-api-rotation' : lifeReminderNeedsLocal ? 'life-reminder-local-tool' : sarWorkerVeto
+            const ordinaryChat = !homePhoneContext && !mcdMiniOpen && !luckinMiniOpen && !luckinChatOn;
+            const workshopTools = ordinaryChat ? await readSharedTaskWorkshopTools(char.id) : [];
+            const hasReplyNotes = ordinaryChat && contextMsgs.some(m => m.charId === char.id && !!getUserMessageNote(m));
+            const instantChatVeto: string | null = workshopTools.length ? 'workshop-tools-local' : hasReplyNotes ? 'user-message-notes-local' : rotationRequiresLocal ? 'main-api-rotation' : lifeReminderNeedsLocal ? 'life-reminder-local-tool' : sarWorkerVeto
                 ?? (luckinChatOn ? 'luckin-chat'
                 : mcdMiniOpen ? 'mcd'
                     : luckinMiniOpen ? 'luckin'
@@ -1010,6 +1017,7 @@ export const useChatAI = ({
 
             const payload = await replyStep(async () => stageT('payload', buildChatRequestPayload({
                 char: charForGen, userProfile, groups, emojis, categories,
+                includeUserMessageNotes: hasReplyNotes,
                 homePhoneContext:homePhoneContext?.(),
                 historyMsgs: contextMsgs,
                 recentMsgsHint: currentMsgs,
@@ -1044,6 +1052,8 @@ export const useChatAI = ({
                 });
             const promptBuildSkipped = payload.flags.promptBuildSkipped;
             if (!promptBuildSkipped) {
+                const workshopPrompt = buildSharedTaskWorkshopToolPrompt(workshopTools, char.id);
+                if (workshopPrompt) fullMessages.splice(1, 0, { role: 'system', content: workshopPrompt });
                 const metaPrompt = prepareMetaPrompt(char, contextMsgs);
                 if (metaPrompt) fullMessages.splice(Math.min(1, fullMessages.length), 0, { role: 'system', content: metaPrompt });
                 try {
@@ -2370,7 +2380,7 @@ export const useChatAI = ({
                         if (shouldAutoDigest) {
                             console.log(`🧠 [AutoDigest] 已达 50 轮，自动触发认知消化...`);
                             setMemoryPalaceStatus(`${charName}闭上眼睛，开始整理内心…`);
-                            const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
+                            const persona = [getCharacterGenerationPersona(char), char.worldview || ''].filter(Boolean).join('\n');
                             const result = await runCognitiveDigestion(
                                 char.id, charName, persona, mpLLM, false, userProfile?.name, mpEmb,
                                 // 消化链路可能含多次 LLM 调用（审视→历史回填续传→门牌整理），

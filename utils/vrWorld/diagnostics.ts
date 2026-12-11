@@ -16,6 +16,7 @@ import { DB } from '../db';
 import { getVRApi, getVRApiLog } from './vrApi';
 import { getVRThrottleCounts } from './runSession';
 import { VRScheduler } from './scheduler';
+import { readRandomVisits, type RandomVisitSchedule } from './randomVisits';
 import { readStorageOverview, formatBytes } from '../storageStats';
 
 /** 页面这次是什么时候起来的——用来看「跑了多久攒出这些记录」。 */
@@ -108,7 +109,9 @@ async function compareMemoryAgainstDb(memChars: CharacterProfile[]): Promise<str
 }
 
 /** 调度表里每一条：间隔多久、上次什么时候触发、按理这会儿该不该动。 */
-function describeSchedules(): string[] {
+function describeSchedules(random: RandomVisitSchedule | null): string[] {
+    if (!random) return ['未能读取自动活动方式'];
+    if (random.enabled) return [`全员随机活动：每 ${random.minMinutes}–${random.maxMinutes} 分钟抽一位，下次抽选 ${at(random.nextAt)}`];
     let schedules: Record<string, { charId: string; intervalMs: number }> = {};
     let lastFire: Record<string, number> = {};
     try {
@@ -121,7 +124,7 @@ function describeSchedules(): string[] {
     const now = Date.now();
     return ids.map(id => {
         const s = schedules[id];
-        const fired = lastFire[id] || 0;
+        const fired = Math.max(lastFire[id] || 0, random.individualSince);
         const since = fired ? now - fired : 0;
         const due = fired > 0 && since >= s.intervalMs;
         return `${tail(id)} 间隔=${mins(s.intervalMs)} 上次触发=${at(fired)}`
@@ -158,10 +161,11 @@ function describeAmsgTasks(memChars: CharacterProfile[]): string[] {
 
 /** 收一份快照，返回可以直接粘出去的纯文本。 */
 export async function collectVRDiagnostics(memChars: CharacterProfile[], chatApi?: APIConfig | null): Promise<string> {
-    const [vrApi, log, quota] = await Promise.all([
+    const [vrApi, log, quota, random] = await Promise.all([
         getVRApi().catch(() => null),
         getVRApiLog().catch(() => []),
         probeStorageQuota(),
+        readRandomVisits().catch(() => null),
     ]);
     const memVsDb = await compareMemoryAgainstDb(memChars);
     const standalone = (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone) ? '是（主屏图标打开）' : '否（浏览器标签里）';
@@ -195,7 +199,7 @@ export async function collectVRDiagnostics(memChars: CharacterProfile[], chatApi
         ...memVsDb,
         '',
         '--- 调度表 ---',
-        ...describeSchedules(),
+        ...describeSchedules(random),
         '',
         '--- 最小间隔闸 ---',
         ...throttleLines,

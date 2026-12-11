@@ -1,3 +1,4 @@
+import { getCharacterGenerationPersona } from '../characterGenerationPersona';
 /**
  * 通话（CallApp）的记忆宫殿后置流程。
  *
@@ -80,7 +81,7 @@ export async function runCallMemoryPalacePostFlow(input: CallPalacePostFlowInput
     const shouldAutoDigest = incrementDigestRound(input.char.id);
     if (shouldAutoDigest) {
         input.onStatus?.(`${input.char.name}闭上眼睛，开始整理内心…`);
-        const persona = [liveAfter.systemPrompt || '', liveAfter.worldview || ''].filter(Boolean).join('\n');
+        const persona = [getCharacterGenerationPersona(liveAfter), liveAfter.worldview || ''].filter(Boolean).join('\n');
         await runCognitiveDigestion(input.char.id, input.char.name, persona, mpLLM, false, input.userName, mpEmb);
     }
 }

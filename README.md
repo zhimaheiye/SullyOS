@@ -71,6 +71,23 @@
 
 独立 App 的入口在上面的功能表。完整的时间顺序见小手机「更新日志 → 个人二改」和[仓库中的个人日志原文](public/changelogs)（`personal-*.html`）。
 
+### 11 月 28 日至 12 月 11 日的芝麻二改
+
+五个独立桌面应用及此次扩展的原版功能如下。更新日志可在小手机「个人二改」中阅读。[本期日志](public/changelogs/personal-2026-12-11.html)
+
+- **阅读室**　导入 PDF、EPUB、Word、Markdown 或纯文本，也可以从彼方图书馆复制一本书及原批注。圈选原文或图片后可以和角色讨论。默认只谈当前阅读进度以内的内容。 [源码](apps/ReadingRoomApp.tsx) · [第三方许可](public/licenses/reading-room/THIRD-PARTY-NOTICES.txt)
+- **周边工坊**　从设备或图片网址导入图案，调整物料、排版与工艺，保存成品或发给选中的角色。 [源码](apps/GoodsStudioApp.tsx)
+- **愿望寄存处**　设定冲刺目标，把眼下想做的事记进陈列柜，和角色商量什么时候兑现。可以保留协商原声，也可以查看角色自己的愿望。 [源码](apps/WishVaultApp.tsx)
+- **回神小站**　听角色说一句短话，按配方制作静坐音轨，或在抉择后记下可复用的办法。「答案之书」只提交你写下的问题和候选项。 [源码](apps/MindStationApp.tsx)
+- **浏览器**　从桌面打开外链、浏览推荐站点，选择要摘录的段落，确认后分享到一位角色的私聊。 [源码](apps/WebBrowserApp.tsx)
+- **彼方的随机活动和动态全文**　可以给所有已接入角色设置一个随机来访间隔。点世界页或聊天里的动态卡可读全文，点书评可回到原文和对应批注。 [源码](apps/vrWorld/VRFeedDetail.tsx) · [随机来访](utils/vrWorld/randomVisits.ts)
+- **普通私聊和神经链接**　长按自己发的消息可以写背景附注，角色回复仍以实际发送的原话为准。在神经链接的关系网页签，可为本角色选择熟人、生成单向印象，编辑确认后按需随人设发送。 [源码](components/character/NeuralRelationImpressionsPanel.tsx) · [消息附注](utils/userMessageNote.ts)
+- **辩论赛和时间胶囊**　辩论赛支持逐轮自动发言和评分，一对一轮到你时会等待。最后一轮后可继续看全文，点总结才生成报告。芝麻新增了时间胶囊分享：来访或受邀的胶囊开封后，可以把原文发回给写下它的角色。 [源码](apps/DebateApp.tsx) · [胶囊分享](utils/timeCapsuleShare.ts)
+- **任务工坊里的 Codex CLI**　工具箱可手填额度，也可通过电脑本机启动入口读取 Codex CLI 的额度窗口。只有你在此设备上选中的角色，才会在普通私聊中看到共享状态。 [源码](components/taskWorkshop/CodexToolStatus.tsx)
+- **对话和决策接口**　对话预设支持 Gemini 的 OpenAI 兼容接口，可用于主、副 API 轮询。答案之书的决策接口可选 Gemini、OpenAI 或 OpenRouter，各自保存地址、模型和密钥。Gemini 遇到限流可换用同组下一把密钥。 [源码](components/settings/DecisionConnectionFields.tsx) · [Gemini 对话适配](utils/geminiCompatibleApi.ts)
+- **悬浮球重试**　设置中可以为悬浮球选择「重试上次操作」。已停用的彼方邮局不提供回信重试。 [源码](components/settings/NavigationSlotPicker.tsx)
+- **真实地点日程**　调整隐藏圈或换设备后，系统按原地图服务核对已存地点。已确认位于圈内或离圈边不足 300 米的地点会略过。服务暂时不可用时，保留原记录供下次核实。 [源码](utils/scheduleRealPlaces.ts)
+
 **11 月 20 日芝麻二改**（[个人更新日志](public/changelogs/personal-2026-11-20.html)）：[笔友会](components/novel/NovelWriter.tsx)支持编辑／调序章节、历史章共写、手动发表和选段旁批；[热梗条目](utils/memeChat.ts)供本机普通私聊、群聊按角色启用，只支持小手机自己的热梗文件，不内置第三方词库；[自习室教材入口](apps/StudyApp.tsx)支持 PDF／Markdown；[时间胶囊](apps/TimeCapsuleApp.tsx)可批量重试失败邀请并按正文排版阅读；[哔哔分享卡](components/chat/FriendFeedNote.tsx)可从普通私聊打开本机原帖。
 
 | 位置 | 芝麻二改 | 源码入口 |

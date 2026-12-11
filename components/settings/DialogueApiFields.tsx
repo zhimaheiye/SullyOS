@@ -15,7 +15,7 @@ export default function DialogueApiFields({ value, onChange, fetchModels, isLoad
  return <div className="space-y-4">
                 <label className="block text-xs text-slate-500">接口类型
                     <select aria-label="接口类型" value={llmApiType(value)} onChange={e => { const apiType = e.target.value as NonNullable<DialogueApiConfig['apiType']>; onChange({ apiType, ...(apiType === 'openai-official' && !localUrl.trim() ? { baseUrl: OPENAI_OFFICIAL_BASE_URL } : {}) }); }} className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-2.5 bg-white/50">
-                        <option value="openai">OpenAI 兼容</option><option value="openai-official">OpenAI 官方</option>
+                        <option value="openai">OpenAI 兼容</option><option value="openai-official">OpenAI 官方</option><option value="gemini-compatible">Gemini（OpenAI 兼容）</option>
                         <option value="anthropic">Anthropic 原生 Messages</option>
                     </select>
                 </label>

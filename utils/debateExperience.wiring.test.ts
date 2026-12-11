@@ -26,7 +26,7 @@ describe('debate character voice and post-match flow', () => {
         );
 
         expect(finishSpeech).toContain("stage: 'summary'");
-        expect(finishSpeech).not.toContain('pendingSpeech');
+        expect(finishSpeech).toContain('pendingSpeech: undefined');
         expect(finishSpeech).not.toContain('finalizeDebate(');
         expect(appSource).toContain('查看总结 / 进入赛后报告');
         expect(appSource).toContain('你可以留在这里慢慢读完全部对局');

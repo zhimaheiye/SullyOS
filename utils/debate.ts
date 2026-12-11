@@ -154,7 +154,8 @@ export function parseDebateRecall(raw: string): { side: DebateSide; reason: stri
 export function parseDebateJudgement(raw: string): { score: number; comment: string } {
     const json = extractJson(raw);
     const numberSource = json?.score ?? raw.match(/(?:score|得分|评分)\s*[:：]?\s*(\d{1,3})/i)?.[1];
-    const parsed = Number(numberSource);
+    const parsed = typeof numberSource === 'number' ? numberSource
+        : typeof numberSource === 'string' && numberSource.trim() ? Number(numberSource) : NaN;
     if (!Number.isFinite(parsed)) throw new Error('主持人没有返回可识别的评分，请重试');
     const score = Math.max(0, Math.min(100, Math.round(parsed)));
     const comment = String(json?.comment ?? json?.reason ?? '').trim()

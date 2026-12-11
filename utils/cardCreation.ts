@@ -1,7 +1,7 @@
 import { runRoleCreation } from './creationRunLock';
 import { consumeApiDiagnostic, settleApiDiagnostic } from './apiCallDiagnostics';
 import type { ApiCallMeta } from './apiCallLog';
-import type { APIConfig, CharacterProfile, UserProfile } from '../types';
+import type { APIConfig, CharacterProfile, Message, UserProfile } from '../types';
 import { DB } from './db';
 import { computeContextRangeSnapshot, getMemoryPalaceHighWaterMarkForContext } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
@@ -67,7 +67,7 @@ const CARD_RULES = `\n\n# 本轮卡片创作任务（覆盖普通聊天的输出
 除这一对标签及其中的单个 div 外，不输出普通台词、说明、第二张卡、Markdown 围栏、工具命令或思考过程。
 保持角色身份与可见上下文；不执行任何现实提醒、排程、搜索、生图或其他工具动作。`;
 
-export async function buildReadOnlyCreationMessages(char: CharacterProfile, user: UserProfile, request: string, instructions: string, onHistoryReady?: () => void) {
+export async function buildReadOnlyCreationMessages(char: CharacterProfile, user: UserProfile, request: string, instructions: string, onHistoryReady?: () => void, historyFilter?: (message: Message) => boolean) {
     // Do not route this through buildChatRequestPayload: appPrompt suppresses htmlActive there,
     // while the ordinary chat path performs mutable memory/vision and reply preparation.
     // Read the raw store without loadCharacterContextRange/ensureHomeContextMessages: those can seal or
@@ -75,7 +75,7 @@ export async function buildReadOnlyCreationMessages(char: CharacterProfile, user
     const source = await DB.peekMessagesByCharId(char.id);
     const range = computeContextRangeSnapshot(source, char, getMemoryPalaceHighWaterMarkForContext(char.id));
     const { apiMessages } = ChatPrompts.buildMessageHistory(
-        range.messages, Math.max(1, range.messages.length), char, user, [], undefined,
+        historyFilter ? range.messages.filter(historyFilter) : range.messages, Math.max(1, range.messages.length), char, user, [], undefined,
         { contextHighWaterMark: range.hwm, protectPendingChatTurn: true, useVisionDescriptions: true },
     );
     const textHistory = flattenImageContentParts(apiMessages).map(message => ({

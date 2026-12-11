@@ -1,3 +1,6 @@
+import { isStationAudioId, patchStationAudio } from './mindStationTypes';
+import { isWishMediaId, patchWishMedia } from './wishVaultTypes';
+
 import { DB, openSpaceDB } from './db';
 import type { CharacterProfile } from '../types';
 import { createLocalId } from './localId';
@@ -27,16 +30,26 @@ export async function assertUniqueSpaceCharacters(incoming: Map<string, Array<{ 
         }
     }
 }
-export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, replace = false): Promise<void> {
+export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, replace = false, restoreStudioMedia = false): Promise<void> {
     if (!Object.keys(tables).length) return Promise.resolve();
     return new Promise((resolve, reject) => {
-        const tx = db.transaction(Object.keys(tables), 'readwrite');
+        const names = Object.keys(tables);
+        if (restoreStudioMedia && tables.assets?.some(row => isStationAudioId(row.id))) names.push('mind_station_records');
+        if (restoreStudioMedia && tables.assets?.some(row => isWishMediaId(row.id))) names.push('wish_vault_records');
+        const tx = db.transaction([...new Set(names)], 'readwrite');
         tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('用户空间保存失败'));
         try {
         for (const [name, rows] of Object.entries(tables)) {
             const store = tx.objectStore(name);
             if (replace) store.clear();
-            for (const row of rows) store.put(row);
+            for (const row of rows) {
+                if (restoreStudioMedia && name === 'assets' && isStationAudioId(row.id)) patchStationAudio(store, row);
+                else if (restoreStudioMedia && name === 'assets' && isWishMediaId(row.id)) patchWishMedia(store, row);
+                else store.put(row);
+            }
+            if (replace && name === 'reading_room') {
+                store.put({ id: 'readingRoom:meta', kind: 'reading_meta', epoch: crypto.randomUUID() });
+            }
         }
         } catch (error) { tx.abort(); reject(error); }
     });

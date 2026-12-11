@@ -2,7 +2,11 @@
 
 本仓库是基于 [qegj567-cloud/SullyOS](https://github.com/qegj567-cloud/SullyOS) 的个人二改。维护者已确认取得分享仓库链接和公开在线实例的授权；根目录 LICENSE、原作署名与第三方许可继续有效。
 
-## 当前工作区
+## 2026-12-11 公开仓库整理
+
+本批以公开提交 `b162fba3e` 为起点。迁入项目、源码链接和第三方声明见[本期公开范围](../public-release.md#2026-12-11-公开仓库更新)。时间胶囊分享由芝麻开发。本次授权仅推送公开 Fork，跳过站点和 Worker 部署。
+
+## 2026-11-16 工作区
 
 2026-11-16 当前公开工作区为 `D:\SullyOS`，origin 为 `zhimaheiye/SullyOS`。本次维护者明确要求拉取公开 Fork 与原项目、按文档迁移并推送，然后部署 `https://zhimaheiye.github.io/SullyOS/`。公开 Fork 远程与本地起点均为 `55039dfc5`；本次合入官方上游 `4143862c7`（此前同步点 `5ff0019f6`）。不涉及私人仓库，不向 upstream 推送，不部署 Netlify 或任何现役 Worker。
 

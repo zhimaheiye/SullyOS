@@ -1,3 +1,4 @@
+import { getCharacterGenerationPersona } from './characterGenerationPersona';
 import type {
     CharacterProfile,
     Message,
@@ -276,7 +277,7 @@ export const resolveStoryTheaterMask = (
             name: char.name,
             avatar: char.avatar,
             description: char.description || '',
-            coreInstruction: char.systemPrompt || '',
+            coreInstruction: getCharacterGenerationPersona(char),
             worldview: char.worldview || '',
             characterId: char.id,
         };
@@ -1166,7 +1167,7 @@ export const buildStoryWorldbookScanMessages = (
 export const buildBareTheaterActorContext = (char: CharacterProfile): string => [
     `### 剧情角色：${char.name}`,
     `- 名字：${char.name}`,
-    `- 核心指令：\n${char.systemPrompt || '无额外核心指令'}`,
+    `- 核心指令：\n${getCharacterGenerationPersona(char, char.systemPrompt || '无额外核心指令')}`,
     char.worldview?.trim() ? `- 世界观：\n${char.worldview.trim()}` : '',
 ].filter(Boolean).join('\n');
 

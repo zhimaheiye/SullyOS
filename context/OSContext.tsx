@@ -1,3 +1,6 @@
+import { portableStationRecord } from '../utils/mindStationTypes';
+import { studioMediaPatch } from '../utils/readingRoom/media';
+
 import { WORKBENCH_CHARACTER_EVENT, cardFields } from '../utils/characterCardWorkbenchModel';
 import { readConversationPins } from '../utils/conversationPins';
 import { requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
@@ -64,6 +67,7 @@ import { encodeVectorsForBackupChunked } from '../utils/memoryPalace/db';
 import { createBackupArchive } from '../utils/backupArchive';
 import { streamBackupArrayStore } from '../utils/backupStoreStreaming';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
+import { readRandomVisits } from '../utils/vrWorld/randomVisits';
 import { runVRSession } from '../utils/vrWorld/runSession';
 import { allowsAutomaticVR } from '../utils/vrWorld/participation';
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
@@ -2457,12 +2461,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (!isDataLoaded) return;
 
       // 「彼方」自主登入 —— 独立调度，复用同一批 refs 拿最新状态
-      const runVR = async (charId: string, room?: string, manual?: boolean, sarActivity?: VRSARActivity) => {
-          const char = charactersRef.current.find(c => c.id === charId);
+      const runVR = async (charId: string, room?: string, manual?: boolean, sarActivity?: VRSARActivity, randomActor?: CharacterProfile) => {
+          const char = randomActor ?? charactersRef.current.find(c => c.id === charId);
           // 调度表里还排着队，角色却已经不接入了（或者压根被删了）：这条调度不该继续存在。
           // 就地撤掉并留一行记录 —— 不撤的话它会一直空转，而空转是完全静默的，
           // 用户那边只看得到「明明全关了，调用记录还在涨」，谁也说不清是哪一边错了。
-          if (!char || !char.vrState?.enabled || (!manual && !allowsAutomaticVR(char.vrState))) {
+          if (!char || !char.vrState?.enabled || (!manual && !randomActor && !allowsAutomaticVR(char.vrState))) {
               VRScheduler.stop(charId);
               void logVRApiCall({
                   ts: Date.now(), charId, charName: char?.name, ok: false, ms: 0,
@@ -2487,6 +2491,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                    forcedRoom: room as any,
                   forcedSARActivity: sarActivity,
                   manual,
+                  randomVisit: !!randomActor,
               });
               // 没书没歌、房间被别人占着这些都不算账，只有真的没调通模型才记一笔失败
               outcome = result.ok ? 'ok' : (result.reason === 'api-error' ? 'failed' : 'skipped');
@@ -2495,7 +2500,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               outcome = 'failed';
           }
 
+          if (randomActor) {
+              trackEvent('彼方随机活动', { 结果: outcome === 'ok' ? '完成' : outcome === 'failed' ? '失败' : '跳过' });
+              return;
+          }
           if (!allowsAutomaticVR(charactersRef.current.find(c => c.id === charId)?.vrState)) return;
+          if ((await readRandomVisits().catch(() => null))?.enabled !== false) return;
           const { tripped, streak } = VRScheduler.report(charId, outcome);
           if (!tripped) return;
           // 熔断了：调度已经被掐掉，这里把角色一并落回未接入，让界面和实际跑的东西对上，
@@ -2511,7 +2521,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           });
           addToast(`${char.name} 连续 ${streak} 次没能调通模型，已暂停 ta 在彼方的自主登入`, 'error');
       };
-      VRScheduler.onTrigger((charId: string, room?: string, manual?: boolean, sarActivity?: VRSARActivity) => { void runVR(charId, room, manual, sarActivity); });
+      VRScheduler.onTrigger(runVR, async () => {
+          const enrolled = (await DB.getAllCharacters()).filter(c => c.vrState?.enabled);
+          if (!enrolled.length || !(await readRandomVisits()).enabled) return;
+          const actor = enrolled[Math.floor(Math.random() * enrolled.length)];
+          await runVR(actor.id, undefined, false, undefined, actor);
+      });
 
       // 以角色 vrState 为准对账调度表：调度表存 localStorage、不随备份迁移，
       // 导入备份后角色虽 enabled 但调度表为空，这里补建/清理使其按时触发。
@@ -2590,7 +2605,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       return () => {
           // Cleanup: detach scheduler listeners when OSContext unmounts (unlikely but safe)
-          VRScheduler.onTrigger(() => {});
+          VRScheduler.onTrigger(null);
           WorldScheduler.onTrigger(() => {});
           window.removeEventListener('world-reroll-request', onRerollRequest as EventListener);
       };
@@ -3981,6 +3996,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'vr_scripts', 'vr_plays', 'vr_presets',
               'heart_sync', 'debate_sessions', 'life_replay', 'community_committee', 'task_workshop',
               'podcast_records', 'time_capsule', 'character_card_workbench', 'new_year_courtyard',
+              'mind_station_records', 'wish_vault_records', 'reading_room', 'goods_works',
               'my_schedule',
               // 家园（同世界观多角色大世界）——世界定义 + 演绎历史。导入端早已支持恢复
               // （worldHomeLocal 本机配置也已随导出带走），但这两个 store 之前漏在清单外，
@@ -3998,7 +4014,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           } else if (mode === 'media_only') {
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
-                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts'];
+                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts', 'reading_room', 'goods_works'];
           }
 
           // Fetch Social App & Room Assets (Optional, depends on mode)
@@ -4404,6 +4420,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               community_committee: 'communityCommitteeSessions',
               task_workshop: 'taskWorkshopRecords',
               podcast_records: 'podcastRecords',
+              mind_station_records: 'mindStationRecords',
+              wish_vault_records: 'wishVaultRecords',
+              reading_room: 'readingRoomRecords',
+              goods_works: 'goodsWorks',
               time_capsule: 'timeCapsuleRecords',
               character_card_workbench: 'characterCardWorkbenches',
               new_year_courtyard: 'newYearCourtyardSessions',
@@ -4463,6 +4483,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
+                          if (storeName === 'mind_station_records') return portableStationRecord(item);
+                          if (mode === 'media_only' && (storeName === 'reading_room' || storeName === 'goods_works')) {
+                              const patch = studioMediaPatch(storeName, item);
+                              return patch && processObject(patch, storeName + '[' + index + ']');
+                          }
                           if (storeName === 'heart_sync' && (item?.kind === 'settings' || item?.kind === 'session')) return undefined;
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);

@@ -26,6 +26,9 @@ export function persistCharacterWithHomeMessages(db:IDBDatabase,input:CharacterP
    let character: CharacterProfile;
    try { character=typeof input==='string'?previous!:prepare?.(previous) ?? input; }
    catch (error) { reject(error); tx.abort(); return; }
+   // Only the impression editor may replace this independently saved field.
+   if(previous && character.relationImpressions !== previous.relationImpressions)
+    character={...character,relationImpressions:previous.relationImpressions};
    const oldRecords=homeRecords(previous?.home3D),inputRecords=preserveHomeSharedIdentity(oldRecords,homeRecords(character.home3D));
    if(!oldRecords.length&&!inputRecords.length){characters.put({...character,homeContextBridgeVersion:3});return;}
    const persist=(last:Message|undefined,hwm:number,legacy:Message[])=>{

@@ -1,4 +1,5 @@
 import CharacterLinkActions from '../components/character/CharacterLinkActions';
+import { getCharacterGenerationPersona } from '../utils/characterGenerationPersona';
 import CharacterApiPanel from '../components/character/CharacterApiPanel';
 import CharacterSettingsSection from '../components/character/CharacterSettingsSection';
 import ProfileTextField from '../components/character/ProfileTextField';
@@ -19,6 +20,7 @@ import { ContextBuilder } from '../utils/context';
 import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, formatMessageForPrompt } from '../utils/messageFormat';
 import { DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import ImpressionPanel from '../components/character/ImpressionPanel';
+import NeuralRelationImpressionsPanel from '../components/character/NeuralRelationImpressionsPanel';
 import RoomPlatePanel from '../components/character/RoomPlatePanel';
 import MemoryArchivist from '../components/character/MemoryArchivist';
 import MonthlyRecallSetting, { MemoryEyeHelpButton } from '../components/character/MonthlyRecallSetting';
@@ -129,7 +131,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           return next;
       });
   };
-  const [detailTab, setDetailTab] = useState<'identity' | 'memory' | 'impression' | 'plates' | 'chibi' | 'stats'>(() => launchIntent?.openChibiStudio ? 'chibi' : 'identity');
+  const [detailTab, setDetailTab] = useState<'identity' | 'memory' | 'impression' | 'relationImpressions' | 'plates' | 'chibi' | 'stats'>(() => launchIntent?.detailTab || (launchIntent?.openChibiStudio ? 'chibi' : 'identity'));
   // QQ捏人工坊（手办柜）全屏覆盖层
   const [showChibiStudio, setShowChibiStudio] = useState(() => !!launchIntent?.openChibiStudio);
   const [editingId, setEditingId] = useState<string | null>(() => profileCharacterId || launchIntent?.charId || null);
@@ -535,7 +537,8 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
       // Build lightweight character identity context (no memories - we're generating those)
       let identityContext = `[角色身份]\n名字: ${formData.name}\n`;
-      if (formData.systemPrompt) identityContext += `核心性格/指令:\n${formData.systemPrompt}\n`;
+      const persona = getCharacterGenerationPersona(formData);
+      if (persona) identityContext += `核心性格/指令:\n${persona}\n`;
       if (formData.worldview?.trim()) identityContext += `世界观设定: ${formData.worldview}\n`;
       identityContext += `互动对象: ${userProfile.name}`;
       if (userProfile.bio) identityContext += ` (${userProfile.bio})`;
@@ -1372,6 +1375,7 @@ ${isInitialGeneration ? `
                        <button onClick={() => { setDetailTab('identity'); trackEvent('切换角色详情标签页', { tab: 'identity' }); }} className={`pb-2 transition-colors relative ${detailTab === 'identity' ? 'text-slate-800' : ''}`}>设定{detailTab === 'identity' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full"></div>}</button>
                        <button onClick={() => { setDetailTab('memory'); trackEvent('切换角色详情标签页', { tab: 'memory' }); }} className={`pb-2 transition-colors relative ${detailTab === 'memory' ? 'text-slate-800' : ''}`}>记忆 ({(formData.memories || []).length}){detailTab === 'memory' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full"></div>}</button>
                        <button onClick={() => { setDetailTab('impression'); trackEvent('切换角色详情标签页', { tab: 'impression' }); }} className={`pb-2 transition-colors relative ${detailTab === 'impression' ? 'text-slate-800' : ''}`}>印象{detailTab === 'impression' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full"></div>}</button>
+                       <button onClick={() => { setDetailTab('relationImpressions'); trackEvent('切换角色详情标签页', { tab: 'relationImpressions' }); }} className={`pb-2 transition-colors relative ${detailTab === 'relationImpressions' ? 'text-slate-800' : ''}`}>关系网{detailTab === 'relationImpressions' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full" />}</button>
                        <button onClick={() => { setDetailTab('plates'); trackEvent('切换角色详情标签页', { tab: 'plates' }); }} className={`pb-2 transition-colors relative ${detailTab === 'plates' ? 'text-slate-800' : ''}`}>门牌{detailTab === 'plates' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full"></div>}</button>
                        <button onClick={() => { setDetailTab('chibi'); trackEvent('切换角色详情标签页', { tab: 'chibi' }); }} className={`pb-2 transition-colors relative ${detailTab === 'chibi' ? 'text-slate-800' : ''}`}>手办{detailTab === 'chibi' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full"></div>}</button>
                        <button onClick={() => setDetailTab('stats')} className={`pb-2 transition-colors relative ${detailTab === 'stats' ? 'text-slate-800' : ''}`}>角色统计{detailTab === 'stats' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-full" />}</button>
@@ -1911,6 +1915,10 @@ ${isInitialGeneration ? `
                            onUpdateImpression={(newImp) => handleChange('impression', newImp)}
                            onDelete={() => handleChange('impression', undefined)}
                        />
+                   )}
+
+                   {detailTab === 'relationImpressions' && formData && (
+                       <NeuralRelationImpressionsPanel key={formData.id} owner={formData} />
                    )}
 
                    {detailTab === 'chibi' && formData.id && (

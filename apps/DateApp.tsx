@@ -1,4 +1,5 @@
 import { resolveDialogueApi } from '../utils/characterApi';
+import { getCharacterGenerationPersona } from '../utils/characterGenerationPersona';
 import { useDateMessageHistory } from '../utils/useDateMessageHistory';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
@@ -473,7 +474,7 @@ const DateApp: React.FC = () => {
             const shouldAutoDigest = incrementDigestRound(charForHook.id);
             if (shouldAutoDigest) {
                 setMemoryPalaceStatus(`${charForHook.name}闭上眼睛，开始整理内心…`);
-                const persona = [liveAfter.systemPrompt || '', liveAfter.worldview || ''].filter(Boolean).join('\n');
+                const persona = [getCharacterGenerationPersona(liveAfter), liveAfter.worldview || ''].filter(Boolean).join('\n');
                 await runCognitiveDigestion(charForHook.id, charForHook.name, persona, mpLLM, false, userProfile?.name, mpEmb);
             }
         } catch (e: any) {

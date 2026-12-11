@@ -1,3 +1,4 @@
+import { getCharacterGenerationPersona } from '../../../utils/characterGenerationPersona';
 import {meetingAppearance} from '../../../utils/meetingAppearance';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { loadStoryActorContext, replaceStoryTheaterReply, STORY_REROLL_INSTRUCTION } from '../../../utils/storyTheaterReply';
@@ -648,7 +649,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             ...(maskCharacter.mountedWorldbooks || []).map(book => book.id),
             ...actors.flatMap(actor => (actor.mountedWorldbooks || []).map(book => book.id)),
         ]);
-        const core = (await ContextBuilder.buildCoreContext({ ...maskCharacter, memoryPalaceInjection: recalled }, userProfile, true, recalled, {
+        // The mask's primary persona already contains its confirmed relationship impressions.
+        const core = (await ContextBuilder.buildCoreContext({ ...maskCharacter, relationImpressions: undefined, memoryPalaceInjection: recalled }, userProfile, true, recalled, {
             skipUserProfile: true,
             skipWorldbookIds,
             headerOverride: `[你当前身份的既有记忆：${maskCharacter.name}]`,
@@ -692,7 +694,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 const recent = await DB.getRecentMessagesByCharId(actor.id, 50);
                 await processNewMessagesWithAutoArchive(recent, actor.id, actor.name, embedding, light, mask.name, false, setMemoryStatus);
                 if (incrementDigestRound(actor.id)) {
-                    await runCognitiveDigestion(actor.id, actor.name, [actor.systemPrompt, actor.worldview].filter(Boolean).join('\n'), light, false, mask.name, embedding);
+                    await runCognitiveDigestion(actor.id, actor.name, [getCharacterGenerationPersona(actor), actor.worldview].filter(Boolean).join('\n'), light, false, mask.name, embedding);
                 }
             } catch (error: any) {
                 console.warn('[StoryTheater] actor memory pipeline failed', actor.id, error?.message || error);

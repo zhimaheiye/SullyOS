@@ -1,5 +1,6 @@
 import { INIT_SQL, getVectorSyncProgress, subscribeVectorSync, syncLocalToRemote, testConnection } from '../utils/memoryPalace/supabaseVector';
 import { ContextBuilder } from '../utils/context';
+import { getCharacterGenerationPersona } from '../utils/characterGenerationPersona';
 
 import MemoryMaintenancePanel from '../components/chat/MemoryMaintenancePanel';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
@@ -1109,7 +1110,7 @@ export default function MemoryPalaceApp() {
         const detectingCharId = char.id;
 
         setDetectingPersonality(true);
-        const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
+        const persona = [getCharacterGenerationPersona(char), char.worldview || ''].filter(Boolean).join('\n');
         detectPersonalityStyle(detectingCharId, char.name, persona, memoryPalaceConfig.lightLLM)
             .then(result => {
                 if (cancelled) return;
@@ -1145,7 +1146,7 @@ export default function MemoryPalaceApp() {
             return;
         }
         const detectingCharId = char.id;
-        const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
+        const persona = [getCharacterGenerationPersona(char), char.worldview || ''].filter(Boolean).join('\n');
         setDetectingPersonality(true);
         trackEvent('评估角色认知参数');
         detectPersonalityStyle(detectingCharId, char.name, persona, llm)
@@ -2199,7 +2200,7 @@ export default function MemoryPalaceApp() {
         setDigestResult(null);
 
         try {
-            const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
+            const persona = [getCharacterGenerationPersona(char), char.worldview || ''].filter(Boolean).join('\n');
             const embApi = memoryPalaceConfig.embedding;
             const result = await runCognitiveDigestion(
                 char.id, char.name, persona, lightApi, true, userProfile?.name, embApi,

@@ -1,7 +1,7 @@
 export interface CharacterLaunchIntent {
     charId: string;
     openChibiStudio?: boolean;
-    detailTab?: 'identity' | 'memory' | 'impression' | 'plates' | 'chibi' | 'stats';
+    detailTab?: 'identity' | 'memory' | 'impression' | 'relationImpressions' | 'plates' | 'chibi' | 'stats';
 }
 
 let pending: CharacterLaunchIntent | null = null;

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
+  <defs>
+    <linearGradient id="wood" x2="1" y2="1"><stop stop-color="#bd9162"/><stop offset="1" stop-color="#66462f"/></linearGradient>
+    <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#4c7a66"/><stop offset="1" stop-color="#1f473d"/></linearGradient>
+  </defs>
+  <rect x="7" y="5" width="58" height="62" rx="13" fill="url(#wood)"/>
+  <rect x="13" y="11" width="46" height="49" rx="8" fill="url(#glass)" stroke="#dfc18c" stroke-width="1.5"/>
+  <path d="M14 46h44v5H14z" fill="#c49a63"/>
+  <path d="M13 51h46v6q0 3-4 3H17q-4 0-4-3z" fill="#7b583b"/>
+  <rect x="31" y="53" width="10" height="2" rx="1" fill="#e4bf76"/>
+  <path d="M31 24h10v5q8 4 8 12 0 4-5 4H28q-5 0-5-4 0-8 8-12z" fill="#bddd9e" fill-opacity=".31" stroke="#d4eeaf" stroke-width="1.4"/>
+  <rect x="29" y="21" width="14" height="4" rx="1.5" fill="#e2b975"/>
+  <path d="M36 30c.6 4 1.4 5 5 6-3.6.8-4.4 1.7-5 5-.8-3.3-1.6-4.2-5-5 3.4-1 4.2-2 5-6" fill="#ffe19b"/>
+  <circle cx="47" cy="23" r="1.7" fill="#fae3a0"/><circle cx="23" cy="25" r="1.5" fill="#e2de92"/>
+</svg>

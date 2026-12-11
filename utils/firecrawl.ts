@@ -82,6 +82,9 @@ const firecrawlRequest = async <T>(
   }
 
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  init.signal?.throwIfAborted();
+  init.signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(() => controller.abort(), FIRECRAWL_TIMEOUT_MS);
   try {
     const response = await fetch(`${FIRECRAWL_API_BASE}${path}`, {
@@ -103,6 +106,7 @@ const firecrawlRequest = async <T>(
     if (error?.name === 'AbortError') throw new FirecrawlApiError('Firecrawl 抓取超时');
     throw new FirecrawlApiError(error?.message || '无法连接 Firecrawl');
   } finally {
+    init.signal?.removeEventListener('abort', cancel);
     clearTimeout(timer);
   }
 };
@@ -129,6 +133,7 @@ export const getFirecrawlCreditUsage = async (
 export const scrapeWebpageWithFirecrawl = async (
   url: string,
   apiKey = getFirecrawlApiKey(),
+  signal?: AbortSignal,
 ): Promise<FirecrawlScrapeResult> => {
   const body = await firecrawlRequest<{
     success: boolean;
@@ -140,6 +145,7 @@ export const scrapeWebpageWithFirecrawl = async (
     '/scrape',
     {
       method: 'POST',
+      signal,
       body: JSON.stringify({
         url,
         formats: ['markdown'],

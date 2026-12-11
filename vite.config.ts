@@ -1,3 +1,5 @@
+import { workshopQuota } from './server/workshop-quota.mjs';
+
 import { defineConfig, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createXiaoyuzhouMiddleware } from './server/xiaoyuzhou-middleware';
@@ -5,6 +7,7 @@ import { execSync } from 'node:child_process';
 import { bakeVoiceMiddleware } from './server/bake-voice-middleware';
 import { closeAllMcpStdioServers, mcpStdioMiddleware } from './server/mcp-stdio-middleware';
 import { staticCachePlugin } from './scripts/static-cache-build';
+import { readingPdfAssets } from './scripts/reading-pdf-assets';
 import { homeResourcePacksPlugin } from './scripts/home-resource-packs.mjs';
 import { startupRecoveryPlugin } from './scripts/startup-recovery-plugin';
 import { pageBuildMetadataPlugin } from './scripts/build-metadata';
@@ -104,8 +107,13 @@ export default defineConfig({
     ],
   },
   plugins: [
+    readingPdfAssets(),
     homeResourcePacksPlugin(),
     startupRecoveryPlugin(appBuildId),
+    { name: 'workshop-quota',
+      configureServer(server) { server.middlewares.use('/api/workshop/codex-quota', workshopQuota); },
+      configurePreviewServer(server) { server.middlewares.use('/api/workshop/codex-quota', workshopQuota); },
+    },
     { name: 'xiaoyuzhou-local',
       configureServer(server) { const bridge = createXiaoyuzhouMiddleware(); server.middlewares.use('/api/xiaoyuzhou', bridge.handler); server.httpServer?.once('close', bridge.close); },
       configurePreviewServer(server) { const bridge = createXiaoyuzhouMiddleware(); server.middlewares.use('/api/xiaoyuzhou', bridge.handler); server.httpServer?.once('close', bridge.close); },
@@ -277,6 +285,8 @@ export default defineConfig({
               return 'vendor-mediapipe';
             }
             // Optional parsers and UI must stay out of the eagerly loaded common vendor.
+            if (/[\\/]node_modules[\\/]@mdgate[\\/]/.test(id)) return 'reading-room-doc';
+            if (/[\\/]node_modules[\\/]mammoth[\\/]/.test(id)) return 'reading-room-docx';
             if (/[\\/]node_modules[\\/]animal-island-ui[\\/]/.test(id)) return 'vendor-island';
             if (/[\\/]node_modules[\\/]ag-psd[\\/]/.test(id)) return 'vendor-psd';
             if (/[\\/]node_modules[\\/]pdfjs-dist[\\/]/.test(id)) return 'vendor-pdf';

@@ -34,6 +34,8 @@ import { readableNovels, readingPreferenceLabel } from '../utils/vrWorld/library
 import type { VRLibraryCategory } from '../types';
 import { useResilientAssetUrl, attachAudioMirrorFallback } from '../utils/assetUrl';
 import { VRScheduler, VR_FAIL_LIMIT } from '../utils/vrWorld/scheduler';
+import { randomVisitSnapshot, subscribeRandomVisits } from '../utils/vrWorld/randomVisits';
+import { VRRandomVisitControl } from './vrWorld/VRRandomVisitControl';
 import { allowsAutomaticVR, joinVRState, isSARActivityOccupant } from '../utils/vrWorld/participation';
 import { collectVRDiagnostics } from '../utils/vrWorld/diagnostics';
 import { VR_ROOMS, getRoom, VR_DEFAULT_INTERVAL_MIN } from '../utils/vrWorld/constants';
@@ -92,10 +94,7 @@ import TokenImg from '../components/os/TokenImg';
 
 type Tab = 'world' | 'sar' | 'library' | 'settings' | 'api';
 
-interface FeedItem {
-    msgId: number; charId: string; charName: string; avatar: string;
-    timestamp: number; meta: VRCardMeta; content: string;
-}
+import { VRFeedDetail, type FeedItem, type FeedAnnotation, type FeedTarget } from './vrWorld/VRFeedDetail';
 
 // 每个房间的 chibi 站位（百分比坐标，底对齐）
 const ROOM_SLOTS: Partial<Record<VRRoomId, { x: number; y: number }[]>> = {
@@ -142,8 +141,10 @@ const VRWorldApp: React.FC = () => {
     useEffect(() => () => { feedLoadGeneration.current++; reloadGeneration.current++; }, []);
 
     const [enterRoom, setEnterRoom] = useState<VRRoomId | null>(null);
+    const [feedDetail, setFeedDetail] = useState<FeedTarget | null>(null);
     useAppShortcut(ShortcutAppID.VRWorld, intent => {
-        setReaderNovel(null); setReaderJump(null); setShowUpload(false); setShowHelp(false);
+        setFeedDetail(null);
+        setReaderNovel(null); setShowUpload(false); setShowHelp(false);
         setShowFishingMarket(null); setSarHubPanel(null); setShowSarModuleShop(false); setShowSarCabinet(false); setShowSarGacha(false); setShowSarDialogue(false); setFamiliarity(null);
         const id = intent.entryId || 'world';
         const isTab = ['world', 'library', 'sar', 'settings', 'api'].includes(id);
@@ -152,7 +153,6 @@ const VRWorldApp: React.FC = () => {
     });
     const [readerNovel, setReaderNovel] = useState<VRWorldNovel | null>(null);
     useEffect(() => { cancelManualRelayForApp('vrworld'); }, [readerNovel?.id]);
-    const [readerJump, setReaderJump] = useState<{ novel: VRWorldNovel; seg: number } | null>(null);
     const [showUpload, setShowUpload] = useState(false);
     const [chibiEditChar, setChibiEditChar] = useState<CharacterProfile | null>(null);
     const [chibiEditUser, setChibiEditUser] = useState(false); // 用户本人捏 chibi
@@ -383,6 +383,7 @@ const VRWorldApp: React.FC = () => {
 
     // 返回键：有弹层先关弹层（阅读器/房间/上传/捏人），而不是直接退回桌面
     useEffect(() => registerBackHandler(() => {
+        if (feedDetail) { setFeedDetail(null); return true; }
         if (halloweenNpc) { setHalloweenNpc(null); return true; }
         if (halloweenCharacter) { setHalloweenCharacter(null); return true; }
         if (closeSARFacilityGuide()) return true;
@@ -399,31 +400,33 @@ const VRWorldApp: React.FC = () => {
         if (chibiEditChar) { setChibiEditChar(null); setPendingEnable(null); return true; }
         if (chibiEditUser) { setChibiEditUser(false); return true; }
         if (showUpload) { setShowUpload(false); return true; }
-        if (readerJump) { setReaderJump(null); return true; }
         if (readerNovel) { setReaderNovel(null); return true; }
         if (enterRoom) { setEnterRoom(null); return true; }
         if (tab === 'sar') { setTab('world'); return true; }
         return false; // 无弹层 → 交回默认（关闭 App）
-    }), [registerBackHandler, halloweenNpc, halloweenCharacter, tab, familiarity, sarHubPanel, showFishingMarket, showSarModuleShop, showSarCabinet, showSarGacha, showSarRewindConfirm, showSarDialogue, readingPreferenceCharId, chibiEditChar, chibiEditUser, showUpload, readerJump, readerNovel, enterRoom]);
+    }), [registerBackHandler, feedDetail, halloweenNpc, halloweenCharacter, tab, familiarity, sarHubPanel, showFishingMarket, showSarModuleShop, showSarCabinet, showSarGacha, showSarRewindConfirm, showSarDialogue, readingPreferenceCharId, chibiEditChar, chibiEditUser, showUpload, readerNovel, enterRoom]);
 
-    // 从动态/批注点回原文：peek 模式打开阅读器跳到该段，不动用户书签
     const readerLoadGeneration = useRef(0);
     useEffect(() => () => { readerLoadGeneration.current++; }, []);
-    const openNovel = useCallback(async (novelId: string, segIdx?: number) => {
+    const openNovel = useCallback(async (novelId: string) => {
         const generation = ++readerLoadGeneration.current;
         try {
             const novel = await DB.getVRNovel(novelId);
             if (generation !== readerLoadGeneration.current) return;
-            if (!novel) { addToast?.('这本书已不存在，请刷新书库', 'info'); return; }
-            if (segIdx === undefined) setReaderNovel(novel);
-            else setReaderJump({ novel, seg: segIdx });
+            if (!novel) {
+                addToast?.('这本书已不在书库中', 'info');
+                return;
+            }
+            setReaderNovel(novel);
         } catch {
             if (generation === readerLoadGeneration.current) addToast?.('书籍载入失败，请重试', 'error');
         }
     }, [addToast]);
-    const jumpToAnnotation = useCallback((novelId: string | undefined, segIdx: number) => {
-        if (novelId) void openNovel(novelId, segIdx);
-    }, [openNovel]);
+    const openFeed = (item: FeedItem, annotation?: FeedAnnotation) => {
+        trackEvent('查看彼方动态全文');
+        readerLoadGeneration.current++;
+        setFeedDetail({ item, annotation });
+    };
 
     // 用户在留言簿发言：落墙 + 以小卡片广播给所有接入彼方的角色私聊
     const onUserBoardPost = useCallback(async (content: string, replyTo?: VRGuestbookMessage) => {
@@ -577,7 +580,7 @@ const VRWorldApp: React.FC = () => {
                         onBackPage={() => setTab('world')}/>
                 ) : tab === 'world' ? (
                     <WorldView occupantsByRoom={occupantsByRoom} feed={feed} novelCount={novels.length}
-                        onEnterRoom={setEnterRoom} onGoLibrary={() => setTab('library')} onJump={jumpToAnnotation}
+                        onOpenFeed={openFeed} onEnterRoom={setEnterRoom} onGoLibrary={() => setTab('library')}
                         onDeleteFeed={onDeleteFeed} onDeleteFeedMany={onDeleteFeedMany}/>
                 ) : tab === 'library' ? (
                     <LibraryView novels={novels} categories={libraryCategories} characters={characters} onOpen={novel => { void openNovel(novel.id); }}
@@ -604,7 +607,7 @@ const VRWorldApp: React.FC = () => {
             {/* 进入房间场景 */}
             {enterRoom && (
                 <RoomScene roomId={enterRoom} occupants={occupantsByRoom[enterRoom] || []}
-                    latestByChar={latestByChar} onClose={() => setEnterRoom(null)} onJump={jumpToAnnotation}
+                    latestByChar={latestByChar} onClose={() => setEnterRoom(null)} onOpenFeed={openFeed}
                     characters={characters} userName={userName} onUserBoardPost={onUserBoardPost} addToast={addToast}
                     onUseModule={(character) => {
                         setSarModuleTargetCharId(character.id);
@@ -684,7 +687,7 @@ const VRWorldApp: React.FC = () => {
                 />
             )}
             {readerNovel && <ReaderModal novel={readerNovel} characters={characters} onClose={() => setReaderNovel(null)} />}
-            {readerJump && <ReaderModal novel={readerJump.novel} characters={characters} initialSeg={readerJump.seg} peek onClose={() => setReaderJump(null)} />}
+            {feedDetail && <VRFeedDetail key={feedDetail.item.msgId} {...feedDetail} characters={characters} onClose={() => setFeedDetail(null)} />}
             {showUpload && (
                 <UploadModal categories={libraryCategories} initialCategoryId={uploadCategoryId} onClose={() => setShowUpload(false)}
                     onCommit={async (novel) => {
@@ -883,6 +886,7 @@ const Chibi: React.FC<{ char: CharacterProfile; bubble?: string; onTap?: () => v
 const useLongPress = (onLong: () => void, ms = 500) => {
     const timer = useRef<number | null>(null);
     const [pressing, setPressing] = useState(false);
+    useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
     const cancel = useCallback(() => { setPressing(false); if (timer.current) { clearTimeout(timer.current); timer.current = null; } }, []);
     const start = useCallback(() => { setPressing(true); timer.current = window.setTimeout(() => { setPressing(false); timer.current = null; onLong(); }, ms); }, [onLong, ms]);
     return { pressing, handlers: { onPointerDown: start, onPointerUp: cancel, onPointerLeave: cancel, onPointerCancel: cancel } };
@@ -987,7 +991,7 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </Block>
 
                 <Block title="怎么开始" tone="rgba(245,208,138,.95)">
-                    <Step n={1}>去 <b>「角色接入」</b> 标签：给角色捏个小人形象，打开开关。默认<b>仅手动活动</b>；想让 ta 自己逛，再选「自动活动」和间隔。</Step>
+                    <Step n={1}>去 <b>「角色接入」</b> 给角色设形象并接入。可以手动邀请、为角色设置固定间隔，也可以开启「全员随机活动」，每轮抽一位去逛。</Step>
                     <Step n={2}>想用图书馆，先去 <b>「书库」</b> 上传小说。可以按分类整理，并在「谁来读这些书」里让角色按分类轮换。</Step>
                     <Step n={3}>不想等？在「角色接入」里点 <b>「让 ta 现在去逛一次」</b>，可以<b className="text-amber-200">指定房间或随机</b>，立刻看效果。</Step>
                 </Block>
@@ -1056,9 +1060,9 @@ const WorldView: React.FC<{
     occupantsByRoom: Record<string, CharacterProfile[]>;
     feed: FeedItem[]; novelCount: number;
     onEnterRoom: (r: VRRoomId) => void; onGoLibrary: () => void;
-    onJump: (novelId: string | undefined, segIdx: number) => void;
     onDeleteFeed: (msgId: number) => void; onDeleteFeedMany: (ids: number[]) => void;
-}> = ({ occupantsByRoom, feed, novelCount, onEnterRoom, onGoLibrary, onJump, onDeleteFeed, onDeleteFeedMany }) => {
+    onOpenFeed: (item: FeedItem, annotation?: FeedAnnotation) => void;
+}> = ({ occupantsByRoom, feed, novelCount, onEnterRoom, onGoLibrary, onOpenFeed, onDeleteFeed, onDeleteFeedMany }) => {
     const FEED_PER_PAGE = 5;
     const [page, setPage] = useState(0);
     const totalPages = Math.max(1, Math.ceil(feed.length / FEED_PER_PAGE));
@@ -1173,10 +1177,10 @@ const WorldView: React.FC<{
                             </button>
                         </div>
                     ) : (
-                        <p className="text-[9px] text-white/25 text-center mb-2">长按动态可删除 · 点「管理」可多选</p>
+                        <p className="text-[9px] text-white/40 text-center mb-2">轻点看全文 · 长按删除 · 点「管理」可多选</p>
                     )}
                     <div className="space-y-2.5">
-                        {shown.map(item => <FeedCard key={item.msgId} item={item} onJump={onJump} onRequestDelete={setConfirmDel}
+                        {shown.map(item => <FeedCard key={item.msgId} item={item} onOpen={onOpenFeed} onRequestDelete={setConfirmDel}
                             manageMode={manageMode} selected={selectedIds.has(item.msgId)} onToggleSelect={toggleSelect} />)}
                     </div>
                 </>
@@ -1191,14 +1195,25 @@ const WorldView: React.FC<{
 };
 
 // 单条动态卡片：非管理态长按删除；管理态点击多选。只展示数据库中仍存在的记录。
-const FeedCard: React.FC<{ item: FeedItem; onJump: (novelId: string | undefined, segIdx: number) => void; onRequestDelete: (item: FeedItem) => void; manageMode?: boolean; selected?: boolean; onToggleSelect?: (msgId: number) => void }> = ({ item, onJump, onRequestDelete, manageMode, selected, onToggleSelect }) => {
+const FeedCard: React.FC<{ item: FeedItem; onOpen: (item: FeedItem, annotation?: FeedAnnotation) => void; onRequestDelete: (item: FeedItem) => void; manageMode?: boolean; selected?: boolean; onToggleSelect?: (msgId: number) => void }> = ({ item, onOpen, onRequestDelete, manageMode, selected, onToggleSelect }) => {
     const room = getRoom(item.meta.room);
-    const { pressing, handlers } = useLongPress(() => onRequestDelete(item), 550);
-    const cardHandlers = manageMode ? { onClick: () => onToggleSelect?.(item.msgId) } : handlers;
+    const held = useRef(false);
+    const { pressing, handlers } = useLongPress(() => { held.current = true; onRequestDelete(item); }, 550);
     return (
-        <div {...cardHandlers}
+        <div
             className={`relative rounded-2xl p-3 flex gap-3 backdrop-blur-sm transition-transform ${pressing ? 'scale-[0.97]' : ''} ${manageMode ? 'cursor-pointer' : ''}`}
             style={{ background: selected ? 'rgba(99,102,241,0.20)' : pressing ? 'rgba(244,63,94,0.14)' : 'rgba(255,255,255,0.05)', border: `1px solid ${selected ? 'rgba(129,140,248,0.6)' : pressing ? 'rgba(244,63,94,0.4)' : 'rgba(255,255,255,0.07)'}`, boxShadow: '0 4px 18px rgba(0,0,0,.22)' }}>
+            <button type="button" className="absolute inset-0 z-[1] h-full w-full cursor-pointer rounded-2xl focus-visible:outline-indigo-300"
+                aria-label={`${manageMode ? '选择动态' : '查看全文'} · ${item.charName} · ${room.name}`}
+                aria-pressed={manageMode ? !!selected : undefined}
+                {...(manageMode ? {} : handlers)}
+                onPointerDown={e => { held.current = false; if (!manageMode && e.button === 0) handlers.onPointerDown(); }}
+                onKeyDown={() => { held.current = false; }}
+                onClick={() => {
+                    if (manageMode) onToggleSelect?.(item.msgId);
+                    else if (!held.current) onOpen(item);
+                    held.current = false;
+                }} />
             {manageMode && (
                 <div className="self-center shrink-0 h-5 w-5 rounded-full flex items-center justify-center" style={{ border: `1.5px solid ${selected ? '#818cf8' : 'rgba(255,255,255,.35)'}`, background: selected ? '#6366f1' : 'transparent' }}>
                     {selected && <Check size={12} weight="bold" className="text-white" />}
@@ -1210,15 +1225,16 @@ const FeedCard: React.FC<{ item: FeedItem; onJump: (novelId: string | undefined,
                     <span className="font-bold text-amber-200">{item.charName}</span>
                     <span className="text-indigo-300/50">{room.name}</span>
                     <span className="ml-auto text-indigo-300/40 text-[9px] shrink-0">{new Date(item.timestamp).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                    {!manageMode && <CaretRight aria-hidden="true" size={12} className="text-indigo-300/60" />}
                 </div>
                 <p className="text-[11.5px] text-indigo-50/90 mt-0.5 leading-snug">{stripSelfName(item.meta.activity, item.charName)}</p>
                 {item.meta.behavior && <p className="text-[10.5px] text-pink-200/80 mt-1 leading-snug">{stripSelfName(item.meta.behavior, item.charName)}</p>}
                 {item.meta.annotationRefs && item.meta.annotationRefs.length > 0 ? (
                     <div className="mt-1 space-y-0.5">
                         {item.meta.annotationRefs.slice(0, 3).map((ref, i) => (
-                            <button key={i} onClick={() => { if (manageMode) { onToggleSelect?.(item.msgId); return; } onJump(item.meta.novelId, ref.segIdx); }}
-                                className="block w-full text-left text-[10.5px] text-indigo-200/80 pl-2 border-l-2 border-amber-300/50 leading-snug active:opacity-60 hover:text-amber-100">
-                                {stripLeakedAttrs(ref.text)} <span className="text-amber-300/60">↗原文</span>
+                            <button key={i} disabled={manageMode || !item.meta.novelId} onClick={() => onOpen(item, ref)}
+                                className="relative z-[2] disabled:pointer-events-none block w-full text-left text-[10.5px] text-indigo-200/80 pl-2 border-l-2 border-amber-300/50 leading-snug active:opacity-60 hover:text-amber-100">
+                                {stripLeakedAttrs(ref.text)} {item.meta.novelId && !manageMode && <span className="text-amber-300/60">↗原文</span>}
                             </button>
                         ))}
                     </div>
@@ -1265,13 +1281,13 @@ const GuestbookMessageButton: React.FC<{
 const RoomScene: React.FC<{
     roomId: VRRoomId; occupants: CharacterProfile[];
     latestByChar: Record<string, FeedItem>; onClose: () => void;
-    onJump: (novelId: string | undefined, segIdx: number) => void;
+    onOpenFeed: (item: FeedItem, annotation?: FeedAnnotation) => void;
     characters: CharacterProfile[];
     userName: string;
     onUserBoardPost: (content: string, replyTo?: VRGuestbookMessage) => Promise<void>;
     onUseModule: (character: CharacterProfile) => void;
     addToast?: (m: string, t?: any) => void;
-}> = ({ roomId, occupants, latestByChar, onClose, onJump, characters, userName, onUserBoardPost, onUseModule, addToast }) => {
+}> = ({ roomId, occupants, latestByChar, onClose, onOpenFeed, characters, userName, onUserBoardPost, onUseModule, addToast }) => {
     const room = getRoom(roomId);
     const slots = ROOM_SLOTS[roomId] || ROOM_SLOTS.library!;
     const isMusic = roomId === 'music';
@@ -1589,7 +1605,7 @@ const RoomScene: React.FC<{
                                     {m.behavior && <p className="text-[11px] text-pink-200/80 mt-1.5">{stripSelfName(m.behavior, detail.name)}</p>}
                                     {m.annotationRefs && m.annotationRefs.length > 0
                                         ? m.annotationRefs.map((ref, i) => (
-                                            <button key={i} onClick={() => { onJump(m.novelId, ref.segIdx); setDetail(null); }}
+                                            <button key={i} onClick={() => { onOpenFeed(latestByChar[detail.id], ref); setDetail(null); }}
                                                 className="block w-full text-left mt-1.5 text-[11.5px] text-indigo-200/85 pl-2 border-l-2 border-amber-300/50 leading-snug active:opacity-60">
                                                 {stripLeakedAttrs(ref.text)} <span className="text-amber-300/70">↗原文</span>
                                             </button>
@@ -1657,12 +1673,12 @@ const writeUserBm = (id: string, idx: number) => {
 // 单段渲染（翻页/滚动共用）
 const SegBlock: React.FC<{
     seg: { idx: number; text: string }; anns: VRNovelAnnotation[];
-    theme: ReaderTheme; fontSize: number; nameOf: (id: string) => string | undefined; highlight?: boolean;
-}> = ({ seg, anns, theme, fontSize, nameOf, highlight }) => (
+    theme: ReaderTheme; fontSize: number; nameOf: (id: string) => string | undefined; highlight?: boolean; annotation?: FeedAnnotation;
+}> = ({ seg, anns, theme, fontSize, nameOf, highlight, annotation }) => (
     <div data-seg={seg.idx} className="mb-5 rounded-lg transition-colors" style={highlight ? { background: `${theme.accent}1f`, boxShadow: `0 0 0 2px ${theme.accent}66`, padding: '8px 10px', margin: '0 -10px 20px' } : undefined}>
         <p className="whitespace-pre-wrap" style={{ color: theme.text, fontSize, lineHeight: 1.9, textIndent: '2em' }}>{seg.text}</p>
         {anns.map(a => (
-            <div key={a.id} className="mt-2 ml-2 rounded-lg px-3 py-2" style={{ background: theme.annBg, borderLeft: `3px solid ${theme.accent}` }}>
+            <div key={a.id} data-selected-review={annotation && (annotation.id ? annotation.id === a.id : annotation.segIdx === seg.idx && a.content.startsWith(annotation.text.replace(/…$/, ''))) || undefined} className="mt-2 ml-2 rounded-lg px-3 py-2 data-[selected-review=true]:ring-2 data-[selected-review=true]:ring-amber-400" style={{ background: theme.annBg, borderLeft: `3px solid ${theme.accent}` }}>
                 <span className="font-bold" style={{ color: theme.accent, fontSize: fontSize - 3 }}>{nameOf(a.authorId) || a.authorName}</span>
                 {a.targetAnnotationId && <span style={{ color: theme.sub, fontSize: fontSize - 3 }}> 回应</span>}
                 <span style={{ color: theme.text, fontSize: fontSize - 3 }}>：{stripLeakedAttrs(a.content)}</span>
@@ -1671,7 +1687,7 @@ const SegBlock: React.FC<{
     </div>
 );
 
-const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[]; onClose: () => void; initialSeg?: number; peek?: boolean; }> = ({ novel, characters, onClose, initialSeg, peek }) => {
+export const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[]; onClose: () => void; initialSeg?: number; peek?: boolean; annotation?: FeedAnnotation; }> = ({ novel, characters, onClose, initialSeg, peek, annotation }) => {
     const PAGE_SIZE = 8;
     const total = novel.segments.length;
     // peek（查看某条批注）时落在 initialSeg，且全程不写用户书签
@@ -1694,6 +1710,9 @@ const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[
     const [topSeg, setTopSeg] = useState(initialBm);
 
     const scrollRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (peek && annotation) scrollRef.current?.querySelector('[data-selected-review="true"]')?.scrollIntoView({ block: 'nearest' });
+    }, [peek, annotation, annotations]);
     const prevHeightRef = useRef<number | null>(null);
     const bmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1837,7 +1856,7 @@ const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[
                     <div className="text-center text-[10px] mb-3" style={{ color: theme.sub }}>—— 上滑加载更早内容 ——</div>
                 )}
                 {renderSegs.map(seg => (
-                    <SegBlock key={seg.idx} seg={seg} anns={annBySeg.get(seg.idx) || []} theme={theme} fontSize={fontSize} nameOf={nameOf} highlight={peek && seg.idx === initialSeg} />
+                    <SegBlock key={seg.idx} seg={seg} anns={annBySeg.get(seg.idx) || []} theme={theme} fontSize={fontSize} nameOf={nameOf} annotation={annotation} highlight={peek && seg.idx === initialSeg} />
                 ))}
             </div>
 
@@ -2344,6 +2363,8 @@ const SettingsView: React.FC<{
     onEditReadingPreference: (char: CharacterProfile) => void;
 }> = ({ characters, updateCharacter, addToast, novels, onReload, onRequestEnable, onEditChibi, onEditReadingPreference }) => {
     const [pickFor, setPickFor] = useState<CharacterProfile | null>(null);
+    const sharedSchedule = React.useSyncExternalStore(subscribeRandomVisits, randomVisitSnapshot);
+    const pooled = sharedSchedule?.enabled === true;
     // 接入列表的分组筛选（characters 由 props 传入，这里单独取 characterGroups 即可）
     const { characterGroups } = useOS();
     const [settingsGroupId, setSettingsGroupId] = useState<string>(GROUP_FILTER_ALL);
@@ -2397,9 +2418,10 @@ const SettingsView: React.FC<{
 
     return (
         <div className="space-y-3">
+            <VRRandomVisitControl schedule={sharedSchedule} enrolled={characters.filter(c => c.vrState?.enabled).length} />
             <p className="text-[11px] text-indigo-300/60 leading-relaxed">
-                接入后，角色会知道「彼方」，小人可以挂在房间里。默认仅手动活动：等你选房间、邀请钓鱼或玩箱庭时才行动，不设置间隔、不自动调用模型。
-                想让 ta 自己逛，再开启自动活动。每次实际活动会留下动态卡片；自动活动连着 {VR_FAIL_LIMIT} 次调不通模型会暂停。
+                接入后，角色会知道「彼方」，每次活动会留下动态卡片。
+                {!pooled && <>新接入的角色默认等你邀请。单独开启「自动活动」可设固定间隔，连续 {VR_FAIL_LIMIT} 次调不通模型时会暂停。</>}
                 {novelCount === 0 && <span className="text-amber-300/80"> 书库还空着，先去「书库」上传一本。</span>}
             </p>
             {characters.length === 0 && <p className="text-[11px] text-indigo-300/50 py-4 text-center">还没有角色。</p>}
@@ -2428,10 +2450,10 @@ const SettingsView: React.FC<{
                                 <div className="text-[13px] font-bold truncate">{char.name}</div>
                                 {enabled ? (
                                     <div className="text-[10px] text-indigo-300/60">
-                                        {automatic ? `每 ${interval >= 60 ? `${formatHours(interval)} 小时` : `${interval} 分`}自动活动一次` : '仅手动活动 · 等你邀请'}
+                                        {pooled ? '参与全员随机活动' : automatic ? `每 ${interval >= 60 ? `${formatHours(interval)} 小时` : `${interval} 分`}自动活动一次` : '仅手动活动 · 等你邀请'}
                                         {st?.sarModule && <span className="text-emerald-200/70"> · {st.sarModule.moduleTitle} {st.sarModule.phase === 'active' ? `${st.sarModule.remainingTurns}/${st.sarModule.totalTurns}` : `稳定 ${st.sarModule.afterglowTurns}/3`}</span>}
                                         {/* 后台失败本来一点声响都没有，攒到熔断前先让用户看见 */}
-                                        {automatic && failStreak > 0 && <span className="text-amber-300/80"> · 已连续 {failStreak} 次没调通</span>}
+                                        {!pooled && automatic && failStreak > 0 && <span className="text-amber-300/80"> · 已连续 {failStreak} 次没调通</span>}
                                     </div>
                                 ) : <div className="text-[10px] text-indigo-300/40">{chibi.isFallback ? '未设形象 · 未接入' : '未接入'}</div>}
                             </div>
@@ -2442,7 +2464,7 @@ const SettingsView: React.FC<{
                         </div>
                         {enabled && (
                             <>
-                                <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label={`${char.name}的活动方式`}>
+                                {!pooled && <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label={`${char.name}的活动方式`}>
                                     <button type="button" aria-pressed={!automatic} onClick={() => setActivityMode(char, 'manual')}
                                         className={`rounded-xl px-3 py-2.5 text-left border ${!automatic ? 'bg-indigo-400/20 border-indigo-300/60 text-indigo-100' : 'border-white/10 text-indigo-200/60'}`}>
                                         <b className="block text-[12px]">仅手动活动</b><span className="text-[10px]">你选择时才行动</span>
@@ -2451,8 +2473,8 @@ const SettingsView: React.FC<{
                                         className={`rounded-xl px-3 py-2.5 text-left border ${automatic ? 'bg-indigo-400/20 border-indigo-300/60 text-indigo-100' : 'border-white/10 text-indigo-200/60'}`}>
                                         <b className="block text-[12px]">自动活动</b><span className="text-[10px]">按间隔自己去逛</span>
                                     </button>
-                                </div>
-                                {automatic && <div className="flex flex-wrap gap-1.5 mt-2.5" aria-label="自动活动间隔">
+                                </div>}
+                                {!pooled && automatic && <div className="flex flex-wrap gap-1.5 mt-2.5" aria-label="自动活动间隔">
                                     {INTERVAL_OPTIONS.map(opt => (
                                         <button key={opt} onClick={() => setInterval(char, opt)}
                                             className={`text-[10.5px] rounded-full px-2.5 py-1 font-semibold ${interval === opt ? 'bg-indigo-400 text-white' : 'bg-white/10 text-indigo-200/70'}`}>

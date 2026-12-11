@@ -91,6 +91,8 @@ export interface VRSessionDeps {
     forcedSARActivity?: VRSARActivity;
     /** 用户亲手点的（「让 ta 现在去逛一次」这类），不受自动登入的最小间隔闸限制。 */
     manual?: boolean;
+    /** 已由全局随机时钟领取的一次自动活动。 */
+    randomVisit?: boolean;
 }
 
 export interface VRSessionResult {
@@ -267,14 +269,14 @@ export async function runVRSession(deps: VRSessionDeps): Promise<VRSessionResult
 async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResult> {
     const { char, characters, apiConfig, userProfile, groups, realtimeConfig, memoryPalaceConfig, updateUserProfile, forcedRoom, forcedSARActivity, manual } = deps;
     if (!char.vrState?.enabled) return { ok: false, reason: 'not-enabled' };
-    if (!manual && !allowsAutomaticVR(char.vrState)) return { ok: false, reason: 'manual-only' };
+    if (!manual && !deps.randomVisit && !allowsAutomaticVR(char.vrState)) return { ok: false, reason: 'manual-only' };
     const updateCharacter = (id: string, patch: Partial<CharacterProfile>) =>
         deps.updateCharacter(id, current => withLatestVRParticipation(current, patch));
 
     if (running.has(char.id)) return { ok: false, reason: 'busy' };
 
     // 最小间隔闸（见 lastAutoCallAt）。走到这里说明有东西在催，正常调度不会这么密。
-    if (!manual) {
+    if (!manual && !deps.randomVisit) {
         const minGap = vrAutoGapMs(char.vrState?.intervalMinutes);
         const since = Date.now() - (lastAutoCallAt.get(char.id) || 0);
         if (since < minGap) {
@@ -494,7 +496,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         const callStart = Date.now();
         // 闸的基准点是「真的发出去了」，而不是「被调度触发了」——没书没歌那些早退的轮次
         // 一个 token 都没花，不该占掉下一次的额度。
-        if (!manual) { lastAutoCallAt.set(char.id, callStart); throttledCount.delete(char.id); }
+        if (!manual && !deps.randomVisit) { lastAutoCallAt.set(char.id, callStart); throttledCount.delete(char.id); }
         let data: any;
         try {
             data = await safeFetchJson(`${baseUrl}/chat/completions`, {
@@ -505,7 +507,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                     messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: roomTurn }],
                     temperature: vrApi.temperature ?? 0.9, stream: vrApi.stream ?? false,
                 }),
-            }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: '自由活动', relayPriority: manual ? 'user' : 'background' });
+            }, deps.randomVisit ? 0 : 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: deps.randomVisit ? '随机来访' : '自由活动', relayPriority: manual ? 'user' : 'background' });
             logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, charEnabled: !!char.vrState?.enabled, room: room.id, model: vrApi.model, baseUrl, ok: true, ms: Date.now() - callStart });
         } catch (e: any) {
             if (e?.name === 'AbortError') { manualRelayCancelled = true; throw e; }
@@ -542,7 +544,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             const label2id = new Map<string, string>();
             for (const a of allAnn) label2id.set(a.id.slice(-4), a.id);
             const savedExcerpts: string[] = [];
-            const savedRefs: { segIdx: number; text: string }[] = [];
+            const savedRefs: { id: string; segIdx: number; text: string }[] = [];
             let written = 0;
             for (const pa of parsed.annotations) {
                 if (pa.segIdx < win!.from || pa.segIdx >= win!.to) continue;
@@ -552,7 +554,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 label2id.set(ann.id.slice(-4), ann.id);
                 const ex = pa.content.length > 60 ? pa.content.slice(0, 60) + '…' : pa.content;
                 savedExcerpts.push(ex);
-                savedRefs.push({ segIdx: pa.segIdx, text: ex });
+                savedRefs.push({ id: ann.id, segIdx: pa.segIdx, text: ex });
                 written += 1;
             }
             const nextBookmark = win!.reachedEnd ? novel!.segments.length : win!.to;
@@ -684,7 +686,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             activity = `创作了一出${parsed.logline ? `关于「${parsed.logline}」的` : ''}舞台剧《${parsed.title}》。`;
             cardLines = [`「彼方 · ${room.name}」`, nameLine(char.name, activity)];
             if (parsed.roles.length) cardLines.push(`登场：${parsed.roles.map(r => r.name).join('、')}`);
-            meta = { vrCard: true, room: 'theater', activity };
+            meta = { vrCard: true, room: 'theater', activity, scriptId: script.id };
         } else if(room.id==='sar'&&sarMode==='garden'&&gardenSnapshot){
             const plan=parseGardenVisit(aiContent);if(!plan)return {ok:false,room:'sar',reason:'empty'};
             try{const next=await mutateFishingMarket(s=>applyGardenVisit(s,fishingActor,plan,gardenSnapshot!));activity=next.dinosaurGarden!.events.at(-1)!.summary;}

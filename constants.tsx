@@ -1,3 +1,5 @@
+import { BookOpenUser, Plant, Sticker } from '@phosphor-icons/react';
+import wishVaultIcon from './apps/wishVault/icon.svg';
 import React from 'react';
 import BibiIcon from './components/os/BibiIcon';
 import { AppConfig, AppID } from './types';
@@ -99,6 +101,10 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   Debate: ({ className }) => <Gavel className={className} weight="regular" />,
   LifeReplay: ({ className }) => <ClockCounterClockwise className={className} weight="regular" />,
   TaskWorkshop: ({ className }) => <Briefcase className={className} weight="regular" />,
+  ReadingRoom: ({ className }) => <BookOpenUser className={className} />,
+  MindStation: ({ className }) => <Plant className={className} />,
+  WishVault: ({ className }) => <img src={wishVaultIcon} className={className} alt="" />,
+  GoodsStudio: ({ className }) => <Sticker className={className} weight="duotone" />,
   Teahouse: ({ className }) => <span className={className} aria-hidden>♨</span>,
   CharacterCardWorkbench: ({ className }) => <span className={className} aria-hidden>✎</span>,
   TimeCapsule: ({ className }) => <HourglassMedium className={className} weight="regular" />,
@@ -136,6 +142,11 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.LifeReplay, name: '人生重映', icon: 'LifeReplay', color: 'indigo' },
   // { id: AppID.CommunityCommittee, name: '居委会', icon: 'CommunityCommittee', color: 'emerald' }, // Hidden temporarily, pending update
   { id: AppID.TaskWorkshop, name: '任务工坊', icon: 'TaskWorkshop', color: 'emerald' },
+  { id: AppID.ReadingRoom, name: '阅读室', icon: 'ReadingRoom', color: 'emerald' },
+  { id: AppID.MindStation, name: '回神小站', icon: 'MindStation', color: 'emerald' },
+  { id: AppID.WishVault, name: '愿望寄存处', icon: 'WishVault', color: 'emerald' },
+  { id: AppID.WebBrowser, name: '浏览器', icon: 'Browser', color: 'sky' },
+  { id: AppID.GOODS_STUDIO, name: '周边工坊', icon: 'GoodsStudio', color: 'indigo' },
   { id: AppID.Teahouse, name: '听雨茶舍', icon: 'Teahouse', color: 'amber' },
   { id: AppID.CharacterCardWorkbench, name: '角色卡工坊', icon: 'CharacterCardWorkbench', color: 'indigo' },
   { id: AppID.TimeCapsule, name: '时间胶囊', icon: 'TimeCapsule', color: 'amber' },

@@ -28,6 +28,7 @@ import {
   type SttSession,
 } from '../utils/speechToText';
 import { ContextBuilder } from '../utils/context';
+import { getCharacterGenerationPersona } from '../utils/characterGenerationPersona';
 import { resolveCharTimeZone } from '../utils/timezone';
 import {
   injectMemoryPalace,
@@ -2043,7 +2044,7 @@ const CallApp: React.FC = () => {
       .join('\n');
     const prompt = `${buildAvatarPerformanceRehearsalPrompt({
       characterName: selectedChar.name,
-      personality,
+      personality: getCharacterGenerationPersona(selectedChar, personality),
       reply: replyText,
       modelActions: allowedModelActions,
     })}

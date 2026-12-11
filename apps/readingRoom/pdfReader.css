@@ -1,0 +1,28 @@
+.rr-pdf { min-width: 0; max-width: 100%; }
+.rr-pdf-tools { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.rr-pdf-tools button { color: inherit; font: inherit; font-size: .8rem; border: 1px solid currentColor; border-radius: 1rem; padding: .28rem .68rem; background: transparent; }
+.rr-pdf-tools button:disabled { opacity: .4; }
+.rr-pdf-tools button[aria-pressed=true] { background: #315d53; color: white; }
+.rr-pdf-zoom { margin-left: auto; display: inline-flex; align-items: center; gap: .45rem; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.rr-pdf-zoom button { min-width: 1.8rem; padding: .18rem .3rem; }
+.rr-pdf-scroll { width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.rr-pdf-sheet { overflow: hidden; position: relative; color: #222; background: white; isolation: isolate; }
+.rr-pdf-surface, .rr-pdf-surface canvas { display: block; width: 100%; height: 100%; }
+.rr-pdf-text { position: absolute; left: 0; top: 0; line-height: 1; text-align: initial; transform-origin: 0 0; -webkit-text-size-adjust: none; text-size-adjust: none; }
+.rr-pdf-text[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.rr-pdf-text[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.rr-pdf-text[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.rr-pdf-text span, .rr-pdf-text br { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; user-select: text; -webkit-user-select: text; }
+.rr-pdf-text ::selection { background: rgb(62 150 214 / .4); }
+.rr-pdf-text .markedContent { display: contents; }
+.rr-pdf-text { inset: 0; --scale-round-x: 1px; --scale-round-y: 1px; --min-font-size: 1; }
+.rr-pdf-text span[role=presentation] {
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.rr-pdf-pick { position: absolute; inset: 0; touch-action: none; cursor: crosshair; user-select: none; }
+.rr-pdf-drag, .rr-pdf-mark { position: absolute; box-sizing: border-box; pointer-events: none; }
+.rr-pdf-drag { border: 2px solid #15765f; background: rgb(80 190 155 / .2); }
+.rr-pdf-mark { background: rgb(245 199 66 / .3); mix-blend-mode: multiply; }
+.rr-pdf-focus { background: rgb(81 186 145 / .3); outline: 1px solid #238568; }
+.rr-pdf-status { font-size: .83rem; padding: .4rem; }

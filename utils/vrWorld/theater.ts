@@ -12,6 +12,7 @@ import type {
     VRScript, VRCastAssign, VRActorNote, VRStageMode,
 } from '../../types';
 import { DB } from '../db';
+import { getCharacterGenerationPersona } from '../characterGenerationPersona';
 import { getVRApi } from './vrApi';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson } from '../safeApi';
@@ -61,13 +62,13 @@ export interface TheaterCtx {
 /** 导演用的精简人设：姓名 + 核心指令 + 世界观/补充设定（OOC 已在演员重写台词那步处理）。 */
 const directorPersona = (ch: CharacterProfile): string => [
     `姓名：${ch.name}`,
-    `核心指令：${(ch.systemPrompt || '').trim() || '（无）'}`,
+    `核心指令：${getCharacterGenerationPersona(ch, ch.systemPrompt?.trim() || '（无）')}`,
     (ch.worldview || '').trim() ? `世界观 / 补充设定：${ch.worldview!.trim()}` : '',
 ].filter(Boolean).join('\n');
 
 /** 较完整人设（核心性格 + 世界观，不切片）—— 给"固定两次"批量模式用，平衡长度。 */
 const personaBrief = (ch: CharacterProfile): string =>
-    [ch.systemPrompt, ch.worldview && `世界观：${ch.worldview}`].filter(Boolean).join('\n').trim() || '（无设定）';
+    [getCharacterGenerationPersona(ch), ch.worldview && `世界观：${ch.worldview}`].filter(Boolean).join('\n').trim() || '（无设定）';
 
 /** 用户给个 brief（可带写作风格预设），让 LLM 代写一出剧本。 */
 export async function generateScript(brief: string, api: TheaterApi, presetPrompt?: string): Promise<ParsedScript> {

@@ -1,11 +1,13 @@
 import { trackEvent } from '../../utils/analytics';
 import { selfCheck } from '../../utils/errorSelfCheck';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useOS } from '../../context/OSContext';
 import Modal from './Modal';
 import { resolveStatusBarMode } from '../../utils/iosStandalone';
 import { NETWORK_SELF_CHECK_STEPS, shouldShowNetworkSelfCheck } from '../../utils/networkFailureDiagnosis';
+import { getQuickRetries, subscribeQuickRetries } from '../../utils/quickRetry';
+import { QuickRetryControls, QuickRetryNotice } from './QuickRetryControls';
 
 // TypeScript definition for Web Battery API
 interface BatteryManager extends EventTarget {
@@ -21,6 +23,7 @@ interface NavigatorWithBattery extends Navigator {
 
 const StatusBar: React.FC = () => {
   const { virtualTime, theme, systemLogs, clearLogs } = useOS();
+  const quickRetries = useSyncExternalStore(subscribeQuickRetries, getQuickRetries);
   const [batteryLevel, setBatteryLevel] = useState<number>(100);
   const [isCharging, setIsCharging] = useState<boolean>(false);
   const [showLogModal, setShowLogModal] = useState(false);
@@ -156,11 +159,13 @@ const StatusBar: React.FC = () => {
       )}
 
       {/* Independent Error Indicator - Floating below status bar */}
+      <div className={showLogModal ? 'hidden' : 'fixed left-0 right-0 z-[60] flex flex-col items-center gap-2 pointer-events-none'}
+          style={{ top: 'calc(var(--chrome-top) + 1rem)' }}>
+      <QuickRetryNotice latest={quickRetries[0]} />
       {hasError && (
           <button 
               onClick={() => { trackEvent('打开状态栏报错自检'); setShowLogModal(true); }}
-              className="fixed left-1/2 -translate-x-1/2 z-[60] bg-red-500/90 text-white rounded-full px-4 py-1.5 text-[10px] font-bold shadow-lg animate-pulse flex items-center gap-1.5 backdrop-blur-md border border-white/20 pointer-events-auto"
-              style={{ top: 'calc(var(--chrome-top) + 1rem)' }}
+              className="bg-red-500/90 text-white rounded-full px-4 py-1.5 text-[10px] font-bold shadow-lg animate-pulse flex items-center gap-1.5 backdrop-blur-md border border-white/20 pointer-events-auto"
           >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3">
                   <path fillRule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clipRule="evenodd" />
@@ -168,6 +173,7 @@ const StatusBar: React.FC = () => {
               <span>查看报错</span>
           </button>
       )}
+      </div>
 
       <Modal 
           isOpen={showLogModal} 
@@ -188,6 +194,10 @@ const StatusBar: React.FC = () => {
               </div>
           }
       >
+          {quickRetries.filter(action => action.phase !== 'running').map(action =>
+              <div key={action.key} className="mb-3 rounded-xl border border-slate-200 p-3">
+                  <QuickRetryControls action={action} onRetry={() => setShowLogModal(false)} />
+              </div>)}
           <div className="space-y-3">
               {[...new Map(systemLogs.map(log => {
                   const result = selfCheck(log);

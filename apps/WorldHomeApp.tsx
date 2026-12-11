@@ -14,6 +14,7 @@
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useOS } from '../context/OSContext';
+import { getCharacterGenerationPersona } from '../utils/characterGenerationPersona';
 import {
     ArrowLeft, Plus, GearSix, Trash, House, UsersThree,
     CaretRight, CaretDown, Sparkle, MapPin, DeviceMobile, X,
@@ -623,7 +624,7 @@ const WorldEditor: React.FC<{
                     messages: [{ role: 'user', content: buildNpcRollPrompt({
                         worldName: w.name || '这个世界',
                         worldview: w.worldview,
-                        members: members.map(m => ({ name: m.name, persona: (m.description || m.systemPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 200) })),
+                        members: members.map(m => ({ name: m.name, persona: getCharacterGenerationPersona(m, (m.description || m.systemPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 200)) })),
                         count: 3,
                         existingNames: w.npcs.map(n => n.name).filter(Boolean),
                     }) }],

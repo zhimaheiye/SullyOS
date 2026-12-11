@@ -1,3 +1,7 @@
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+
+import UserMessageNoteEditor from '../components/chat/UserMessageNoteEditor';
+import { canAnnotateUserMessage } from '../utils/userMessageNote';
 import {avatarFrameLayer} from '../utils/avatarFrameTarget';
 import VisionPreflightModal from '../components/chat/VisionPreflightModal';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
@@ -166,6 +170,8 @@ const HISTORY_WINDOW_BATCH_SIZE = 30;
 /** 即时对话那一轮回复「推送陆续到齐」的宽限时间，也就是自动合成的补扫窗口有多长（见下面的 auto-TTS effect）。 */
 const INSTANT_VOICE_SCAN_WINDOW_MS = 30_000;
 
+import type { FeedAnnotation, FeedTarget } from './vrWorld/VRFeedDetail';
+const VRFeedDetail = React.lazy(() => import('./vrWorld/VRFeedDetail').then(m => ({ default: m.VRFeedDetail })));
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const playChatNotificationSound = useChatNotificationSound();
@@ -187,6 +193,16 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, []);
     const [messages, setMessages] = useState<Message[]>([]);
     const [chatView, setChatView] = useState<'conversation' | 'recent'>(() => chatLandingIntent === 'recent' ? 'recent' : 'conversation');
+    const [vrFeed, setVrFeed] = useState<FeedTarget | null>(null);
+    const openVRFeed = useCallback((message: Message, annotation?: FeedAnnotation) => {
+        const owner = characters.find(c => c.id === message.charId);
+        if (!owner || !message.metadata?.room) return;
+        trackEvent('查看彼方动态全文');
+        setVrFeed({ item: { msgId: message.id, charId: owner.id, charName: owner.name, avatar: owner.avatar,
+            timestamp: message.timestamp, meta: message.metadata, content: message.content }, annotation });
+    }, [characters]);
+    useLocalBackHandler(() => { setVrFeed(null); return true; }, 90, !!vrFeed);
+    useEffect(() => { setVrFeed(null); }, [activeApp, activeCharacterId, chatView]);
     useEffect(() => {
         if (chatLandingIntent !== 'recent') return;
         setChatView('recent');
@@ -281,7 +297,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Reply Logic
     const [replyTarget, setReplyTarget] = useState<Message | null>(null);
 
-    const [modalType, setModalType] = useState<'none' | 'transfer' | 'emoji-import' | 'chat-settings' | 'message-options' | 'edit-message' | 'delete-emoji' | 'delete-category' | 'add-category' | 'history-manager' | 'archive-settings' | 'archive-legacy-warning' | 'prompt-editor' | 'category-options' | 'category-visibility' | 'emoji-options' | 'rename-emoji' | 'rename-category' | 'schedule' | 'chrome-css' | 'chrome-sound' | 'memory-vectorize-confirm' | 'memory-vectorize-result' | 'reroll'>('none');
+    const [modalType, setModalType] = useState<'none' | 'transfer' | 'emoji-import' | 'chat-settings' | 'message-options' | 'message-note' | 'edit-message' | 'delete-emoji' | 'delete-category' | 'add-category' | 'history-manager' | 'archive-settings' | 'archive-legacy-warning' | 'prompt-editor' | 'category-options' | 'category-visibility' | 'emoji-options' | 'rename-emoji' | 'rename-category' | 'schedule' | 'chrome-css' | 'chrome-sound' | 'memory-vectorize-confirm' | 'memory-vectorize-result' | 'reroll'>('none');
     const [rerollInstruction, setRerollInstruction] = useState('');
     // 「聊天装扮」悬浮态：不走全屏 modal——圆气泡挂在聊天上，点开小面板边看真聊天边调。
     const [decorationTab, setDecorationTab] = useState<DecorationTab>('layout');
@@ -4421,6 +4437,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             }}
                         >
                         <MessageItem
+                            onOpenVRFeed={homePhone ? undefined : openVRFeed}
                             msg={m}
                             isFirstInGroup={breaksWithPrevious}
                             isLastInGroup={breaksWithNext}
@@ -4512,6 +4529,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         {streamingBubbles.map((bubble, i) => (
                             <div key={`stream-preview-${i}`} data-stream-preview={i} className="transition-all duration-300">
                                 <MessageItem
+                            onOpenVRFeed={homePhone ? undefined : openVRFeed}
                                     msg={{
                                         id: -(i + 1),
                                         charId: char.id,
@@ -4852,6 +4870,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     {rerollInstruction.length}/{REROLL_INSTRUCTION_MAX_LENGTH}
                 </div>
             </Modal>
+            {vrFeed && vrFeed.item.charId === activeCharacterId && <VRFeedDetail {...vrFeed} characters={characters} onClose={() => setVrFeed(null)} addToast={addToast} />}
+            {modalType === 'message-note' && !homePhone && chatView === 'conversation' && selectedMessage?.charId === activeCharacterId && canAnnotateUserMessage(selectedMessage) &&
+                <UserMessageNoteEditor key={selectedMessage.id} message={selectedMessage} onClose={() => setModalType('none')} onSaved={updated => {
+                    setMessages(rows => rows.map(row => row.id === updated.id ? { ...row, metadata: { ...row.metadata, userMessageNote: updated.metadata?.userMessageNote } } : row));
+                    setSelectedMessage(null);
+                    setModalType('none');
+                }} />}
             <ChatModals
                 compactHome={!!homePhone}
                 modalType={modalType} setModalType={setModalType}
@@ -4888,6 +4913,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onCreatePrompt={createNewPrompt} onEditPrompt={editSelectedPrompt} onSavePrompt={handleSavePrompt} onDeletePrompt={handleDeletePrompt}
                 onSetHistoryStart={handleSetHistoryStart} onRestoreAdaptiveContext={restoreAdaptiveContext} onJumpToMessageInChat={handleJumpToMessageInChat} onEnterSelectionMode={handleEnterSelectionMode}
                 onReplyMessage={handleReplyMessage} onEditMessageStart={() => { if (selectedMessage) { setEditContent(selectedMessage.content); setModalType('edit-message'); } }}
+                onEditUserMessageNote={!homePhone && selectedMessage?.charId === activeCharacterId && canAnnotateUserMessage(selectedMessage) ? () => setModalType('message-note') : undefined}
                 onConfirmEditMessage={confirmEditMessage} onDeleteMessage={handleDeleteMessage} onCopyMessage={handleCopyMessage} onQuickRepairHtml={handleQuickRepairHtml}
                 messageFavorited={!!(selectedMessage && contentFavoriteIds.has(contentFavoriteIdForMessage(selectedMessage)))}
                 onToggleMessageFavorite={selectedMessage ? () => handleToggleContentFavorite(selectedMessage) : undefined}

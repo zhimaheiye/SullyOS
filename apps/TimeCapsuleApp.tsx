@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import JournalRichText from '../components/handbook/JournalRichText';
 import {
   ArrowDown, ArrowUp, CaretLeft, ClockCountdown, EnvelopeSimpleOpen, HourglassMedium,
-  Check, LockKey, PencilSimple, Plus, Stop, Trash, UserCirclePlus, UsersThree, WarningCircle,
+  Check, ChatCircleText, LockKey, PencilSimple, Plus, Stop, Trash, UserCirclePlus, UsersThree, WarningCircle,
 } from '@phosphor-icons/react';
 import { TIME_CAPSULE_UPDATED_EVENT } from '../components/timeCapsule/TimeCapsuleRuntime';
 import { useOS } from '../context/OSContext';
 import type { CharacterProfile, TimeCapsuleEntry, TimeCapsuleInviteBatch, TimeCapsuleRecord, TimeCapsuleSettings } from '../types';
+import { AppID } from '../types';
+import { shareOpenedTimeCapsule } from '../utils/timeCapsuleShare';
+import { trackEvent } from '../utils/analytics';
 import { DB } from '../utils/db';
 import {
-  createUserTimeCapsule, DEFAULT_TIME_CAPSULE_SETTINGS, formatTimeCapsuleDistance,
+  createUserTimeCapsule, DEFAULT_TIME_CAPSULE_SETTINGS, formatTimeCapsuleDate, formatTimeCapsuleDistance,
   maxTimeCapsuleUnlockAt, toLocalDateTimeInput, createTimeCapsuleInviteBatch,
   safeTimeCapsuleInviteError, timeCapsuleCharacterSignatureHash,
 } from '../utils/timeCapsule';
@@ -30,10 +33,6 @@ const Avatar: React.FC<{ char: Pick<CharacterProfile, 'name' | 'avatar'>; size?:
   </div>
 );
 
-const formatDate = (time: number) => new Date(time).toLocaleString('zh-CN', {
-  year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-});
-
 const sourceLabel = (capsule: TimeCapsuleEntry) => {
   if (capsule.source === 'user') return '由你封存';
   if (capsule.source === 'auto') return `${capsule.charName || '角色'}来访时留下`;
@@ -48,10 +47,12 @@ const executorId=()=>{
 
 const TimeCapsuleApp: React.FC = () => {
   const {
-    closeApp, registerBackHandler, characters, userProfile, groups, apiConfig, realtimeConfig, addToast,
+    closeApp, openApp, setActiveCharacterId, clearChatLandingIntent, registerBackHandler, characters, userProfile, groups, apiConfig, realtimeConfig, addToast,
   } = useOS();
   const [tab, setTab] = useState<Tab>('archive');
   const [records, setRecords] = useState<TimeCapsuleRecord[]>([]);
+  const [sharingId, setSharingId] = useState('');
+  const shareRequest = useRef<AbortController | null>(null);
   const [now, setNow] = useState(Date.now());
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -70,9 +71,9 @@ const TimeCapsuleApp: React.FC = () => {
   const setFailedRetryPlan=useCallback((plan:FailedRetryPlan|null)=>{failedRetryPlanRef.current=plan;setFailedRetryPlanState(plan);},[]);
   const cancelInvitation=useCallback(()=>{runner.current?.controller.abort();invitation.current?.controller.abort();},[]);
   useEffect(()=>{
-    const reset=()=>{cancelInvitation();setPendingSave(null);setFailedRetryPlan(null);setRetryProgress(null);};
+    const reset=()=>{shareRequest.current?.abort();cancelInvitation();setPendingSave(null);setFailedRetryPlan(null);setRetryProgress(null);};
     window.addEventListener('time-capsule-reset',reset);
-    return()=>{window.removeEventListener('time-capsule-reset',reset);cancelInvitation();};
+    return()=>{window.removeEventListener('time-capsule-reset',reset);shareRequest.current?.abort();cancelInvitation();};
   },[cancelInvitation,setFailedRetryPlan]);
   useEffect(()=>{
     if(invitation.current&&tab!=='invite')cancelInvitation();
@@ -104,6 +105,7 @@ const TimeCapsuleApp: React.FC = () => {
   useEffect(() => setInviteCharIds(ids=>ids.filter(id=>eligibleCharacters.some(char=>char.id===id))), [eligibleCharacters]);
 
   const goBack = useCallback(() => {
+    shareRequest.current?.abort();
     cancelInvitation();
     if (tab !== 'archive') { setTab('archive'); return true; }
     closeApp(); return true;
@@ -249,14 +251,40 @@ const TimeCapsuleApp: React.FC = () => {
   };
 
   const openCapsule = async (capsule: TimeCapsuleEntry) => {
-    if (capsule.unlockAt > Date.now()) return;
-    await DB.saveTimeCapsuleRecord({ ...capsule, openedAt: capsule.openedAt || Date.now() });
-    await load();
+    try {
+      await DB.openTimeCapsule(capsule.id);
+      await load();
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : '开启失败，请重试', 'error');
+    }
   };
 
   const deleteCapsule = async (capsule: TimeCapsuleEntry) => {
     if (!window.confirm(`删除“${capsule.title}”？这枚胶囊将无法恢复。`)) return;
     await DB.deleteTimeCapsuleRecord(capsule.id); await load(); addToast('胶囊已删除', 'success');
+  };
+
+  const shareCapsule = async (capsule: TimeCapsuleEntry, author: CharacterProfile) => {
+    if (shareRequest.current) return;
+    const request = new AbortController();
+    shareRequest.current = request;
+    setSharingId(capsule.id);
+    try {
+      await shareOpenedTimeCapsule(capsule, author, request.signal);
+      if (request.signal.aborted) return;
+      clearChatLandingIntent();
+      setActiveCharacterId(author.id);
+      openApp(AppID.Chat);
+      trackEvent('时间胶囊进入私聊');
+    } catch (error) {
+      if (!request.signal.aborted) {
+        trackEvent('时间胶囊分享失败');
+        addToast(error instanceof Error ? error.message : '分享失败，请重试', 'error');
+      }
+    } finally {
+      shareRequest.current = null;
+      setSharingId('');
+    }
   };
 
   const toggleVisitor = async (charId: string) => {
@@ -285,6 +313,8 @@ const TimeCapsuleApp: React.FC = () => {
       ) : <div className="mt-5 space-y-4">{capsules.map(capsule => {
         const due = capsule.unlockAt <= now;
         const opened = !!capsule.openedAt;
+        const roleCapsule = capsule.source === 'auto' || capsule.source === 'invited';
+        const author = opened && roleCapsule ? characters.find(char => char.id === capsule.charId) : undefined;
         const progress = Math.max(0, Math.min(100, ((now - capsule.createdAt) / Math.max(1, capsule.unlockAt - capsule.createdAt)) * 100));
         return <article key={capsule.id} className={`overflow-hidden rounded-[24px] border ${opened ? 'border-[#d8c8aa] bg-[#fffdf7]' : due ? 'border-[#bd6b60] bg-[#fff8ef]' : 'border-[#ded3c1] bg-[#f3ecdf]'}`}>
           <div className="p-5">
@@ -293,9 +323,15 @@ const TimeCapsuleApp: React.FC = () => {
               <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-black ${opened ? 'bg-[#e9dfc9] text-[#645b4d]' : due ? 'bg-[#a9534d] text-white' : 'bg-[#ddd0b8] text-[#655b4b]'}`}>{opened ? '已开启' : due ? '时间到了' : '封存中'}</span><span className="truncate text-[10px] text-[#94897a]">{sourceLabel(capsule)}</span></div><h3 className="mt-2 truncate text-base font-black text-[#2b3040]">{capsule.title}</h3></div>
               <button onClick={() => void deleteCapsule(capsule)} className="p-2 text-[#a3776e]" aria-label="删除胶囊"><Trash size={17} /></button>
             </div>
-            {opened ? <div className="mt-5 border-t border-[#e6dac5] pt-4 break-words"><JournalRichText text={timeCapsuleBodyText(capsule)} fontSize={14} lineHeight="28px" opts={{ color: '#46443f', headColor: '#2b3040', muted: '#9a8f7f', accent: '#d9cbb5' }}/><p className="mt-5 text-[10px] text-[#9a8f7f]">封存于 {formatDate(capsule.createdAt)}</p></div>
+            {opened ? <div className="mt-5 border-t border-[#e6dac5] pt-4 break-words"><JournalRichText text={timeCapsuleBodyText(capsule)} fontSize={14} lineHeight="28px" opts={{ color: '#46443f', headColor: '#2b3040', muted: '#9a8f7f', accent: '#d9cbb5' }}/><p className="mt-5 text-[10px] text-[#9a8f7f]">封存于 {formatTimeCapsuleDate(capsule.createdAt)}</p>
+              {author && <button type="button" disabled={!!sharingId} onClick={() => void shareCapsule(capsule, author)}
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#a9534d] px-3 text-xs font-black text-white disabled:opacity-50">
+                <ChatCircleText size={18} className="shrink-0" /><span className="truncate">{sharingId === capsule.id ? '正在分享…' : `分享给${author.name}，一起聊聊`}</span>
+              </button>}
+              {roleCapsule && !author && <p className="mt-3 text-xs text-[#7d7569]">原作者已不在角色列表中</p>}
+            </div>
               : due ? <div className="mt-5"><p className="text-xs leading-5 text-[#7e685e]">它已经在这里等你了。正文只会在你按下开启后出现。</p><button onClick={() => void openCapsule(capsule)} className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#a9534d] text-xs font-black text-white"><EnvelopeSimpleOpen size={18} />开启这枚胶囊</button></div>
-              : <div className="mt-5 border-t border-[#dfd2bd] pt-4"><div className="flex items-center justify-between"><span className="flex items-center gap-1.5 text-xs font-bold text-[#6d6356]"><LockKey size={15} />{formatTimeCapsuleDistance(capsule.unlockAt, now)}</span><span className="text-[10px] text-[#988c7b]">{formatDate(capsule.unlockAt)}</span></div><div className="mt-3 h-1 overflow-hidden rounded-full bg-[#ddd0bb]"><div className="h-full rounded-full bg-[#a9534d]" style={{ width: `${progress}%` }} /></div></div>}
+              : <div className="mt-5 border-t border-[#dfd2bd] pt-4"><div className="flex items-center justify-between"><span className="flex items-center gap-1.5 text-xs font-bold text-[#6d6356]"><LockKey size={15} />{formatTimeCapsuleDistance(capsule.unlockAt, now)}</span><span className="text-[10px] text-[#988c7b]">{formatTimeCapsuleDate(capsule.unlockAt)}</span></div><div className="mt-3 h-1 overflow-hidden rounded-full bg-[#ddd0bb]"><div className="h-full rounded-full bg-[#a9534d]" style={{ width: `${progress}%` }} /></div></div>}
           </div>
         </article>;
       })}</div>}
@@ -335,7 +371,7 @@ const TimeCapsuleApp: React.FC = () => {
           const selected = inviteCharIds.includes(char.id);
           return <button key={char.id} aria-pressed={selected} onClick={() => setInviteCharIds(ids=>selected?ids.filter(id=>id!==char.id):[...ids,char.id])} className={`relative flex flex-col items-center gap-2 rounded-[20px] border py-4 ${selected ? 'border-[#a9534d] bg-[#f6e7dc]' : 'border-[#ddd1bf] bg-[#fffdf8]'}`}><Avatar char={char} />{selected&&<span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#a9534d] text-white"><Check size={12} weight="bold"/></span>}<span className="w-full truncate px-2 text-xs font-black text-[#3c3d43]">{char.name}</span></button>;
         })}</div></>}
-        <div className="mt-8 rounded-2xl border border-dashed border-[#cdbb9e] p-4"><p className="text-xs font-black text-[#6d514b]">只保存在这里</p><p className="mt-2 text-xs leading-5 text-[#81776b]">不发到聊天、不写长期记忆，也不会调用 MCP。失败会跳过，已成功的角色不会重复生成。</p></div>
+        <div className="mt-8 rounded-2xl border border-dashed border-[#cdbb9e] p-4"><p className="text-xs font-black text-[#6d514b]">邀请与封存</p><p className="mt-2 text-xs leading-5 text-[#81776b]">写好的胶囊保存在仓库，开封后可以分享给作者。邀请不会写入长期记忆或调用 MCP。失败会跳过，已成功的角色不会重复生成。</p></div>
         <button data-manual-relay-action disabled={!inviteCharIds.length || runnerActive || !!pendingSave} onClick={() => void startInvitationBatch()} className="mt-6 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#a9534d] py-4 text-sm font-black text-white disabled:opacity-50"><UserCirclePlus size={19} />邀请 {inviteCharIds.length||0} 位角色</button>
       </>}
     </main>
@@ -358,7 +394,7 @@ const TimeCapsuleApp: React.FC = () => {
   return <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#f8f3e9] text-slate-900">
     <header className="shrink-0 border-b border-[#dfd3c1] bg-[#fbf7ef]" style={{ paddingTop: 'var(--safe-top)' }}><div className="flex h-16 items-center justify-between px-4"><button onClick={goBack} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-[#333846]" aria-label="返回"><CaretLeft size={27} /></button><h1 className="font-black tracking-[-0.02em] text-[#272c3a]">时间胶囊</h1><ClockCountdown size={23} className="mr-2 text-[#8c5149]" /></div></header>
     {tab === 'archive' ? renderArchive() : tab === 'write' ? renderWrite() : tab === 'invite' ? renderInvite() : renderVisitors()}
-    <nav className="absolute inset-x-0 bottom-0 grid grid-cols-4 border-t border-[#dfd3c1] bg-[#fffaf1]/95 px-2 pb-[var(--safe-bottom)]"><div className="contents">{nav.map(([id, label, Icon]) => <button key={id} onClick={() => {if(id!==tab)cancelInvitation();setTab(id);}} className={`flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-black ${tab === id ? 'text-[#a14f48]' : 'text-[#9a8e7f]'}`}><Icon size={21} weight={tab === id ? 'fill' : 'regular'} />{label}</button>)}</div></nav>
+    <nav className="absolute inset-x-0 bottom-0 grid grid-cols-4 border-t border-[#dfd3c1] bg-[#fffaf1]/95 px-2 pb-[var(--safe-bottom)]"><div className="contents">{nav.map(([id, label, Icon]) => <button key={id} onClick={() => {if (id !== tab) { shareRequest.current?.abort(); cancelInvitation(); } setTab(id);}} className={`flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-black ${tab === id ? 'text-[#a14f48]' : 'text-[#9a8e7f]'}`}><Icon size={21} weight={tab === id ? 'fill' : 'regular'} />{label}</button>)}</div></nav>
   </div>;
 };
 

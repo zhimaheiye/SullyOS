@@ -64,8 +64,8 @@ export function adaptOpenAiOfficialRequestInit(url: string, init?: LlmRequestIni
 type SavedApi = { baseUrl: string; apiKey: string; model: string; apiType?: LlmApiType };
 
 /** Bare calls lack a tag. Match the URL and credential, using the model to resolve shared proxies. */
-export function matchesSavedOpenAiOfficialEndpoint(url: string, headers: HeadersInit | undefined, model: unknown,
-    apis: readonly (SavedApi | undefined)[]): boolean {
+export function findSavedChatApiType(url: string, headers: HeadersInit | undefined, model: unknown,
+    apis: readonly (SavedApi | undefined)[]): LlmApiType | undefined {
     const authorization = new Headers(headers).get('authorization') || '';
     const key = authorization.replace(/^Bearer\s+/i, '');
     const target = url.replace(/\/$/, '');
@@ -74,5 +74,7 @@ export function matchesSavedOpenAiOfficialEndpoint(url: string, headers: Headers
         && `${api.baseUrl.replace(/\/+$/, '')}/chat/completions` === target);
     const exact = candidates.filter(api => api?.model === model);
     const matches = exact.length ? exact : candidates;
-    return matches.length > 0 && matches.every(api => api?.apiType === 'openai-official');
+    const type = matches[0]?.apiType;
+    if (type === 'gemini-compatible' && !exact.length) return undefined;
+    return type && matches.every(api => api?.apiType === type) ? type : undefined;
 }

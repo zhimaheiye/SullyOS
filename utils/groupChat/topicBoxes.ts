@@ -1,4 +1,5 @@
 import { currentGroupBoxes, groupRevision, isIndependentGroup } from './mode';
+import { getCharacterGenerationPersona } from '../characterGenerationPersona';
 import type { CharacterProfile, GroupProfile, GroupTopicBox, Message } from '../../types';
 import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { messageLogText } from './format';
@@ -61,7 +62,7 @@ export function buildGroupTopicPrompt(
     // 只给总结机角色语义资料，不传头像/立绘/房间图片等媒体字段，避免 base64 撑爆请求。
     const memberProfiles = audienceMemberIds.map(id => characters.find(c => c.id === id)).filter(Boolean).map(char => {
         const c = char as CharacterProfile;
-        return expandPromptMacros(`### ${c.name}（${c.id}）\n角色简介：${c.description || '无'}\n核心设定：${c.systemPrompt || '无'}\n世界观：${c.worldview || '无'}\n写作人格：${c.writerPersona || '无'}\n核心记忆：${c.refinedMemories ? JSON.stringify(c.refinedMemories) : '无'}`, c.name, userName);
+        return expandPromptMacros(`### ${c.name}（${c.id}）\n角色简介：${c.description || '无'}\n核心设定：${getCharacterGenerationPersona(c, c.systemPrompt || '无')}\n世界观：${c.worldview || '无'}\n写作人格：${c.writerPersona || '无'}\n核心记忆：${c.refinedMemories ? JSON.stringify(c.refinedMemories) : '无'}`, c.name, userName);
     }).join('\n\n');
     const logs = batch.map(m => {
         const time = new Date(m.timestamp).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useOS } from '../../context/OSContext';
 import { NAVIGATION_SLOT_APPS, NAVIGATION_BALL_POSITION_KEY, subscribeNavigationBallPositionReset, useNavigationBallEnabled, useNavigationBallSlots, useNavigationPickerOpen } from '../../utils/navigationBall';
 import { AppID } from '../../types';
@@ -7,6 +7,7 @@ import { ArrowUUpLeft, GearSix, House, PlugsConnected, Plus, SlidersHorizontal, 
 import { requestSettingsFocus } from '../../utils/settingsNavigation';
 import { describeNavigationShortcut, type NavigationShortcut, type ShortcutCharacter } from '../../utils/navigationShortcuts';
 import { launchNavigationShortcut } from '../../utils/navigationShortcutLaunch';
+import { getQuickRetries, retryQuickAction, subscribeQuickRetries } from '../../utils/quickRetry';
 import { clampBubblePos, resolveSafeTopInset } from '../../utils/floatingBallBounds';
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
 import './NavigationBall.css';
@@ -38,6 +39,7 @@ type NavigationActions = {
 };
 export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onConfigure, characters = [] }: NavigationActions) {
   const slots = useNavigationBallSlots();
+  const [latestAction] = useSyncExternalStore(subscribeQuickRetries, getQuickRetries);
   const root = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<Position | null>(readPosition);
   const [open, setOpen] = useState(false);
@@ -88,6 +90,9 @@ export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onC
   const panelTop = parentSize.top + 12 + Math.max(0, (availableHeight - panelHeight) / 2) - (position?.y || 0);
   const slotButton = (index: number) => {
     const shortcut = slots[index];
+    if (shortcut?.action === 'retry') return <button key={index} type="button" aria-label="重试上次操作" disabled={!latestAction || latestAction.phase !== 'failed'} onClick={() => run(() => retryQuickAction(latestAction.key))}>
+      <ArrowUUpLeft className="navigation-ball-action-icon" /><span>重试上次操作<small>{latestAction?.label || '暂无待重试操作'}</small></span>
+    </button>;
     const app = NAVIGATION_SLOT_APPS.find(item => item.id === shortcut?.appId);
     const label = describeNavigationShortcut(shortcut, characters);
     const Icon = app ? Icons[app.icon] || GearSix : Plus;

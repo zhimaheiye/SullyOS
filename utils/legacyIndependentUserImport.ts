@@ -39,6 +39,10 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     heartSyncRecords: 'heart_sync', debateSessions: 'debate_sessions', lifeReplayRecords: 'life_replay',
     communityCommitteeSessions: 'community_committee', taskWorkshopRecords: 'task_workshop',
     characterCardWorkbenches: 'character_card_workbench', newYearCourtyardSessions: 'new_year_courtyard',
+    mindStationRecords: 'mind_station_records',
+    wishVaultRecords: 'wish_vault_records',
+    readingRoomRecords: 'reading_room',
+    goodsWorks: 'goods_works',
     podcastRecords: 'podcast_records', timeCapsuleRecords: 'time_capsule', myScheduleRecords: 'my_schedule',
     collaborationSessions: 'collab_sessions', collaborationMessages: 'collab_messages', collaborationCategories: 'collab_categories',
 };

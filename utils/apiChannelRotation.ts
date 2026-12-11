@@ -22,7 +22,7 @@ export interface RotationGroup { groupId: string; unifiedName: string; members: 
 export type RotationMode = 'failover' | 'round-robin';
 export interface RotationSettings { enabled: boolean; mode?: RotationMode; groups: RotationGroup[]; activeGroupId?: string; disabledPresetIds?: string[] }
 export interface RotationTrace { requestId: string; attempt: number; sourcePresetName: string; presetName: string }
-interface Candidate { apiType: 'openai' | 'openai-official'; id: string; presetId: string; name: string; url: string; apiKey: string; model: string; identity: string; attemptSequence?: number }
+interface Candidate { apiType: 'openai' | 'openai-official' | 'gemini-compatible'; id: string; presetId: string; name: string; url: string; apiKey: string; model: string; identity: string; attemptSequence?: number }
 export interface RotationPlan { scope?: RotationScope; groupId: string; poolVersion: string; requestId: string; mode: RotationMode; sourcePresetName: string; maxAttempts: number; candidates: Candidate[]; reserve: (candidate: Candidate) => void }
 interface RotationCursor {
     poolVersion: string;
@@ -158,7 +158,7 @@ function groupCandidates(group: RotationGroup, presets: ApiPreset[], scope: Rota
         const preset = presets.find(p => p.id === member.presetId);
         if (rotationMemberProblem(member, preset) || !preset) continue;
         const base = normalizeApiBaseUrl(preset.config.baseUrl), apiKey = normalizeApiCredential(preset.config.apiKey), model = normalizeApiModel(member.confirmedActualModelId);
-        const apiType = llmApiType(preset.config) === 'openai-official' ? 'openai-official' : 'openai';
+        const apiType = preset.config.apiType === 'gemini-compatible' ? 'gemini-compatible' : llmApiType(preset.config) === 'openai-official' ? 'openai-official' : 'openai';
         const url = `${normalizeLlmBaseUrl(base, apiType)}/chat/completions`;
         const signature = connectionIdentity(url, apiKey, model);
         if (seen.has(signature)) continue;
@@ -201,13 +201,21 @@ function activePool(settings: RotationSettings, presets: ApiPreset[], now: numbe
     const emptyPoolProblem = scope === 'secondary'
         ? hasPausedPreset ? '副 API 池没有可用渠道，请在主 API 设置中恢复渠道或编辑副池' : '副 API 池没有可用渠道，请编辑副池'
         : hasPausedPreset ? '当前轮询组没有可用渠道，请恢复渠道或切换轮询组' : '当前轮询组没有可用渠道，请编辑该组';
+    const earliest = candidates.length ? Math.min(...candidates.map(c => candidateHealth(c).cooldownUntil)) : 0;
+    const retryAt = earliest > now ? earliest : undefined;
     const problem = !settings.activeGroupId
         ? settings.groups.length ? '请选择当前轮询组' : '暂无轮询组，请先新建'
         : !group ? '当前轮询组已删除，请重新选择'
         : scope === 'main' && !group.members.length ? '当前轮询组没有渠道，请编辑该组'
         : !candidates.length ? emptyPoolProblem
-        : candidates.every(c => candidateHealth(c).cooldownUntil > now) ? '当前轮询组的渠道均在冷却中' : '';
-    return { group, candidates, problem };
+        : retryAt ? '当前轮询组的渠道均在冷却中' : '';
+    return { group, candidates, problem, retryAt };
+}
+
+/** Read the earliest eligible channel without reserving it or making a probe. */
+export function rotationRetryAt(scope: RotationScope): number | undefined {
+    const settings = loadRotationSettings(scope);
+    return settings.enabled ? activePool(settings, rotationPresets(), Date.now(), scope).retryAt : undefined;
 }
 
 export function currentApiRotation(settings = loadRotationSettings(), presets?: ApiPreset[], now = Date.now()) {
@@ -230,7 +238,7 @@ export function secondaryApiRotation(settings = loadRotationSettings('secondary'
 }
 
 export class ApiRotationUnavailable extends Error {
-    constructor(reason: string, readonly outputObserved = false) { super(`API 轮询不可用：${reason}`); }
+    constructor(reason: string, readonly outputObserved = false, readonly cooldownScope?: RotationScope) { super(`API 轮询不可用：${reason}`); }
 }
 
 function afterIndex<T>(items: T[], index: number): T[] {
@@ -276,8 +284,8 @@ export function planApiRotation(options: RequestInit, now = Date.now(), scope: R
     if (scope === 'main' && typeof document !== 'undefined' && document.visibilityState === 'hidden') throw new ApiRotationUnavailable('请回到前台后重试');
     if (scope === 'secondary' && expectedVersion && secondaryApiRotation(settings).version !== expectedVersion)
         throw new ApiRotationUnavailable('副 API 轮询池已更改，请重新发起');
-    const { group, candidates, problem } = activePool(settings, rotationPresets(), now, scope);
-    if (problem || !group) throw new ApiRotationUnavailable(problem || '缺少当前轮询组');
+    const { group, candidates, problem, retryAt } = activePool(settings, rotationPresets(), now, scope);
+    if (problem || !group) throw new ApiRotationUnavailable(problem || '缺少当前轮询组', false, retryAt ? scope : undefined);
     try {
         if (options.method?.toUpperCase() !== 'POST' || typeof options.body !== 'string') throw new Error();
         const body = JSON.parse(options.body), headers = new Headers(options.headers);

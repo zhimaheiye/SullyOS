@@ -1,3 +1,6 @@
+import { isStationAudioId, isStationPartId } from './mindStationTypes';
+import { isWishMediaId } from './wishVaultTypes';
+
 /**
  * Voice favorites and saved Live2D companion-preset voices live in IndexedDB's
  * generic `assets` store as metadata plus raw Blob assets.
@@ -15,6 +18,8 @@ import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
 export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
+const STUDIO_MEDIA_DIR = 'assets/studio-media';
+const isStudioMedia = (id: string) => isWishMediaId(id) || isStationAudioId(id);
 const SONG_AUDIO_BACKUP_DIR = 'assets/song-recordings';
 export const isSongAudioAssetId = (id: string) => /^(?:acestep_|mmmusic_)/.test(id);
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
@@ -41,7 +46,7 @@ type ReadBinaryFile = (path: string) => Promise<Uint8Array | null>;
 
 const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => {
     if (typeof asset?.id !== 'string') return false;
-    if (isSongAudioAssetId(asset.id)) return true;
+    if (isStudioMedia(asset.id) || isSongAudioAssetId(asset.id)) return true;
     if (isCompanionVoiceAssetId(asset.id)) return true;
     if (asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return true;
     return asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX) && asset.data?.favorite === true;
@@ -49,7 +54,7 @@ const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string }
 
 const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => (
     typeof asset?.id === 'string'
-    && (isSongAudioAssetId(asset.id) || isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
+    && (isStudioMedia(asset.id) || isSongAudioAssetId(asset.id) || isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
 );
 
 /**
@@ -60,8 +65,8 @@ const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id
 export const shouldIncludeVoiceRelatedAssetInBackup = (value: unknown, includeFavorites = true): boolean => {
     const asset = value as AssetRecord | null | undefined;
     if (!asset || typeof asset.id !== 'string') return true;
-    if (asset.id.startsWith('tts_')) return false;
-    if (isSongAudioAssetId(asset.id)) return includeFavorites;
+    if (asset.id.startsWith('tts_') || isStationPartId(asset.id)) return false;
+    if (isStudioMedia(asset.id) || isSongAudioAssetId(asset.id)) return includeFavorites;
     if (isCompanionVoiceAssetId(asset.id)) return includeFavorites;
     if (asset.id === VOICE_FAVORITES_INDEX_ASSET_ID || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return includeFavorites;
     if (asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX)) return includeFavorites && asset.data?.favorite === true;
@@ -73,7 +78,7 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
     const marker = value as Partial<VoiceBackupBlobMarker>;
     return marker[VOICE_BACKUP_MARKER] === true
         && typeof marker.path === 'string'
-        && (marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
+        && (marker.path.startsWith(STUDIO_MEDIA_DIR + '/') || marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${SONG_AUDIO_BACKUP_DIR}/`)
             || marker.path.startsWith(`${COMPANION_VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${LEGACY_VOICE_BACKUP_DIR}/`))
@@ -87,7 +92,7 @@ const safeVoiceFilename = (id: string, index: number): string => {
     return `${safeId}_${index}.bin`;
 };
 
-const audioBackupDir = (id: string) => isSongAudioAssetId(id) ? SONG_AUDIO_BACKUP_DIR
+const audioBackupDir = (id: string) => isStudioMedia(id) ? STUDIO_MEDIA_DIR : isSongAudioAssetId(id) ? SONG_AUDIO_BACKUP_DIR
     : isCompanionVoiceAssetId(id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
 
 /** Synchronous cursor-safe export. Queue the Blob itself; read it only when its
