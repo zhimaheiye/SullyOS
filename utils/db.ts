@@ -73,6 +73,8 @@ import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBac
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
 import { loadChatActionOrders, saveChatActionOrders } from './chatActionOrder';
 import { pendingBackupField, readBackupField } from './backupFormat';
+import { PERSONAL_SPACE_STORE, QUESTION_PAGE_INDEX, QUESTION_READ_INDEX } from './personalSpaceTypes';
+import { isSpaceMediaId, patchSpaceMedia } from './personalSpace/media';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 import type { HtmlRepairPlan } from './htmlFormatRepair';
 
@@ -105,7 +107,8 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // 时不会触发 upgrade，必须占一个版本号才真正建得出来。
 // v96: 每角色实际生活状态与自动回复 episode；习惯仍保存在角色资料。
 // v99: 公开小宇宙的独立节目、文稿与讨论存储。
-export const DB_VERSION = 101;
+// v102: 个人空间的独立布局、来往记录和提问箱索引。
+export const DB_VERSION = 102;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -580,6 +583,12 @@ function makeSpaceOpener(DB_NAME: string) {
       createStore('reading_room', { keyPath: 'id' });
       createStore('goods_works', { keyPath: 'id' });
       createStore(STORE_TIME_CAPSULE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(PERSONAL_SPACE_STORE)) {
+          const store = db.createObjectStore(PERSONAL_SPACE_STORE, { keyPath: 'id' });
+          store.createIndex('module_by_type', ['charId', 'type'], { unique: true });
+          store.createIndex(QUESTION_PAGE_INDEX, ['charId', 'moduleId', 'createdAt', 'id'], { unique: true });
+          store.createIndex(QUESTION_READ_INDEX, ['charId', 'moduleId', 'readState', 'createdAt', 'id']);
+      }
       createStore(STORE_MY_SCHEDULE, { keyPath: 'id' });
       createStore(STORE_XIAOHONGSHU, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(STORE_HEALING_SESSIONS)) {
@@ -5522,6 +5531,7 @@ export const DB = {
           readingRoomRecords: await getAllFromStore('reading_room'),
           goodsWorks: await getAllFromStore('goods_works'),
           timeCapsuleRecords,
+          personalSpaceRecords: await getAllFromStore(PERSONAL_SPACE_STORE),
           myScheduleRecords,
           vrPostOffice: exportPostOfficeLocal(), // 邮局本机配置（身份/后端地址，存 localStorage）
           vrSignal: exportSignalLocal(),         // 信号坠落处本机记录（句子归属「你·角色」+ 反复用清单，存 localStorage）
@@ -5591,6 +5601,7 @@ export const DB = {
           STORE_HOTNEWS,
           STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS, STORE_HEART_SYNC, STORE_DEBATE, STORE_BOARD_GAME_SESSIONS, STORE_MURDER_MYSTERY_SCRIPTS, STORE_MURDER_MYSTERY_SESSIONS, STORE_MURDER_MYSTERY_EVENTS, STORE_LIFE_REPLAY, STORE_COMMUNITY_COMMITTEE, STORE_TASK_WORKSHOP, STORE_PODCAST, STORE_CHARACTER_CARD_WORKBENCH, STORE_NEW_YEAR_COURTYARD, 'mind_station_records', 'wish_vault_records', 'reading_room', 'goods_works', STORE_TIME_CAPSULE, STORE_MY_SCHEDULE, STORE_XIAOHONGSHU,
           STORE_WORLDS, STORE_WORLD_EPISODES,
+          PERSONAL_SPACE_STORE,
           'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
           'room_plates', 'digest_reports',
           'memory_batches', 'pixel_home_assets', 'pixel_home_layouts'
@@ -5629,6 +5640,10 @@ export const DB = {
       };
 
       const mediaOnly = data.collaborationBackupMode === 'media_only';
+      if (!mediaOnly && data.personalSpaceRecords !== undefined) {
+          const { validatePersonalSpaceBackup } = await import('./personalSpaceBackup');
+          await validatePersonalSpaceBackup(data.personalSpaceRecords);
+      }
       if (mediaOnly) data.bankState = undefined;
       // Reject a broken privacy circle before writing any restored data; never silently drop protection.
       const userLocationSettings = !mediaOnly && data.userLocationSettings !== undefined
@@ -5732,6 +5747,7 @@ export const DB = {
           data.readingRoomRecords !== undefined,
           data.goodsWorks !== undefined,
           data.timeCapsuleRecords !== undefined,
+          !mediaOnly && data.personalSpaceRecords !== undefined,
           data.myScheduleRecords !== undefined,
           (data as any).vrPostOffice !== undefined,
           data.worlds !== undefined,
@@ -5980,6 +5996,12 @@ export const DB = {
           await loaded(data.assets);
           if (mediaOnly) {
               const owned = (data.assets || []).filter(row => isWishMediaId(row.id) || isStationAudioId(row.id));
+              const spaceMedia = (data.assets || []).filter(row => isSpaceMediaId(row.id));
+              if (spaceMedia.length && hasStore(PERSONAL_SPACE_STORE)) {
+                  const tx = db.transaction([STORE_ASSETS, PERSONAL_SPACE_STORE], 'readwrite');
+                  for (const row of spaceMedia) patchSpaceMedia(tx.objectStore(STORE_ASSETS), row);
+                  await idbTransaction(tx);
+              }
               if (owned.length) {
                   const tx = db.transaction([STORE_ASSETS, 'mind_station_records', 'wish_vault_records'], 'readwrite');
                   const table = tx.objectStore(STORE_ASSETS);
@@ -5988,13 +6010,15 @@ export const DB = {
                   }
                   await idbTransaction(tx);
               }
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => !isStationPartId(a.id) && !isWishMediaId(a.id) && !isStationAudioId(a.id) && !isActivityTextAsset(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset), '系统资源', true);
+              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => !isStationPartId(a.id) && !isWishMediaId(a.id) && !isStationAudioId(a.id) && !isSpaceMediaId(a.id) && !isActivityTextAsset(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset), '系统资源', true);
           } else {
               const readLocalAssets = (range: IDBKeyRange) => idbRequest<any[]>(db.transaction(STORE_ASSETS).objectStore(STORE_ASSETS).getAll(range));
               const keep = await readLocalAssets(stationPartRange());
               if (data.mindStationRecords === undefined || data.collaborationBackupMode === 'text_only') keep.push(...await readLocalAssets(stationAudioRange()));
               if (data.wishVaultRecords === undefined || data.collaborationBackupMode === 'text_only')
                   keep.push(...await readLocalAssets(IDBKeyRange.bound('wishvault_', 'wishvault_\uffff')));
+              if (data.personalSpaceRecords === undefined || data.collaborationBackupMode === 'text_only')
+                  keep.push(...await readLocalAssets(IDBKeyRange.bound('personal_space_media_', 'personal_space_media_\uffff')));
               const imported = (data.assets || []).filter(a => !isStationPartId(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH).map(restoreDiaryAsset);
               await clearAndAdd(STORE_ASSETS, [...keep, ...imported], '系统资源', true);
           }
@@ -6261,6 +6285,11 @@ export const DB = {
           await clearAndAdd(STORE_TIME_CAPSULE, data.timeCapsuleRecords, '时间胶囊', false);
           data.timeCapsuleRecords = undefined as any;
       }, data.timeCapsuleRecords?.length || 0);
+      await runSection('个人空间', !mediaOnly && data.personalSpaceRecords !== undefined, async () => {
+          const { restorePersonalSpaceBackup } = await import('./personalSpaceBackup');
+          await restorePersonalSpaceBackup(db, data.personalSpaceRecords!);
+          data.personalSpaceRecords = undefined;
+      }, data.personalSpaceRecords?.length || 0);
       await runSection('我的日程', data.myScheduleRecords !== undefined, async () => {
           await clearAndAdd(STORE_MY_SCHEDULE, data.myScheduleRecords, '我的日程', false);
           data.myScheduleRecords = undefined as any;

@@ -91,7 +91,7 @@ function dayRange(date: string): { start: number; end: number } {
 
 // 把单条消息渲染成一行文本，截掉过长内容；过滤系统/工具/隐藏内容
 function renderMsgLine(m: Message, userName: string, charName: string): string | null {
-    if (m.role === 'system') return null;
+    if (m.role === 'system' || m.metadata?.personalSpaceReply) return null;
     if (!m.content || typeof m.content !== 'string') return null;
     const raw = m.content.trim();
     if (!raw) return null;

@@ -1,0 +1,30 @@
+.ps-life-settings,.ps-life-binding{color:#303a31;background:#fbf7eb;border:1px solid #d9d6c3;border-radius:18px}
+.ps-life-settings{width:min(100%,34rem);max-height:min(81dvh,50rem);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 60px #221a164d}
+.ps-life-settings header,.ps-life-settings footer{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.85rem 1rem;background:#f3eddd;border-bottom:1px solid #dbd5c1}
+.ps-life-settings header>div,.ps-life-settings h3,.ps-life-binding summary{display:flex;align-items:center;gap:.55rem}
+.ps-life-settings h2{font-size:1.1rem;font-weight:700;margin:0}
+.ps-life-settings h3{font-weight:650;margin:0 0 .6rem}
+.ps-life-settings footer{justify-content:flex-end;border-bottom:0;border-top:1px solid #dbd5c1}
+.ps-life-body{overflow:auto;padding:.8rem 1rem;min-height:0}
+.ps-life-settings button,.ps-life-settings select,.ps-life-settings input:not([type=checkbox]),.ps-life-binding select,.ps-life-binding input{color:#303a31;background:#fffdf4;border:1px solid #d8d1bc;border-radius:.6rem;padding:.4rem .55rem;min-width:0;font:inherit}
+.ps-life-settings button{cursor:pointer}
+.ps-life-settings button:disabled{cursor:default;opacity:.53}
+.ps-life-settings .ps-life-primary,.ps-life-settings button[aria-pressed=true]{color:#fffaf0;background:#43624c;border-color:#43624c}
+.ps-life-settings button:focus-visible,.ps-life-binding select:focus-visible{outline:2px solid #43624c;outline-offset:2px}
+.ps-life-members>label,.ps-life-manual,.ps-life-individual>div{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.35rem 0}
+.ps-life-members select{max-width:60%}
+.ps-life-modes,.ps-life-range,.ps-life-manual{display:flex;gap:.45rem;flex-wrap:wrap}
+.ps-life-activities,.ps-life-manual{border-top:1px solid #ded9c7;margin-top:.6rem;padding-top:.7rem}
+.ps-life-range{margin-top:.5rem}
+.ps-life-range label,.ps-life-binding label,.ps-life-manual>label{display:grid;gap:.22rem;font-size:.88rem}
+.ps-life-manual{align-items:end}
+.ps-life-manual>label{flex:1 1 10rem}
+.ps-life-individual input[type=checkbox]{margin-right:.4rem;accent-color:#43624c}
+.ps-life-individual>div{flex-wrap:wrap}
+.ps-life-range input,.ps-life-minutes input{width:6ch;margin-right:.3rem}
+.ps-life-subtle,.ps-life-error,.ps-life-settings small{font-size:.82rem;margin:.45rem 0;color:#596353}
+.ps-life-error{color:#842e29}
+.ps-life-binding{padding:.6rem .8rem}
+.ps-life-binding summary{cursor:pointer;font-weight:650}
+.ps-life-fields{display:grid;gap:.55rem;margin-top:.6rem}
+.ps-life-binding-room{display:grid;gap:.4rem;padding:.55rem 0;border-top:1px solid #ded9c7}

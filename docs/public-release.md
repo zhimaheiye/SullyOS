@@ -2,6 +2,16 @@
 
 当前公开版基于 `zhimaheiye/SullyOS@55039dfc5` 合入原版 `qegj567-cloud/SullyOS@4143862c7` 后继续维护。公开版不包含私人 Git 历史。维护者已明确确认取得分享仓库链接和公开在线实例授权；根目录 LICENSE、原作署名和第三方许可继续有效。
 
+## 2026-12-23 公开仓库更新
+
+本批从公开版 `be05f879` 接续，版本为 v3.25。新 App [个人空间](features/personal-space.md)包含走廊、房间与制作包、物件互动、提问箱和前台活动。日程仅在本机按访问权限匹配已有的室内地点。仓库不附个人制作包、用户存档或服务凭据。
+
+[居委会](features/community-committee.md)迁入围桌调解、试说、假设、回看与小结写回代码，沿用原表和旧卡格式的读取逻辑。公开版的桌面入口继续隐藏，搜索和最近使用也不提供入口。
+
+[桌面搜索](features/launcher-folder.md)使用公开版可见入口。[人生重映](features/life-replay.md)允许预览后给一位角色分享结局。角色卡工坊「让 TA 回答」采用独立编写的单题提示，使用者确认后才提交当前问题、作答形式、角色名和正式卡的设定与世界观，不读取聊天和记忆。采纳来源保存在本机工坊记录里。
+
+本期还包含[私聊区间多选](features/chat-forwarding.md)、[心象重译](features/thinking-translation.md)、[记忆宫殿连续选页](memory-system-overview.md)及主副 API 轮询模型批量选择。详见[个人更新日志](../public/changelogs/personal-2026-12-23.html)、[二改源码索引](../README.md#芝麻二改的源码入口)与[交接及存档范围](handoff/CURRENT.md)。本批只更新公开 Fork 的 Git 分支，不部署站点或 Worker。
+
 ## 2026-12-11 公开仓库更新
 
 本批按已确认的公开标注逐项迁入。阅读室、周边工坊和浏览器已加入桌面。愿望寄存处与回神小站已收录源码，开发期间暂时隐藏桌面入口。各项功能及原版 App 的具体扩展见[个人更新日志](../public/changelogs/personal-2026-12-11.html)与[根目录源码索引](../README.md)。阅读室的文件解析组件和交互参考见[第三方声明](../public/licenses/reading-room/THIRD-PARTY-NOTICES.txt)。

@@ -49,12 +49,22 @@
 - 已完成：单文件夹、改名、批量收纳/移出、拖入/指定空位拖出、内部打开/排序、持久化与备份接线。
 - 人工验收待做：手机长按与滚动、跨页拖出、窄屏/横屏、安全区、自定义壁纸配色及取消手势的实际体验。
 
+## 桌面应用与功能搜索（2026-12-23）
+
+- 普通和动森桌面的第三页新增搜索框，置于原应用滚动区上方。聚焦后按实际打开顺序展示两行、每行四个最近应用；输入后可查其它页、底栏和收纳文件夹内的应用。名称支持常用别名、大小写与全角归一化。搜索结果不占桌面布局槽位，整理模式下停用，静态预览只显示搜索框。
+- 搜索结果按应用和功能分组。精确匹配功能且无同名应用时优先显示该功能；同等匹配参考应用最近使用顺序。回车打开第一项，中文输入法选词期间不跳转。需要角色的入口优先使用当前角色，可点「换人」搜索并明确选择，返回搜索结果时保留原搜索词。
+- 精选入口依公开版实际可用页面登记在 `utils/launcherSearchFeatures.ts`，包括角色设定、记忆、见面与通话记录、音乐、外观、存钱罐、时光契约、彼方房间、API 配置、备份与恢复、协同工作和聊天收藏等。搜索仅匹配名称，不检索聊天正文、收藏内容或书稿。子页取用现有导航接收端，挂起中的电话与见面只能按原应用入口恢复。协同工作和聊天收藏通过所选角色的正常主聊天宿主进入。
+- `PhoneShell` 在前台应用完成挂载后记录最近使用，预热和被取消的加载不计入。`utils/launcherRecentApps.ts` 保存最多 32 个不同的公开应用 ID；仅在当前可见桌面应用中查询或展示。记录通过每个用户空间独立的 `sully_launcher_recent_apps_v1` 保存。整合／纯文字备份通过 `portableLocalSettings` 与多用户空间既有本机配置导出，媒体补包不覆盖。搜索词、所选角色及快捷功能目标只在当前页面保留。
+- 快捷请求在打开另一应用、取消加载或离开桌面快捷目标时失效。见面历史及彼方书籍的迟到读取不能覆盖已经切换的快捷入口。设置直达展开对应页面，保留原配置。
+- 本批完成源码迁入与接线，未运行测试、类型检查、构建、浏览器交互或备份恢复验收。
+
 ## 关键文件与接手入口
 
 - 界面与 Pointer Events：`apps/Launcher.tsx`、`components/os/LauncherAppGrid.tsx`
 - 纯布局与检查：`utils/launcherFolder.ts`、`utils/launcherFolder.test.ts`
 - 类型/保存/恢复：`types.ts` 的 OSTheme、`context/OSContext.tsx` 的 updateTheme / exportData / importData
 - 图标：`components/os/AppIcon.tsx`
+- 搜索：`components/os/LauncherAppSearch.tsx`、`hooks/useLauncherFeatureSearch.ts`、`utils/launcherSearchFeatures.ts`、`utils/launcherRecentApps.ts`
 - 备份检查：`utils/backupFormat.test.ts`、`utils/backupRoundtrip.test.ts`
 
 ## 修改后的最小验证

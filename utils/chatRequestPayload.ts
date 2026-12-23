@@ -54,6 +54,8 @@ export interface UserListeningContext {
 
 export interface BuildChatPayloadInput {
     includeUserMessageNotes?: boolean;
+    /** Opted-in foreground private reply only; excluded from emotion and other consumers. */
+    personalSpaceReplyContext?: string;
     /** Reroll has no newly submitted user input even when old user bubbles remain in history. */
     temporalRegenerate?: boolean;
     /** One-shot steering for this ordinary private-chat reroll; never persisted. */
@@ -322,7 +324,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const selectedHistory = await reuseCachedVisionMessages(selectCharacterContextMessages(historyMsgs, char, contextHighWaterMark));
     const visibleIds = new Set(selectedHistory.map(message => message.id));
     const rawRecentMsgsHint = input.recentMsgsHint && !isChatConversationEntry(input.recallEntryPoint)
-        ? input.recentMsgsHint.filter(message => visibleIds.has(message.id))
+        ? input.recentMsgsHint.filter(message => visibleIds.has(message.id) && !message.metadata?.personalSpaceReply)
         : selectedHistory;
     const textRelay = isManualRelayEnabled() && input.disableTools === true;
     const useVisionDescriptions = textRelay || input.visionApiConfig?.enabled === true;
@@ -378,7 +380,8 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             undefined,
             { useVisionDescriptions, contextHighWaterMark, protectPendingChatTurn: true },
         );
-        const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages);
+        const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages,
+            index => historySlice[index]?.type === 'life_replay_card');
         console.warn('[DevDebug] Prompt Build skipped: sending chat history without system prompt injection.');
         const rerollInstructionBlock = buildRerollInstructionBlock(input);
         return {
@@ -449,7 +452,8 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     );
 
     // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位） ──
-    const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages);
+    const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages,
+        index => historySlice[index]?.type === 'life_replay_card');
     // Scene materials participate in keyword/depth handling, without fake private-message IDs.
     if (input.appPrompt?.messages) cleanedApiMessages.push(...input.appPrompt.messages);
 
@@ -563,10 +567,12 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const memeBlock = input.recallEntryPoint === 'chat_app' && !input.appPrompt && !input.homePhoneContext && !input.timelyByWorker
         ? buildMemeChatContext(char, historyMsgsForPrompt.filter(message => !message.groupId && message.charId === char.id)) : '';
     const notes = prepareReplyNotes(input, historySlice, cleanedApiMessages, messagesWithWorldbookDepth);
+    const personalSpaceReplyContext = input.recallEntryPoint === 'chat_app' && !input.appPrompt && !input.homePhoneContext && !input.timelyByWorker
+        ? input.personalSpaceReplyContext ?? '' : '';
     let fullMessages: Array<{ role: string; content: any }> = [
         { role: 'system', content: systemPrompt },
         ...(notes?.history ?? messagesWithWorldbookDepth),
-        { role: 'system', content: (notes?.prompt ?? '') + memeBlock + volatileTail },
+        { role: 'system', content: (notes?.prompt ?? '') + memeBlock + personalSpaceReplyContext + volatileTail },
     ];
     if (bilingualActive) {
         fullMessages.push({
@@ -620,7 +626,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     }
     input.signal?.throwIfAborted();
 
-    if (!input.appPrompt || input.recallEntryPoint === 'home_3d') {
+    if (!personalSpaceReplyContext && (!input.appPrompt || input.recallEntryPoint === 'home_3d')) {
         const {homeVisitPrompt}=await import('./homeVisits');
         const visits=await homeVisitPrompt(char);
         if(visits)fullMessages.push({role:'system',content:visits});

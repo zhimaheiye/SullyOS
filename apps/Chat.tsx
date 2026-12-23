@@ -21,6 +21,7 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { planHtmlFormatRepair } from '../utils/htmlFormatRepair';
 import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
+import { getChatMessageRange, type ChatRangeOffer } from '../utils/chatMessageRange';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
@@ -29,7 +30,7 @@ import { processImageToBlob } from '../utils/file';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { ChatCircle, FadersHorizontal } from '@phosphor-icons/react';
+import { ArrowDown, ArrowUp, ChatCircle, FadersHorizontal } from '@phosphor-icons/react';
 import { generateDailyScheduleForChar, isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
@@ -52,7 +53,7 @@ import { buildStickerVisionMetadata, loadGlobalStickerVisionEnabled, readSticker
 import { isMcdActivatedInMessages, MCD_ACTIVATE_TRIGGER, MCD_DEACTIVATE_TRIGGER } from '../utils/mcdToolBridge';
 import { isLuckinConfigured } from '../utils/luckinMcpClient';
 import { isLuckinActivatedInMessages, LUCKIN_ACTIVATE_TRIGGER, LUCKIN_DEACTIVATE_TRIGGER } from '../utils/luckinToolBridge';
-import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import MessageItem, { isSelectableChatMessageBody, ThinkingChainBlock } from '../components/chat/MessageItem';
 import McdMiniApp from '../components/mcd/McdMiniApp';
 import LuckinMiniApp from '../components/luckin/LuckinMiniApp';
 import LuckinLocationModal from '../components/luckin/LuckinLocationModal';
@@ -175,7 +176,7 @@ const VRFeedDetail = React.lazy(() => import('./vrWorld/VRFeedDetail').then(m =>
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const playChatNotificationSound = useChatNotificationSound();
-    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, syncEmotionApiToAllCharacters, theme: baseOsTheme, openDateWithChar, openGroupChatFromRecent, chatLandingIntent, clearChatLandingIntent } = useOS();
+    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, syncEmotionApiToAllCharacters, theme: baseOsTheme, openDateWithChar, openGroupChatFromRecent, chatLandingIntent, clearChatLandingIntent, chatPanelLaunch, consumeChatPanelLaunch } = useOS();
     const openFriendPost = useCallback((postId: string) => {
         requestFriendInbox({ postId, returnToInbox: false });
         openApp(AppID.FriendFeed);
@@ -193,6 +194,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, []);
     const [messages, setMessages] = useState<Message[]>([]);
     const [chatView, setChatView] = useState<'conversation' | 'recent'>(() => chatLandingIntent === 'recent' ? 'recent' : 'conversation');
+    const [shortcutPanelSource, setShortcutPanelSource] = useState<typeof chatPanelLaunch>(null);
+    const inShortcutPanel = !homePhone && !!(chatPanelLaunch || shortcutPanelSource);
     const [vrFeed, setVrFeed] = useState<FeedTarget | null>(null);
     const openVRFeed = useCallback((message: Message, annotation?: FeedAnnotation) => {
         const owner = characters.find(c => c.id === message.charId);
@@ -209,13 +212,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         clearChatLandingIntent();
     }, [chatLandingIntent, clearChatLandingIntent]);
     useLayoutEffect(() => {
-        setChatViewSnapshot(true, chatView === 'conversation' ? activeCharacterId ?? null : null);
-    }, [chatView, activeCharacterId]);
+        setChatViewSnapshot(true, chatView === 'conversation' && !inShortcutPanel ? activeCharacterId ?? null : null);
+    }, [chatView, activeCharacterId, inShortcutPanel]);
     useLayoutEffect(() => () => setChatViewSnapshot(false, null), []);
     useEffect(() => {
-        if (chatView !== 'conversation' || !activeCharacterId) return;
+        if (chatView !== 'conversation' || !activeCharacterId || inShortcutPanel) return;
         clearUnread(activeCharacterId);
-    }, [chatView, activeCharacterId, clearUnread]);
+    }, [chatView, activeCharacterId, clearUnread, inShortcutPanel]);
     // Instant Push 路径："准备中"三个点 = 消息正在拼接+发送; 消失 = SSE POST 已排进
     // 浏览器网络栈. 页面关闭时会主动 abort SSE, 让 worker 尽量走 Web Push fallback。
     const [instantSendingActive, setInstantSendingActive] = useState(false);
@@ -381,12 +384,35 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Multi-Select State ---
     const [selectionMode, setSelectionMode] = useState(false);
+    const rangeScope = activeApp === AppID.Chat && chatView === 'conversation' && activeCharacterId && !homePhone && !inShortcutPanel
+        ? activeCharacterId : undefined;
+    const rangeScopeRef = useRef(rangeScope);
+    rangeScopeRef.current = rangeScope;
+    const preserveSelectionHistoryRef = useRef(false);
+    preserveSelectionHistoryRef.current = selectionMode && !!rangeScope;
     const [showHistoryCleanup, setShowHistoryCleanup] = useState(false);
     useEffect(() => setShowHistoryCleanup(false), [activeCharacterId]);
-    const [selectedMsgIds, setSelectedMsgIds] = useState<Set<number>>(new Set());
+    const [bodySelection, setBodySelection] = useState<{ ids: Set<number>; anchorId?: number; offer?: ChatRangeOffer }>(
+        () => ({ ids: new Set() }),
+    );
+    const selectedMsgIds = bodySelection.ids;
+    const setSelectedMsgIds = useCallback((ids: Set<number>) => {
+        setBodySelection({ ids, anchorId: Array.from(ids).at(-1) });
+    }, []);
     // 思维链是 metadata.thinkingChain，没有独立 id，所以用宿主消息 id 作为键，
     // 与 selectedMsgIds 并行存在 —— 只勾思维链时只清 metadata，宿主消息保留。
     const [selectedThinkingMsgIds, setSelectedThinkingMsgIds] = useState<Set<number>>(new Set());
+    const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+    const selectionScope = useMemo(() => ({ activeApp, chatView, activeCharacterId, home: !!homePhone, inShortcutPanel }),
+        [activeApp, chatView, activeCharacterId, !!homePhone, inShortcutPanel]);
+    const selectionScopeRef = useRef(selectionScope);
+    useLayoutEffect(() => {
+        selectionScopeRef.current = selectionScope;
+        setSelectionMode(false);
+        setSelectedMsgIds(new Set());
+        setSelectedThinkingMsgIds(new Set());
+        setConfirmBatchDelete(false);
+    }, [selectionScope, setSelectedMsgIds]);
 
     // --- Translation State (per-character) ---
     const [translationEnabled, setTranslationEnabled] = useState(() => {
@@ -420,10 +446,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     thinkingCharactersRef.current = characters;
     const thinkingContextRef = useRef({ char, memoryPalaceConfig, autoTranslateThinking });
     thinkingContextRef.current = { char, memoryPalaceConfig, autoTranslateThinking };
-    const translateThinking = useCallback(async (message: Message): Promise<string> => {
+    const translateThinking = useCallback(async (message: Message, force = false): Promise<string> => {
         const context = thinkingContextRef.current;
         const target = thinkingCharactersRef.current.find(item => item.id === message.charId) || context.char;
-        const result = await requestThinkingTranslation(message, context.memoryPalaceConfig, target);
+        const result = await requestThinkingTranslation(message, context.memoryPalaceConfig, target, force);
         if (thinkingMountedRef.current && activeCharIdRef.current === message.charId) {
             setThinkingTranslationErrors(previous => {
                 if (!previous[message.id]) return previous;
@@ -620,7 +646,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const setMessagesFromGen = useCallback((msgs: Message[]) => {
         if (msgs.some(m => m.charId && m.charId !== activeCharIdRef.current)) return;
         // 生成器只回传最近 200 条；阅读历史时按现有窗口重读，不能裁掉正在看的旧内容。
-        if (!followingLatestRef.current) {
+        if (preserveSelectionHistoryRef.current || !followingLatestRef.current) {
             void reloadMessagesRef.current?.(visibleCountRef.current);
             return;
         }
@@ -1281,7 +1307,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 即说明该角色的单聊消息已全部在手，此时把总数钳到实际可展示的条数。
             const exhausted = recent.length < fetchLimit;
             setTotalMsgCount(exhausted ? chatScopeMsgs.length : totalCount);
-            const retainedCount = followingLatestRef.current || keepFromId === undefined ? 0 : chatScopeMsgs.filter(m => m.id >= keepFromId).length;
+            const retainHistory = preserveSelectionHistoryRef.current || !followingLatestRef.current;
+            const retainedCount = retainHistory && keepFromId !== undefined ? chatScopeMsgs.filter(m => m.id >= keepFromId).length : 0;
             const nextMessages = chatScopeMsgs.slice(-Math.max(requestedVisibleCount, retainedCount));
             if (prepend) preservePrepend();
             if (nextMessages.length > requestedVisibleCount && keepFromId !== undefined) {
@@ -1402,7 +1429,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Auto-generate daily schedule (fire-and-forget on chat load)
     // 总开关关闭时完全跳过：不查询 DB、不调用副 API、不跑兜底
     useEffect(() => {
-        if (!char || !apiConfig.apiKey) return;
+        if (!char || !apiConfig.apiKey || inShortcutPanel) return;
         if (!isScheduleFeatureOn(char)) {
             setScheduleData(null);
             return;
@@ -1415,7 +1442,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setScheduleData(existing);
             }
         }).catch(() => {});
-    }, [activeCharacterId, char?.scheduleFeatureEnabled, char?.customTimezoneEnabled, char?.customTimezone, charDateKey]);
+    }, [activeCharacterId, char?.scheduleFeatureEnabled, char?.customTimezoneEnabled, char?.customTimezone, charDateKey, inShortcutPanel]);
 
     // 每次真正打开聊天设置时从角色持久化值重新初始化；避免用户在记忆宫殿页
     // 切换全自动模式后，隐藏着的 Chat 组件仍带着旧拉杆状态。
@@ -1726,7 +1753,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             ? messages.slice(-10).map(m => {
                 const sender = m.role === 'user' ? userProfile.name : char.name;
                 const isMedia = m.type === 'image' || m.type === 'emoji' || isImageValue(m.content);
-                const preview = isMedia
+                const preview = isMedia || m.metadata?.personalSpaceReply
                     ? buildReplySnapshotContent(m)
                     : m.content.substring(0, 100);
                 return `${sender}: ${preview}`;
@@ -2253,6 +2280,43 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
         }
     };
+
+    useLayoutEffect(() => {
+        if (!shortcutPanelSource) return;
+        const { charId, panel } = shortcutPanelSource;
+        if (activeApp !== AppID.Chat || chatView !== 'conversation' || activeCharacterId !== charId) {
+            if (panel === 'collaboration') {
+                setCollaborationOpen(false);
+                setCollaborationPreviewAssetId(null);
+            } else setFavoritesOpen(false);
+            setShortcutPanelSource(null);
+        } else if (panel === 'collaboration' ? !collaborationOpen : !favoritesOpen) {
+            setShortcutPanelSource(null);
+        }
+    }, [shortcutPanelSource, activeApp, chatView, activeCharacterId, collaborationOpen, favoritesOpen]);
+
+    useLayoutEffect(() => {
+        if (homePhone || activeApp !== AppID.Chat || !chatPanelLaunch) return;
+        const { charId, panel } = chatPanelLaunch;
+        if (activeCharacterId !== charId || char?.id !== charId) {
+            if (consumeChatPanelLaunch(chatPanelLaunch)) addToast('当前角色不可用，请重新选择聊天对象', 'info');
+            return;
+        }
+        if (chatView !== 'conversation') {
+            setChatView('conversation');
+            return;
+        }
+        if (!consumeChatPanelLaunch(chatPanelLaunch)) return;
+        setSelectionMode(false);
+        setModalType('none');
+        setCollaborationOpen(false);
+        setCollaborationPreviewAssetId(null);
+        setFavoritesOpen(false);
+        setShortcutPanelSource(chatPanelLaunch);
+        handlePanelAction(panel);
+    // Apply a consumed intent once using the original chat panel action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chatPanelLaunch, activeApp, !!homePhone, activeCharacterId, char?.id, chatView]);
 
     // 当前会话麦请求是否激活 (从消息历史推导, 无新存储)
     const mcdActivated = useMemo(() => isMcdActivatedInMessages(messages), [messages]);
@@ -3465,6 +3529,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // --- Batch Selection ---
     const handleEnterSelectionMode = () => {
         if (selectedMessage) {
+            if (rangeScope) pauseFollowing();
+            setConfirmBatchDelete(false);
             setSelectedMsgIds(new Set([selectedMessage.id]));
             setSelectionMode(true);
             setModalType('none');
@@ -3473,15 +3539,22 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const toggleMessageSelection = useCallback((id: number) => {
-        setSelectedMsgIds(prev => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
+        const scope = rangeScopeRef.current;
+        setBodySelection(current => {
+            const ids = new Set(current.ids);
+            if (ids.delete(id)) {
+                const anchorId = current.anchorId === id ? Array.from(ids).at(-1) : current.anchorId;
+                return { ids, anchorId };
+            }
+            ids.add(id);
+            const offer = scope && current.anchorId !== undefined && current.ids.has(current.anchorId)
+                ? { anchorId: current.anchorId, targetId: id, scope } : undefined;
+            return { ids, anchorId: id, offer };
         });
     }, []);
 
     const toggleThinkingSelection = useCallback((id: number) => {
+        setBodySelection(current => current.offer ? { ...current, offer: undefined } : current);
         setSelectedThinkingMsgIds(prev => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id);
@@ -3497,22 +3570,26 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, []);
 
     const handleBatchDelete = async () => {
-        const msgIdsToDelete = new Set<number>(selectedMsgIds);
+        setConfirmBatchDelete(false);
+        if (!selectionMode || !confirmBatchDelete || selectionScopeRef.current !== selectionScope) return;
+        const scopedMessages = messages.filter(message => message.charId === activeCharacterId);
+        const selectedHere = new Set(scopedMessages.map(message => message.id));
+        const msgIdsToDelete = new Set([...selectedMsgIds].filter(id => selectedHere.has(id)));
         // 思维链单独勾选、但宿主消息没选 -> 只清 metadata.thinkingChain，保留消息
         const thinkingIdsToClear = new Set<number>();
         selectedThinkingMsgIds.forEach(id => {
-            if (!msgIdsToDelete.has(id)) thinkingIdsToClear.add(id);
+            if (selectedHere.has(id) && !msgIdsToDelete.has(id)) thinkingIdsToClear.add(id);
         });
         if (msgIdsToDelete.size === 0 && thinkingIdsToClear.size === 0) return;
 
         // 删消息时，如果它身上的思维链没被勾选，就尝试迁移到同一轮里下一条 assistant 消息上，
         // 让"只想删第一条输出，但想留思维链"成立
-        const sorted = [...messages].sort((a, b) => a.id - b.id);
+        const sorted = [...scopedMessages].sort((a, b) => a.id - b.id);
         const idxById = new Map<number, number>();
         sorted.forEach((m, i) => idxById.set(m.id, i));
         const migrations: { targetId: number; chain: string }[] = [];
         msgIdsToDelete.forEach(id => {
-            const msg = messages.find(x => x.id === id);
+            const msg = scopedMessages.find(x => x.id === id);
             const chain = msg?.metadata?.thinkingChain;
             if (!msg || !chain) return;
             if (selectedThinkingMsgIds.has(id)) return; // 用户主动连思维链一起删
@@ -3546,6 +3623,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             discardVoiceForMessages(ids);
         }
 
+        if (selectionScopeRef.current !== selectionScope) return;
         const migMap = new Map(migrations.map(m => [m.targetId, m.chain]));
         setMessages(prev => prev
             .filter(m => !msgIdsToDelete.has(m.id))
@@ -4011,6 +4089,29 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         () => messages.filter(message => isVisibleChatMessage(message, !!char?.hideSystemLogs)),
         [messages, char?.id, char?.hideSystemLogs],
     );
+    const canRangeSelect = useCallback((message: Message) => (
+        message.charId === activeCharacterId && isSelectableChatMessageBody(message, {
+            hasVoice: !!voiceDataMap[message.id]?.url || voiceLoading.has(message.id),
+            translationExpanded: translationEnabled && message.type === 'text'
+                && message.role === 'assistant' && translationExpanded,
+            showingTarget: showingTargetIds.has(message.id),
+        })
+    ), [activeCharacterId, voiceDataMap, voiceLoading, translationEnabled, translationExpanded, showingTargetIds]);
+    const rangeOffer = selectionMode && bodySelection.offer?.scope === rangeScope ? bodySelection.offer : undefined;
+    const messageRange = useMemo(
+        () => rangeOffer && getChatMessageRange(chatDisplayMessages, rangeOffer, selectedMsgIds, canRangeSelect),
+        [rangeOffer, chatDisplayMessages, selectedMsgIds, canRangeSelect],
+    );
+    const confirmMessageRange = () => {
+        setBodySelection(current => {
+            if (!rangeOffer || current.offer !== rangeOffer || rangeOffer.scope !== rangeScopeRef.current) return current;
+            const range = getChatMessageRange(chatDisplayMessages, rangeOffer, current.ids, canRangeSelect);
+            return {
+                ids: range ? new Set([...current.ids, ...range.ids]) : current.ids,
+                anchorId: current.anchorId,
+            };
+        });
+    };
 
     useEffect(() => {
         if (windowedFocusMsgId !== null) historyWindowTotalRef.current = chatDisplayMessages.length;
@@ -4116,7 +4217,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         conversationId: activeCharacterId || null,
         active: (activeApp === AppID.Chat || !!homePhone) && !!char,
         blocked: isInputFocused || !!input.trim() || showPanel !== 'none' || modalType !== 'none'
-            || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || favoritesOpen
+            || inShortcutPanel || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || favoritesOpen
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
             || mcdAppOpen || luckinAppOpen || showForwardModal,
         generating: replyUiTyping,
@@ -4436,6 +4537,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 if (animatingIds.has(m.id)) setAnimatingIds(prev => { const next = new Set(prev); next.delete(m.id); return next; });
                             }}
                         >
+                        {messageRange && rangeOffer?.targetId === m.id && (
+                            <div className="pointer-events-none sticky top-1 z-30 mb-1 flex pl-3">
+                                <button
+                                    type="button"
+                                    aria-label={messageRange.direction === 'up' ? '向上选择到这里' : '向下选择到这里'}
+                                    className="pointer-events-auto inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 !bg-white px-3 py-1 text-xs font-semibold !text-slate-800 shadow-md active:!bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    onClick={confirmMessageRange}
+                                >
+                                    {messageRange.direction === 'up' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}
+                                    选择到这里
+                                </button>
+                            </div>
+                        )}
                         <MessageItem
                             onOpenVRFeed={homePhone ? undefined : openVRFeed}
                             msg={m}
@@ -4690,7 +4804,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     screenCaptureAvailable={screenCaptureAvailable}
                     screenCaptureActive={screenCaptureActive}
                     onToggleScreenCapture={() => void toggleScreenCapture()}
-                    onDeleteSelected={handleBatchDelete}
+                    onDeleteSelected={() => setConfirmBatchDelete(true)}
                     onForwardSelected={handleForwardSelected}
                     onFavoriteSelected={handleFavoriteSelected}
                     favoriteSelectedCount={messages.filter(message => message.charId === char?.id && selectedMsgIds.has(message.id)).length}
@@ -4842,6 +4956,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
             {showHistoryCleanup && <ChatHistoryCleanupModal key={`history-cleanup:${char.id}`} character={char} onClose={() => setShowHistoryCleanup(false)} onDeleted={handleHistoryCleanupDone} />}
             {emojiExport && <EmojiExportDialog {...emojiExport} onClose={() => setEmojiExport(null)} />}
+            <ConfirmDialog isOpen={selectionMode && confirmBatchDelete}
+                title="确认删除所选内容？"
+                message={`已选 ${selectedMsgIds.size} 条消息和 ${selectedThinkingMsgIds.size} 条心象。删除消息会一并清除关联的合成语音。删除后无法恢复。`}
+                confirmText="确认删除" variant="danger"
+                onConfirm={handleBatchDelete} onCancel={() => setConfirmBatchDelete(false)} />
             <ConfirmDialog isOpen={linkCardQuestion !== null}
                 title={linkCardQuestion === 'xhsCards' ? '小红书链接解析' : '分享链接解析'}
                 message="检测到分享链接，要关闭自动转卡片吗？关闭后，本条及之后的链接会按原文发送，方便角色用你配置的 MCP 读取。保留卡片也会带上原链接。两类解析可在加号 → 设置中分别调整。"

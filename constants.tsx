@@ -1,6 +1,7 @@
 import { BookOpenUser, Plant, Sticker } from '@phosphor-icons/react';
 import wishVaultIcon from './apps/wishVault/icon.svg';
 import React from 'react';
+import personalSpaceIcon from './apps/personalSpace.svg';
 import BibiIcon from './components/os/BibiIcon';
 import { AppConfig, AppID } from './types';
 import {
@@ -108,6 +109,7 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   Teahouse: ({ className }) => <span className={className} aria-hidden>♨</span>,
   CharacterCardWorkbench: ({ className }) => <span className={className} aria-hidden>✎</span>,
   TimeCapsule: ({ className }) => <HourglassMedium className={className} weight="regular" />,
+  PersonalSpace: ({ className }) => <img src={personalSpaceIcon} className={className} alt="" />,
   Xiaoyuzhou: ({ className }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10" ry="3.5" transform="rotate(-28 12 12)"/></svg>,
   SideStoryBatch: ({ className }) => <PenNib className={className} weight="regular" />,
   HtmlCreationBatch: ({ className }) => <FileCode className={className} weight="regular" />,
@@ -131,6 +133,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.Call, name: '电话', icon: 'Call', color: 'emerald' },
   { id: AppID.GroupChat, name: '群聊', icon: 'GroupChat', color: 'violet' },
   { id: AppID.Room, name: '小小窝', icon: 'Room', color: 'rose' },
+  { id: AppID.PERSONAL_SPACE, name: '个人空间', icon: 'PersonalSpace', color: 'emerald' },
   // 家园不再做独立桌面图标，改从「小小窝 · 像素家园」里进入（openApp(AppID.WorldHome) 仍可渲染）
   // { id: AppID.WorldHome, name: '家园', icon: 'WorldHome', color: 'emerald' },
   { id: AppID.CheckPhone, name: '查手机', icon: 'CheckPhone', color: 'slate' },

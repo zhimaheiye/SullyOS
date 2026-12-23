@@ -24,7 +24,22 @@ export type WorkbenchQuestion = MaterialVersion & {
     text: string; reason: string; kind: 'fact' | 'clarify' | 'hypothesis';
     quote?: string;
     answer: string; status: 'open' | 'answered' | 'skipped' | 'blank';
+    answerSource?: { mode: 'spoken' | 'inner'; edited: boolean };
 };
+
+function validAnswerSource(source: unknown): source is NonNullable<WorkbenchQuestion['answerSource']> {
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return false;
+    const fields = source as Record<string, unknown>;
+    return (fields.mode === 'spoken' || fields.mode === 'inner') && typeof fields.edited === 'boolean'
+        && Object.keys(fields).every(key => key === 'mode' || key === 'edited');
+}
+
+export function workbenchAnswerSourceLabel(source?: WorkbenchQuestion['answerSource']): string {
+    if (!validAnswerSource(source)) return '';
+    const label = source.mode === 'spoken' ? '本人作答' : '内心作答';
+    return source.edited ? `${label} · 作者编辑` : label;
+}
+
 export type QuestionBatch = { id: string; direction: string; basis: string; questions: WorkbenchQuestion[] };
 type WorkbenchTurn = { id: string; role: 'user' | 'assistant'; text: string; candidateStatus?: 'pending' | 'replaced' | 'discarded' | 'applied' | 'undone' };
 export type WorkbenchCandidate = {
@@ -79,12 +94,14 @@ export function workbenchMaterials(workspace: Workbench) {
         ...workspace.events.map(event => ({
             ref: { kind: 'event' as const, id: event.id, version: event.version },
             title: event.title, text: event.text, included: event.includedVersion === event.version,
+            answerSource: undefined,
         })),
         ...workspace.questions.flatMap(batch => batch.questions.filter(question => question.status === 'answered')
             .map(question => ({
                 ref: { kind: 'answer' as const, id: question.id, version: question.version },
                 title: question.text, text: question.answer, kind: question.kind,
                 included: question.includedVersion === question.version,
+                answerSource: question.answerSource,
             }))),
     ];
 }
@@ -178,7 +195,8 @@ export function restoreWorkbench(row: Workbench): Workbench | undefined {
         || !Array.isArray(row.events) || !row.events.every(event => typeof event?.title === 'string' && typeof event.text === 'string')
         || !Array.isArray(row.turns) || !row.turns.every(turn => typeof turn?.text === 'string')
         || !Array.isArray(row.questions) || !row.questions.every(batch => Array.isArray(batch?.questions)
-            && batch.questions.every(question => typeof question?.text === 'string' && typeof question.answer === 'string'))) return;
+            && batch.questions.every(question => typeof question?.text === 'string' && typeof question.answer === 'string'
+                && (question.answerSource === undefined || validAnswerSource(question.answerSource))))) return;
     if (row.cardDraft && cardFields.some(field => typeof row.cardDraft?.base?.[field] !== 'string'
         || typeof row.cardDraft?.text?.[field] !== 'string')) return;
     const candidate = row.candidate;

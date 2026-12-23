@@ -56,6 +56,7 @@ export const SELF_SAFE_AREA_APPS: ReadonlySet<AppID> = new Set<AppID>([
     AppID.CommunityCommittee,
     AppID.TaskWorkshop,
     AppID.TimeCapsule,
+    AppID.PERSONAL_SPACE,
     AppID.Teahouse,
     AppID.CharacterCardWorkbench,
     AppID.MySchedule,

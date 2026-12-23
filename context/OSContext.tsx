@@ -59,7 +59,10 @@ import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
 import { writeV2Backup, openLegacyBackup, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import { externalizeVoiceMessageBlob, isSongAudioAssetId, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
+import { portablePersonalSpaceRecord } from '../utils/personalSpaceTypes';
+import { isSpaceMediaId, referencedSpaceMedia, matchesSpaceMediaReference, spaceMediaReferenceLocation } from '../utils/personalSpace/media';
 import { exportPortableLocalSettings } from '../utils/portableLocalSettings';
+import { cancelNavigationShortcuts } from '../utils/navigationShortcutLaunch';
 import { collectSystemModelIds, restoreSystemModelFiles, systemModelPath } from '../utils/systemModelFiles';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
@@ -342,6 +345,8 @@ const normalizeMemoryPalaceConfig = (value?: Partial<MemoryPalaceGlobalConfig> |
  *  云端未确认时保留本地；已受理但未完成的操作由云端继续。 */
 export type DeleteCharacterResult = { status: 'deleted'; cloudPending?: boolean; cloudUnconfirmed?: boolean } | { status: 'cloud-cleanup-failed' };
 export type GroupChatLaunchIntent = { groupId: string; origin: 'recent-conversations' } | null;
+type ChatPanel = 'collaboration' | 'favorites';
+type ChatPanelLaunch = { charId: string; panel: ChatPanel };
 
 /**
  * resetSystem 的结果。
@@ -432,6 +437,9 @@ interface OSContextType {
   openGroupChatFromRecent: (groupId: string) => void;
   clearGroupChatLaunchIntent: () => void;
   chatLandingIntent: 'recent' | null;
+  openChatPanel: (charId: string, panel: ChatPanel) => void;
+  chatPanelLaunch: ChatPanelLaunch | null;
+  consumeChatPanelLaunch: (intent: ChatPanelLaunch) => boolean;
   returnToRecentConversations: () => void;
   clearChatLandingIntent: () => void;
 
@@ -909,10 +917,32 @@ export const OSPreviewProvider = OSContext.Provider;
 
 export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // ... (State declarations same as before) ...
-  const [activeApp, setActiveApp] = useState<AppID>(AppID.Launcher);
+  const [activeApp, setActiveAppState] = useState<AppID>(AppID.Launcher);
+  const [chatPanelLaunch, setChatPanelLaunch] = useState<ChatPanelLaunch | null>(null);
+  const chatPanelLaunchRef = useRef<ChatPanelLaunch | null>(null);
+  const clearChatPanelLaunch = useCallback(() => {
+    chatPanelLaunchRef.current = null;
+    setChatPanelLaunch(null);
+  }, []);
+  const consumeChatPanelLaunch = useCallback((intent: ChatPanelLaunch) => {
+    if (chatPanelLaunchRef.current !== intent) return false;
+    clearChatPanelLaunch();
+    return true;
+  }, [clearChatPanelLaunch]);
+  const setActiveApp = useCallback((next: AppID) => {
+    cancelNavigationShortcuts(next);
+    clearChatPanelLaunch();
+    setActiveAppState(next);
+  }, [clearChatPanelLaunch]);
   const [theme, setTheme] = useState<OSTheme>(defaultTheme);
   const [apiConfig, setApiConfig] = useState<APIConfig>(defaultApiConfig);
   const [isLocked, setIsLocked] = useState(true);
+  useEffect(() => {
+    if (isLocked) {
+      cancelNavigationShortcuts();
+      clearChatPanelLaunch();
+    }
+  }, [isLocked, clearChatPanelLaunch]);
   
   const getRealTime = (): VirtualTime => {
       const now = new Date();
@@ -984,6 +1014,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [groups, setGroups] = useState<GroupProfile[]>([]);
   const [groupChatLaunchIntent, setGroupChatLaunchIntent] = useState<GroupChatLaunchIntent>(null);
   const [chatLandingIntent, setChatLandingIntent] = useState<'recent' | null>(null);
+  useEffect(() => {
+    if (chatPanelLaunch && (activeApp !== AppID.Chat || activeCharacterId !== chatPanelLaunch.charId)) {
+      consumeChatPanelLaunch(chatPanelLaunch);
+    }
+  }, [activeApp, activeCharacterId, chatPanelLaunch, consumeChatPanelLaunch]);
   const [characterGroups, setCharacterGroups] = useState<CharacterGroup[]>([]);
   const [worldbooks, setWorldbooks] = useState<Worldbook[]>([]); 
   const [novels, setNovels] = useState<NovelBook[]>([]); // New
@@ -3997,6 +4032,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'heart_sync', 'debate_sessions', 'life_replay', 'community_committee', 'task_workshop',
               'podcast_records', 'time_capsule', 'character_card_workbench', 'new_year_courtyard',
               'mind_station_records', 'wish_vault_records', 'reading_room', 'goods_works',
+              'personal_space',
               'my_schedule',
               // 家园（同世界观多角色大世界）——世界定义 + 演绎历史。导入端早已支持恢复
               // （worldHomeLocal 本机配置也已随导出带走），但这两个 store 之前漏在清单外，
@@ -4425,6 +4461,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               reading_room: 'readingRoomRecords',
               goods_works: 'goodsWorks',
               time_capsule: 'timeCapsuleRecords',
+              personal_space: 'personalSpaceRecords',
               character_card_workbench: 'characterCardWorkbenches',
               new_year_courtyard: 'newYearCourtyardSessions',
               my_schedule: 'myScheduleRecords',
@@ -4444,6 +4481,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const companionVoiceAssetIdsForBackup = new Set<string>();
           const modelAssetIdsForBackup = new Set<string>();
           const savedSongAudio = new Map<string, string>();
+          const spaceMedia = mode === 'text_only' ? new Map() : referencedSpaceMedia(await import('../utils/personalSpace/store').then(store => store.listSpaces()));
           if (mode !== 'text_only') {
               for (const song of await DB.getAllSongs()) {
                   const id = song.audio?.assetKey;
@@ -4481,8 +4519,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
-                      onSerialized: collectSerialized,
+                      onSerialized: storeName === 'personal_space' ? undefined : collectSerialized,
                       transform: (item, index) => {
+                          if (storeName === 'personal_space') return portablePersonalSpaceRecord(item);
                           if (storeName === 'mind_station_records') return portableStationRecord(item);
                           if (mode === 'media_only' && (storeName === 'reading_room' || storeName === 'goods_works')) {
                               const patch = studioMediaPatch(storeName, item);
@@ -4500,6 +4539,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (storeName === 'assets') {
                               const id = item?.id;
                               if (mode === 'text_only') return exportActivityTextAsset(item);
+                              if (isSpaceMediaId(id)) {
+                                  const ref = spaceMedia.get(id);
+                                  if (!ref || !matchesSpaceMediaReference(item, ref)) return undefined;
+                                  spaceMedia.delete(id);
+                              }
                               if (typeof id === 'string' && isSongAudioAssetId(id)) {
                                   if (!savedSongAudio.has(id) || !(item.data?.blob instanceof Blob)) return undefined;
                                   savedSongAudio.delete(id);
@@ -4595,6 +4639,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
 
           // 进度条停在 70% 让用户看到接下来的"压缩中 X%"实际推进，而不是卡在 95% 干等。
+          for (const [id, ref] of spaceMedia) missingAssets.push({ id, locations: [spaceMediaReferenceLocation(ref)] });
           // ZIP 逐文件压缩，统一 level 6；媒体原字节 STORE。
           setSysOperation({ status: 'processing', message: '正在生成压缩包...', progress: 70 });
           exportTrace.step('写出分片');
@@ -5375,8 +5420,24 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const openApp = (appId: AppID) => {
     // 有挂起的见面时，不管从哪个入口打开见面都回到它：当前角色和见面一起切回去，
     // 同一次渲染里生效，DateApp 挂载第一帧就是那个角色。
-    if (appId === AppID.Date && suspendedDateRef.current) setActiveCharacterId(suspendedDateRef.current.charId);
+    if (appId === AppID.Date && suspendedDateRef.current) {
+      cancelNavigationShortcuts();
+      setActiveCharacterId(suspendedDateRef.current.charId);
+    }
+    if (appId === AppID.Call && suspendedCallRef.current) cancelNavigationShortcuts();
     setActiveApp(appId);
+  };
+  const openChatPanel = (charId: string, panel: ChatPanel) => {
+    if (isLocked || !characters.some(character => character.id === charId)) {
+      addToast('当前角色不可用，请重新选择聊天对象', 'info');
+      return;
+    }
+    openApp(AppID.Chat);
+    setActiveCharacterId(charId);
+    setChatLandingIntent(null);
+    const intent = { charId, panel };
+    chatPanelLaunchRef.current = intent;
+    setChatPanelLaunch(intent);
   };
   const closeApp = () => setActiveApp(AppID.Launcher);
   const openGroupChatFromRecent = (groupId: string) => {
@@ -5492,6 +5553,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     openGroupChatFromRecent,
     clearGroupChatLaunchIntent,
     chatLandingIntent,
+    openChatPanel,
+    chatPanelLaunch,
+    consumeChatPanelLaunch,
     returnToRecentConversations,
     clearChatLandingIntent,
     userProfile,

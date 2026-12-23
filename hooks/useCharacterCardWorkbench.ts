@@ -5,14 +5,30 @@ import { withCreationRunLock } from '../utils/creationRunLock';
 import { isManualRelayEnabled } from '../utils/manualModelRelay';
 import { apiDiagnosticErrorSummary, settleApiDiagnostic } from '../utils/apiCallDiagnostics';
 import { requestWorkbench, readWorkbenchDigest, readWorkbenchProposal, readWorkbenchQuestions, type WorkbenchRequest } from '../utils/characterCardWorkbench';
+import { requestWorkbenchAnswer } from '../utils/characterCardWorkbenchAnswer';
+import { describeDialogueApi, resolveDialogueApi } from '../utils/characterApi';
 import { acceptWorkbenchDigest, restoreWorkbenchStage } from '../utils/characterCardWorkbenchDigest';
-import { adoptWorkbenchCandidate, announceWorkbenchCharacter, candidateConflict, emptyWorkbench, readCardText, saveWorkbenchCard, undoWorkbenchAdoption, WORKBENCH_TARGET_KEY, type Workbench } from '../utils/characterCardWorkbenchModel';
+import { adoptWorkbenchCandidate, announceWorkbenchCharacter, candidateConflict, emptyWorkbench, readCardText, saveWorkbenchCard, undoWorkbenchAdoption, WORKBENCH_TARGET_KEY, type CardText, type Workbench } from '../utils/characterCardWorkbenchModel';
 import { useSavedWorkbenchCard } from './useSavedWorkbenchCard';
 
 type Session = { workspace: Workbench; revision: string | null; dirty: boolean; pending: Promise<boolean> };
+type AnswerMode = 'spoken' | 'inner';
+type AnswerPreview = { mode: AnswerMode; original: string; text: string; base: CardText; editing: boolean };
+type AnswerSession = {
+    id: string; session: Session; batchId: string; questionId: string; version: string;
+    choosing: boolean; attempt?: AnswerMode; requestBase?: CardText; preview?: AnswerPreview; replacing: boolean; error?: string;
+    pendingSwitch?: { batchId: string; questionId: string; version: string };
+};
 const message = (error: unknown) => error instanceof Error ? error.message : '本次操作未完成';
+const sameCard = (a: CardText, b: CardText) => a.systemPrompt === b.systemPrompt && a.worldview === b.worldview;
+const activeBatch = (workspace: Workbench) => workspace.questions.find(row => row.id === workspace.activeQuestions) ?? workspace.questions.at(-1);
+const answerQuestion = (workspace: Workbench, target: Pick<AnswerSession, 'batchId' | 'questionId' | 'version'>) => {
+    return workspace.questions.find(row => row.id === target.batchId)?.questions.find(row => row.id === target.questionId && row.version === target.version);
+};
 
-export function useCharacterCardWorkbench(input: { enabled: boolean; characters: CharacterProfile[]; api: APIConfig }) {
+export function useCharacterCardWorkbench(input: {
+    enabled: boolean; characters: CharacterProfile[]; api: APIConfig;
+}) {
     const [targetId, setTargetId] = useState(() => {
         try { return localStorage.getItem(WORKBENCH_TARGET_KEY) || ''; } catch { return ''; }
     });
@@ -23,18 +39,29 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
     const [partial, setPartial] = useState('');
     const [unsaved, setUnsaved] = useState(false);
     const [saveFailed, setSaveFailed] = useState(false);
+    const [answer, setAnswer] = useState<AnswerSession>();
     const sessions = useRef(new Map<string, Session>());
     const selected = useRef<Session>();
     const runner = useRef<AbortController>();
+    const answerRunner = useRef<AbortController>();
+    const answerRef = useRef<AnswerSession>();
     const adoptionLock = useRef(false);
     const alive = useRef(false);
     const latest = useRef(input);
     latest.current = input;
 
     const stop = () => runner.current?.abort();
+    const publishAnswer = (value: AnswerSession | undefined) => {
+        answerRef.current = value;
+        if (alive.current) setAnswer(value);
+    };
+    const dismissAnswer = () => {
+        answerRunner.current?.abort();
+        publishAnswer(undefined);
+    };
     useEffect(() => {
         alive.current = true;
-        return () => { alive.current = false; stop(); };
+        return () => { alive.current = false; dismissAnswer(); stop(); };
     }, []);
 
     const publish = (session: Session) => {
@@ -71,6 +98,8 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
     };
     const change = (session: Session, edit: (current: Workbench) => Workbench) => {
         session.workspace = edit(session.workspace);
+        const currentAnswer = answerRef.current;
+        if (currentAnswer?.session === session && !answerQuestion(session.workspace, currentAnswer)) dismissAnswer();
         session.dirty = true;
         publish(session);
         return persist(session);
@@ -106,9 +135,18 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
         return () => { active = false; };
     }, [targetId, allowed, input.enabled]);
 
-    useEffect(() => { stop(); }, [input.enabled, targetId, allowed]);
+    useEffect(() => { dismissAnswer(); stop(); }, [input.enabled, targetId, allowed]);
+    useEffect(() => {
+        const target = answerRef.current;
+        const base = target?.requestBase ?? target?.preview?.base;
+        if (base && card.current && !sameCard(base, card.current)) {
+            dismissAnswer();
+            setNotice('正式卡已更新，请根据最新人设重新让 TA 回答');
+        }
+    }, [card.current?.systemPrompt, card.current?.worldview]);
     useEffect(() => {
         const invalidate = () => {
+            dismissAnswer();
             stop();
             selected.current = undefined;
             sessions.current.clear();
@@ -124,6 +162,7 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
 
     const select = (id: string) => {
         if (adoptionLock.current || id === targetId) return;
+        dismissAnswer();
         stop();
         selected.current = undefined;
         setNotice('');
@@ -141,6 +180,7 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
             await session.pending;
             const stored = await DB.getCharacterWorkbench(session.workspace.charId);
             if (selected.current !== session || !latest.current.enabled) return;
+            dismissAnswer();
             const value = stored ?? emptyWorkbench(session.workspace.charId);
             session.workspace = value;
             session.revision = value.revision;
@@ -150,6 +190,150 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
             publish(session);
         } catch (error) {
             if (selected.current === session) setNotice(message(error));
+        } finally {
+            adoptionLock.current = false;
+            if (alive.current) setApplying(false);
+        }
+    };
+
+    const isAnswerCurrent = (target: AnswerSession) => alive.current && latest.current.enabled
+        && answerRef.current?.id === target.id && selected.current === target.session
+        && latest.current.characters.some(char => char.id === target.session.workspace.charId)
+        && !!answerQuestion(target.session.workspace, target);
+
+    const openAnswer = (batchId: string, questionId: string, version: string, discardPrevious = false) => {
+        const session = selected.current;
+        if (!session || !latest.current.enabled || adoptionLock.current || (runner.current && !answerRunner.current)) return;
+        if (session.workspace.cardDraft) { setNotice('请先保存正式卡手动稿或放弃手动稿，再让 TA 回答'); return; }
+        if (activeBatch(session.workspace)?.id !== batchId) return;
+        const target: AnswerSession = { id: crypto.randomUUID(), session,
+            batchId, questionId, version, choosing: true, replacing: false };
+        if (!answerQuestion(session.workspace, target)) return;
+        const previous = answerRef.current;
+        if (previous && isAnswerCurrent(previous)) {
+            if (previous.batchId === batchId && previous.questionId === questionId) return;
+            if ((previous.preview || previous.attempt) && !discardPrevious) {
+                publishAnswer({ ...previous, pendingSwitch: { batchId, questionId, version } });
+                return;
+            }
+            if (discardPrevious && (previous.pendingSwitch?.batchId !== batchId || previous.pendingSwitch?.questionId !== questionId
+                || previous.pendingSwitch?.version !== version)) return;
+        }
+        dismissAnswer();
+        publishAnswer(target);
+    };
+
+    const updateAnswer = (id: string, apply: (current: AnswerSession) => AnswerSession) => {
+        const current = answerRef.current;
+        if (current?.id === id && isAnswerCurrent(current) && !adoptionLock.current) publishAnswer(apply(current));
+    };
+
+    const askAnswer = async (id: string, mode: AnswerMode) => {
+        const target = answerRef.current;
+        if (!target || target.id !== id || !isAnswerCurrent(target) || runner.current || adoptionLock.current
+            || activeBatch(target.session.workspace)?.id !== target.batchId || !target.choosing) return;
+        if (target.session.workspace.cardDraft) { setNotice('请先保存正式卡手动稿或放弃手动稿，再让 TA 回答'); return; }
+        const question = answerQuestion(target.session.workspace, target);
+        if (!question) return;
+        const source = latest.current;
+        const controller = new AbortController();
+        runner.current = controller;
+        answerRunner.current = controller;
+        const relay = isManualRelayEnabled();
+        const check = () => {
+            controller.signal.throwIfAborted();
+            if (!isAnswerCurrent(target)) throw new DOMException('作答已中断', 'AbortError');
+        };
+        publishAnswer({ ...target, attempt: mode, choosing: false, replacing: false, pendingSwitch: undefined, error: undefined });
+        setBusy(true);
+        setNotice('');
+        setPartial('');
+        try {
+            await withCreationRunLock(`card-workbench:${target.session.workspace.charId}`, controller.signal, async () => {
+                const character = await DB.getCharacter(target.session.workspace.charId);
+                check();
+                if (!character) throw Error('角色已删除');
+                const base = readCardText(character);
+                if (latest.current.api !== source.api || isManualRelayEnabled() !== relay) throw Error('生成来源已更改，请重新发送');
+                const model = resolveDialogueApi(source.api, character);
+                const destination = relay ? '手动外部接力（由你自行复制）' : describeDialogueApi(model);
+                const rotationHint = !relay && !character.dialogueApi ? '\n如启用主 API 轮询，将按你的主 API 配置使用渠道。' : '';
+                if (!window.confirm(`确定让 ${character.name} ${mode === 'inner' ? '内心作答' : '本人作答'}？
+本次将提供角色名、正式卡设定与世界观、当前问题和作答形式。
+使用：${destination}${rotationHint}`)) {
+                    updateAnswer(id, current => ({ ...current, attempt: undefined, choosing: true, requestBase: undefined }));
+                    return;
+                }
+                check();
+                updateAnswer(id, current => ({ ...current, requestBase: base }));
+                const text = await requestWorkbenchAnswer({ character, question: question.text, mode, api: source.api,
+                    signal: controller.signal });
+                check();
+                const saved = await DB.getCharacter(character.id);
+                if (!saved || !sameCard(base, readCardText(saved))) throw Error('正式卡已更新，请按最新人设重新作答');
+                if (!text.trim() || text.length > 12_000) throw Error('回答为空或超出 12000 字，请重新生成');
+                updateAnswer(id, current => ({ ...current, attempt: undefined, requestBase: undefined,
+                    preview: { mode, original: text, text, base, editing: false }, error: undefined }));
+            });
+        } catch (error) {
+            const cancelled = controller.signal.aborted || error instanceof Error && error.name === 'AbortError';
+            if (!cancelled) console.error('[CharacterCardWorkbench] 问卷作答失败', error);
+            updateAnswer(id, current => ({ ...current, attempt: undefined, requestBase: undefined, choosing: true,
+                error: cancelled ? '已停止本次作答' : apiDiagnosticErrorSummary(error) || message(error) }));
+        } finally {
+            if (answerRunner.current === controller) answerRunner.current = undefined;
+            if (runner.current === controller) {
+                runner.current = undefined;
+                if (alive.current) setBusy(false);
+            }
+        }
+    };
+
+    const acceptAnswer = async (id: string, replace = false) => {
+        const target = answerRef.current;
+        const preview = target?.preview;
+        if (!target || target.id !== id || !isAnswerCurrent(target) || !preview || target.choosing || runner.current || adoptionLock.current
+            || activeBatch(target.session.workspace)?.id !== target.batchId) return;
+        const text = preview.text;
+        if (!text.trim() || text.length > 12_000) return;
+        const session = target.session;
+        const question = answerQuestion(session.workspace, target);
+        if (!question) return;
+        if ((question.answer || question.status === 'answered') && !replace) {
+            publishAnswer({ ...target, replacing: true });
+            return;
+        }
+        if (replace && !target.replacing) return;
+        adoptionLock.current = true;
+        setApplying(true);
+        setNotice('');
+        try {
+            if (!await persist(session)) throw Error('当前工作区保存失败，请重试保存后再采纳');
+            if (!isAnswerCurrent(target)) return;
+            const saved = await DB.transactCharacterWorkbench(session.workspace.charId, session.revision, (state, character) => {
+                if (!isAnswerCurrent(target)) throw new DOMException('作答已关闭', 'AbortError');
+                if (!sameCard(preview.base, readCardText(character))) throw Error('正式卡已更新，请按最新人设重新作答');
+                if (!answerQuestion(state, target)) throw Error('原回答或问题已变化，请重新打开该题');
+                return { workspace: { ...state, questions: state.questions.map(batch => batch.id === target.batchId
+                    ? { ...batch, questions: batch.questions.map(row => row.id === target.questionId
+                        ? { ...row, answer: text, status: 'answered' as const, version: crypto.randomUUID(),
+                            answerSource: { mode: preview.mode, edited: text !== preview.original } }
+                        : row) } : batch) } };
+            });
+            session.workspace = saved.workspace;
+            session.revision = saved.workspace.revision;
+            publish(session);
+            if (answerRef.current?.id === id) dismissAnswer();
+            if (alive.current && selected.current === session && latest.current.enabled) setNotice('回答已采纳，可用于完善角色');
+        } catch (error) {
+            if (isAnswerCurrent(target)) {
+                console.error('[CharacterCardWorkbench] 采纳问卷作答失败', error);
+                publishAnswer({ ...target, replacing: false, error: message(error) });
+                if (message(error).includes('工作区已在其他页面或备份中更新')) {
+                    setNotice(message(error));
+                    setSaveFailed(true);
+                }
+            }
         } finally {
             adoptionLock.current = false;
             if (alive.current) setApplying(false);
@@ -251,6 +435,8 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
                     : kind === 'undo' ? undoWorkbenchAdoption(state, character, id) : adoptWorkbenchCandidate(state, character, id));
             session.workspace = saved.workspace;
             session.revision = saved.workspace.revision;
+            const currentAnswer = answerRef.current;
+            if (currentAnswer?.session === session && !answerQuestion(session.workspace, currentAnswer)) dismissAnswer();
             publish(session);
             if (saved.character) announceWorkbenchCharacter(saved.character.id);
             if (selected.current === session) setNotice({ manual: '正式卡已保存，后续创作将读取这份内容',
@@ -264,6 +450,7 @@ export function useCharacterCardWorkbench(input: { enabled: boolean; characters:
         }
     };
     return { targetId: allowed ? targetId : '', workspace, notice, busy, applying, partial, unsaved, saveFailed, card,
+        answer: answer && isAnswerCurrent(answer) ? answer : undefined, openAnswer, askAnswer, updateAnswer, acceptAnswer, dismissAnswer,
         saveCard: () => commit('manual'), acceptDigest: (id: string) => commit('digest', id), restoreStage: (id: string) => commit('restore', id),
         adopt: (id: string, undo = false) => commit(undo ? 'undo' : 'adopt', id),
         select, edit, generate, stop, reloadSaved, retrySave: () => { if (selected.current) { setNotice(''); void persist(selected.current); } },

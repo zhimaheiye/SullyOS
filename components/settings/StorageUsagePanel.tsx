@@ -103,6 +103,9 @@ const StorageUsagePanel: React.FC = () => {
     const [optimizeProgress, setOptimizeProgress] = useState<OptimizeProgress | null>(null);
     const [optimizeResult, setOptimizeResult] = useState<OptimizeResult | null>(null);
     const [optimizeError, setOptimizeError] = useState<string | null>(null);
+    const [oldBoxIds, setOldBoxIds] = useState<string[]>([]);
+    const [boxCleanupBusy, setBoxCleanupBusy] = useState(false);
+    const [boxCleanupStatus, setBoxCleanupStatus] = useState('');
 
     const aliveRef = useRef(true);
     useEffect(() => {
@@ -166,6 +169,25 @@ const StorageUsagePanel: React.FC = () => {
             if (aliveRef.current) { setOptimizing(false); setOptimizeProgress(null); }
         }
     }, [optimizing, refreshOverview]);
+
+    const handleBoxCleanup = async (ids?: readonly string[]) => {
+        setBoxCleanupBusy(true);
+        setBoxCleanupStatus('');
+        try {
+            const { deletedCharacterBoxRecords } = await import('../../utils/personalSpaceStore');
+            const removedOrFound = await deletedCharacterBoxRecords(ids);
+            if (ids && removedOrFound.length) cachedBreakdown = null;
+            if (!aliveRef.current) return;
+            setOldBoxIds(ids ? [] : removedOrFound);
+            setBoxCleanupStatus(ids ? `已清理 ${removedOrFound.length} 条记录。`
+                : removedOrFound.length ? `找到 ${removedOrFound.length} 条已删除角色的提问箱记录。` : '没有已删除角色的提问箱记录。');
+            if (ids && removedOrFound.length) { setBreakdown(null); await refreshOverview(); }
+        } catch {
+            if (aliveRef.current) setBoxCleanupStatus('提问箱整理未完成，可以重新扫描。');
+        } finally {
+            if (aliveRef.current) setBoxCleanupBusy(false);
+        }
+    };
 
     const handlePersist = useCallback(async () => {
         setPersisting(true);
@@ -284,6 +306,13 @@ const StorageUsagePanel: React.FC = () => {
                                 ? describeOptimizeResult(optimizeResult)
                                 : '把旧版格式的图片和记忆数据转成更省空间的格式，并合并重复存了多份的同一张图片（不影响画质与聊天记录）。做过一次就干净；导入过旧备份后可以再点。'}
                 </p>
+                <div className="mt-3 border-t border-slate-200/70 pt-2">
+                    <button type="button" disabled={boxCleanupBusy || optimizing} onClick={() => void handleBoxCleanup()}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 disabled:opacity-50">扫描已删除角色的提问箱</button>
+                    {boxCleanupStatus && <p role="status" className="mt-1.5 text-[11px] text-slate-500">{boxCleanupStatus}</p>}
+                    {oldBoxIds.length > 0 && <button type="button" disabled={boxCleanupBusy || optimizing} onClick={() => void handleBoxCleanup(oldBoxIds)}
+                        className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-white">确认清理这些记录</button>}
+                </div>
                 {/* 合并动的是库里的引用，内存里的 theme / customIcons 还捏着合并前的令牌。
                     不刷新的话：界面照常显示，但导出的备份里 metadata 写的仍是旧令牌，
                     同一张图又变成两份进包——看起来就像「优化根本没生效」。所以优化一跑完就

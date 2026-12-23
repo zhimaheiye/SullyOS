@@ -10,7 +10,7 @@ import { MemoryContentEditor } from '../components/MemoryContentEditor';
 import { DB } from '../utils/db';
 import { askLinkedArchiveDeletion, deleteNodeAndLinkedArchive } from '../utils/memoryPalace/linkedArchiveDeletion';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
-import { loadRangeMessagePage, formatRangeTimestamp } from '../utils/memoryPalace/rangeMessagePage';
+import { loadRangeMessagePage, loadRangeMessagePageBounds, formatRangeTimestamp, type RangeMessagePageBounds } from '../utils/memoryPalace/rangeMessagePage';
 import { MainApiMemoryChoice, SkipVectorMemoryChoice } from '../components/MemoryGuideActions';
 import { useFirstUseGuideStep, GUIDE_SULLY_ID } from '../utils/firstUseGuide';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
@@ -825,45 +825,105 @@ export default function MemoryPalaceApp() {
     // 手动总结与向量化（保底机制）：圈选聊天区间 → 走一次总结，不碰水位线
     const [showHistoryCleanup, setShowHistoryCleanup] = useState(false);
     useEffect(() => setShowHistoryCleanup(false), [char?.id]);
-    const [rangeModalOpen, setRangeModalOpen] = useState(false);
+    const [rangeModal, setRangeModal] = useState<{ charId: string } | null>(null);
+    const activeRangeModal = rangeModal?.charId === char?.id ? rangeModal : null;
+    const activeRangeModalRef = useRef(activeRangeModal);
     const [rangeMessages, setRangeMessages] = useState<Message[]>([]);
     const [rangeLoading, setRangeLoading] = useState(false);
     const [rangeQuery, setRangeQuery] = useState('');
+    const rangeSearching = rangeQuery.trim().length > 0;
     const [rangePage, setRangePage] = useState(0); // 当前页（0 起）
-    const [rangeStartId, setRangeStartId] = useState<number | null>(null);
-    const [rangeEndId, setRangeEndId] = useState<number | null>(null);
+    const [rangeMessageStartId, setRangeMessageStartId] = useState<number | null>(null);
+    const [rangeMessageEndId, setRangeMessageEndId] = useState<number | null>(null);
+    const [rangePageSelection, setRangePageSelection] = useState<{ anchor: number; end?: number } | null>(null);
+    const [rangePageBounds, setRangePageBounds] = useState<RangeMessagePageBounds[] | null>(null);
+    const [rangePageBoundsFailed, setRangePageBoundsFailed] = useState(false);
+    const [rangeSnapshotNewestId, setRangeSnapshotNewestId] = useState<number | undefined>(undefined);
+    // 页码游标拿到上界后再启动，预览翻页沿用这个上界。
+    const rangeSnapshotNewestIdRef = useRef<number | undefined>(undefined);
+    const shownRangePage = rangeSearching ? undefined : rangePageBounds?.[rangePage];
+    const selectedRangePages = rangePageSelection && {
+        first: Math.min(rangePageSelection.anchor, rangePageSelection.end ?? rangePageSelection.anchor),
+        last: Math.max(rangePageSelection.anchor, rangePageSelection.end ?? rangePageSelection.anchor),
+    };
+    const lastSelectedRangePage = selectedRangePages ? rangePageBounds?.[selectedRangePages.last] : undefined;
+    const rangeStartId = selectedRangePages ? lastSelectedRangePage?.oldestId ?? null : rangeMessageStartId;
+    const rangeEndId = selectedRangePages ? rangePageBounds?.[selectedRangePages.first]?.newestId ?? null : rangeMessageEndId;
     // 点一条消息先进入"待确认"，弹出[设为起点/设为终点]，避免误触
     const [rangePendingId, setRangePendingId] = useState<number | null>(null);
     const [rangeRunning, setRangeRunning] = useState(false);
+    const rangeRunningRef = useRef(false);
     const [rangeProgress, setRangeProgress] = useState('');
     const [rangeResult, setRangeResult] = useState<string | null>(null);
-    const [rangeCursor, setRangeCursor] = useState<{ beforeId?: number; afterId?: number }>({});
+    const [rangeCursor, setRangeCursor] = useState<{ beforeId?: number; afterId?: number; newestId?: number; oldestId?: number }>({});
     const [rangeHasOlder, setRangeHasOlder] = useState(false);
     const [rangeHasNewer, setRangeHasNewer] = useState(false);
+    const rangeListRef = useRef<HTMLDivElement | null>(null);
+    // 完成后的结果弹窗（逐条列出新增记忆，和水位线总结一致）
+    const [rangeResultData, setRangeResultData] = useState<import('../utils/memoryPalace/pipeline').RangeProcessResult | null>(null);
+
     useEffect(() => {
-        if (!rangeModalOpen || !char) { setRangeMessages([]); return; }
+        setRangeModal(null);
+        setRangeResult(null);
+        setRangeResultData(null);
+    }, [char?.id]);
+    useLayoutEffect(() => {
+        activeRangeModalRef.current = activeRangeModal;
+        return () => { activeRangeModalRef.current = null; };
+    }, [activeRangeModal]);
+    useLayoutEffect(() => {
+        if (!rangeLoading && rangeListRef.current) rangeListRef.current.scrollTop = 0;
+    }, [rangeLoading, rangeMessages]);
+    useEffect(() => {
+        if (!activeRangeModal) {
+            setRangeMessages([]);
+            setRangePageBounds(null);
+            rangeSnapshotNewestIdRef.current = undefined;
+            setRangeSnapshotNewestId(undefined);
+            return;
+        }
         const controller = new AbortController();
+        const isCurrent = () => !controller.signal.aborted && activeRangeModalRef.current === activeRangeModal;
         setRangeLoading(true);
         setRangePendingId(null);
         const timer = setTimeout(() => {
-            void loadRangeMessagePage(char.id, { ...rangeCursor, query: rangeQuery, limit: RANGE_PAGE_SIZE, signal: controller.signal })
+            const snapshotNewestId = rangeSnapshotNewestIdRef.current;
+            void loadRangeMessagePage(activeRangeModal.charId, { newestId: snapshotNewestId, ...rangeCursor, query: rangeQuery, limit: RANGE_PAGE_SIZE, signal: controller.signal })
                 .then(result => {
-                    if (controller.signal.aborted) return;
+                    if (!isCurrent()) return;
                     setRangeMessages(result.messages);
                     setRangeHasOlder(rangeCursor.afterId !== undefined || result.hasMore);
                     setRangeHasNewer(rangeCursor.beforeId !== undefined || (rangeCursor.afterId !== undefined && result.hasMore));
+                    if (!rangeSearching && snapshotNewestId === undefined) {
+                        const newest = result.messages[result.messages.length - 1];
+                        setRangePageBoundsFailed(false);
+                        if (!newest) {
+                            setRangePageBounds([]);
+                            return;
+                        }
+                        rangeSnapshotNewestIdRef.current = newest.id;
+                        setRangeSnapshotNewestId(newest.id);
+                    }
                 }).catch(error => {
-                    if (controller.signal.aborted) return;
+                    if (!isCurrent()) return;
                     setRangeMessages([]);
                     setRangeHasOlder(false);
                     setRangeHasNewer(false);
+                    if (!rangeSearching && snapshotNewestId === undefined) setRangePageBoundsFailed(true);
                     addToast('加载聊天记录失败：' + (error?.message || error), 'error');
-                }).finally(() => { if (!controller.signal.aborted) setRangeLoading(false); });
-        }, rangeQuery ? 250 : 0);
+                }).finally(() => { if (isCurrent()) setRangeLoading(false); });
+        }, rangeSearching ? 250 : 0);
         return () => { clearTimeout(timer); controller.abort(); };
-    }, [rangeModalOpen, char?.id, rangeCursor, rangeQuery]);
-    // 完成后的结果弹窗（逐条列出新增记忆，和水位线总结一致）
-    const [rangeResultData, setRangeResultData] = useState<import('../utils/memoryPalace/pipeline').RangeProcessResult | null>(null);
+    }, [activeRangeModal, rangeCursor, rangeQuery, rangeSearching]);
+    useEffect(() => {
+        if (!activeRangeModal || rangeSnapshotNewestId === undefined) return;
+        const controller = new AbortController();
+        const isCurrent = () => !controller.signal.aborted && activeRangeModalRef.current === activeRangeModal;
+        void loadRangeMessagePageBounds(activeRangeModal.charId, rangeSnapshotNewestId, RANGE_PAGE_SIZE, controller.signal)
+            .then(pages => { if (isCurrent()) setRangePageBounds(pages); })
+            .catch(() => { if (isCurrent()) setRangePageBoundsFailed(true); });
+        return () => controller.abort();
+    }, [activeRangeModal, rangeSnapshotNewestId]);
 
     // 全部记忆视图与列表滚动位置保持
     const [allNodes, setAllNodes] = useState<MemoryNode[]>([]);
@@ -2049,38 +2109,73 @@ export default function MemoryPalaceApp() {
     };
 
     // ─── 手动总结与向量化（保底机制） ───────────────────────
-    // 打开区间选择弹窗：加载该角色全部聊天记录（含已被自动总结过的）
-    const openRangeModal = async () => {
-        if (!char) return;
+    const clearRangeSelection = () => {
+        setRangePageSelection(null);
+        setRangeMessageStartId(null);
+        setRangeMessageEndId(null);
+        setRangePendingId(null);
+    };
+    const closeRangeModal = () => {
+        activeRangeModalRef.current = null;
+        setRangeModal(null);
+        clearRangeSelection();
+    };
+    const openRangeModal = () => {
+        if (!char || rangeRunningRef.current) return;
         trackEvent('打开手动区间总结面板');
-        setRangeModalOpen(true);
+        setRangeModal({ charId: char.id });
         setRangeLoading(true);
         setRangeResult(null);
         setRangeResultData(null);
         setRangeProgress('');
-        setRangeStartId(null);
-        setRangeEndId(null);
-        setRangePendingId(null);
+        clearRangeSelection();
         setRangeQuery('');
         setRangeCursor({});
         setRangePage(0);
         setRangeMessages([]);
+        setRangePageBounds(null);
+        setRangePageBoundsFailed(false);
+        rangeSnapshotNewestIdRef.current = undefined;
+        setRangeSnapshotNewestId(undefined);
+    };
+
+    const goToRangePage = (page: number, cursor: { beforeId?: number; afterId?: number } = {}) => {
+        if (rangeRunningRef.current || page === rangePage) return;
+        const bounds = rangeSearching ? undefined : rangePageBounds?.[page];
+        setRangeLoading(true);
+        setRangePendingId(null);
+        setRangePage(page);
+        setRangeCursor(bounds ? { oldestId: bounds.oldestId, newestId: bounds.newestId } : cursor);
+    };
+    const selectRangePage = (page: number) => {
+        if (rangeRunningRef.current || rangeSearching || !rangePageBounds?.[page]) return;
+        setRangePageSelection(previous => previous && previous.end === undefined
+            ? { anchor: previous.anchor, end: page }
+            : { anchor: page });
+        setRangeMessageStartId(null);
+        setRangeMessageEndId(null);
+        setRangePendingId(null);
+        goToRangePage(page);
     };
 
     // 点选一条消息：先进入"待确认"，由用户再点[设为起点]/[设为终点]，避免误触
     const onTapRangeMessage = (id: number) => {
+        if (rangeRunningRef.current || rangeLoading) return;
         setRangePendingId(prev => prev === id ? null : id); // 再点同一条 = 收起菜单
     };
     // 从待确认菜单里确认这条是起点 / 终点
     const confirmRangeEndpoint = (id: number, which: 'start' | 'end') => {
-        if (which === 'start') setRangeStartId(id);
-        else setRangeEndId(id);
+        if (rangeRunningRef.current || rangeLoading) return;
+        setRangePageSelection(null);
+        setRangeMessageStartId(which === 'start' ? id : rangeStartId);
+        setRangeMessageEndId(which === 'end' ? id : rangeEndId);
         setRangePendingId(null);
     };
 
     // 跑一次区间总结：调 processMessageRange，全程不碰水位线
     const runRangeSummary = async () => {
-        if (!char || rangeRunning) return;
+        const modal = activeRangeModal;
+        if (!char || !modal || rangeRunningRef.current || (rangeSearching && rangePageSelection)) return;
         if (rangeStartId == null || rangeEndId == null) {
             addToast('请先点选起点和终点', 'info');
             return;
@@ -2099,16 +2194,20 @@ export default function MemoryPalaceApp() {
         const lo = Math.min(rangeStartId, rangeEndId);
         const hi = Math.max(rangeStartId, rangeEndId);
 
+        rangeRunningRef.current = true;
         setRangeRunning(true);
+        setRangePendingId(null);
         setRangeResult(null);
         setRangeProgress('准备中...');
         trackEvent('运行手动区间总结');
         try {
             const { processMessageRange } = await import('../utils/memoryPalace/pipeline');
+            if (activeRangeModalRef.current !== modal) return;
             const r = await processMessageRange(
                 char.id, char.name, emb, llm, lo, hi, userProfile?.name || '',
-                (s) => setRangeProgress(s),
+                (s) => { if (activeRangeModalRef.current === modal) setRangeProgress(s); },
             );
+            if (activeRangeModalRef.current !== modal) return;
             if (r.error === 'lock') {
                 setRangeResult('[err]有其它记忆任务正在运行，请稍后再试');
             } else if (r.error === 'empty') {
@@ -2122,14 +2221,13 @@ export default function MemoryPalaceApp() {
                 // 弹出"记忆整理完成"结果弹窗（逐条列出新增内容，和水位线总结一致）
                 setRangeResultData(r);
                 // 复位选择，避免误点再跑同一段
-                setRangeStartId(null);
-                setRangeEndId(null);
-                setRangePendingId(null);
+                clearRangeSelection();
             }
             loadStats();
         } catch (e: any) {
-            setRangeResult(`[err]总结失败：${e?.message || e}`);
+            if (activeRangeModalRef.current === modal) setRangeResult(`[err]总结失败：${e?.message || e}`);
         } finally {
+            rangeRunningRef.current = false;
             setRangeRunning(false);
             setRangeProgress('');
         }
@@ -4325,7 +4423,7 @@ export default function MemoryPalaceApp() {
                         <span>手动总结与向量化</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
-                        像翻聊天记录一样圈出一段对话（自己点<b>起点</b>和<b>终点</b>，支持模糊搜索），单独走一次总结 + 向量化。
+                        按页选取一段对话，也可以搜索消息并指定起点和终点，一起总结和向量化。
                         这是给「连续总结失败、不确定向量化成没成」的<b>保底手段</b>——
                         它<b>完全不碰水位线</b>，和全自动记忆互不干扰，重复总结同一段也不会刷出重复记忆（已开启去重）。
                     </div>
@@ -4338,13 +4436,13 @@ export default function MemoryPalaceApp() {
 
                     <button
                         onClick={openRangeModal}
-                        disabled={!hasEmbeddingConfig}
+                        disabled={!hasEmbeddingConfig || rangeRunning}
                         style={{
                             width: '100%', padding: '10px 0', borderRadius: 12,
                             border: 'none', fontWeight: 700, fontSize: 13,
                             color: 'white',
-                            background: !hasEmbeddingConfig ? '#cbd5e1' : '#7c3aed',
-                            cursor: !hasEmbeddingConfig ? 'not-allowed' : 'pointer',
+                            background: !hasEmbeddingConfig || rangeRunning ? '#cbd5e1' : '#7c3aed',
+                            cursor: !hasEmbeddingConfig || rangeRunning ? 'not-allowed' : 'pointer',
                         }}
                     >
                         {!hasEmbeddingConfig ? '请先配置 Embedding API' : '选择聊天区间总结'}
@@ -4359,19 +4457,28 @@ export default function MemoryPalaceApp() {
                         // 同 Chat.tsx：用户删的正是云端那份快照里存着的对话原文，不能让它
                         // 因为「这个角色没有待触发任务」被悄悄留下。
                         markAmsgStateDirty({ char, userProfile, groups, realtimeConfig }, 'invalidate');
-                        setRangeModalOpen(false); setRangeMessages([]); setRangeStartId(null); setRangeEndId(null);
+                        closeRangeModal();
                         addToast('选中的聊天原文已清理，已有记忆保留', 'success');
                     }} />}
                 </div>}
 
                 {/* 手动总结：区间选择弹窗（浏览聊天记录 → 点选起点/终点 → 总结） */}
-                {rangeModalOpen && char && (() => {
+                {activeRangeModal && char && (() => {
                     const bothSet = rangeStartId != null && rangeEndId != null;
                     const hasEndpoint = rangeStartId != null || rangeEndId != null;
                     const lo = bothSet ? Math.min(rangeStartId!, rangeEndId!) : null;
                     const hi = bothSet ? Math.max(rangeStartId!, rangeEndId!) : null;
                     const shown = rangeMessages;
                     const page = rangePage;
+                    const canBrowseOlder = shownRangePage ? page + 1 < (rangePageBounds?.length ?? 0) : rangeHasOlder && shown.length > 0;
+                    const canBrowseNewer = shownRangePage ? page > 0 : rangeHasNewer && shown.length > 0;
+                    let selectionHint = bothSet ? '已选区间（包含起点与终点）' : getRangeSelectionHint(rangeStartId, rangeEndId, 0);
+                    if (selectedRangePages && lastSelectedRangePage) {
+                        const { first, last } = selectedRangePages;
+                        const pages = first === last ? first + 1 : `${first + 1}–${last + 1}`;
+                        const count = (last - first) * RANGE_PAGE_SIZE + lastSelectedRangePage.count;
+                        selectionHint = `已选第 ${pages} 页 · ${count} 条可见消息`;
+                    }
 
                     return (
                         <div
@@ -4382,9 +4489,12 @@ export default function MemoryPalaceApp() {
                                 background: 'rgba(31,17,71,0.45)',
                                 animation: 'fade-in 0.2s ease-out',
                             }}
-                            onClick={() => { if (!rangeRunning) setRangeModalOpen(false); }}
+                            onClick={() => { if (!rangeRunningRef.current) closeRangeModal(); }}
                         >
                             <div
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="memory-palace-range-title"
                                 onClick={e => e.stopPropagation()}
                                 style={{
                                     width: '100%', maxWidth: 420, height: 'min(82dvh, 720px)', maxHeight: 'calc(100dvh - 24px)',
@@ -4397,17 +4507,22 @@ export default function MemoryPalaceApp() {
                                 }}
                             >
                                 {/* 头部 */}
-                                <div style={{ padding: '16px 18px 12px', borderBottom: '1px solid #f1f5f9' }}>
+                                <div style={{ flexShrink: 0, padding: '16px 18px 12px', borderBottom: '1px solid #f1f5f9' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                                        <div style={{ fontSize: 15, fontWeight: 800, color: '#1f1147' }}>手动总结与向量化</div>
+                                        <div id="memory-palace-range-title" style={{ fontSize: 15, fontWeight: 800, color: '#1f1147' }}>手动总结与向量化</div>
                                         <button
-                                            onClick={() => { if (!rangeRunning) setRangeModalOpen(false); }}
+                                            type="button"
+                                            aria-label="关闭"
+                                            disabled={rangeRunning}
+                                            onClick={closeRangeModal}
                                             style={{ border: 'none', background: 'transparent', cursor: rangeRunning ? 'not-allowed' : 'pointer', color: '#94a3b8', padding: 4 }}
                                         >
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
-                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点一条消息，再选「设为起点 / 终点」</div>
+                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>
+                                        {char.name} · {rangeSearching || rangePageBoundsFailed ? '点击消息可设置起点或终点' : '点一页选整页，再点一页选连续范围'}
+                                    </div>
 
                                     {/* 模糊搜索 */}
                                     <div style={{ marginTop: 10, position: 'relative' }}>
@@ -4416,7 +4531,16 @@ export default function MemoryPalaceApp() {
                                         </span>
                                         <input
                                             value={rangeQuery}
-                                            onChange={e => { setRangeQuery(e.target.value); setRangePage(0); setRangeCursor({}); }}
+                                            aria-label="搜索聊天记录"
+                                            disabled={rangeRunning}
+                                            onChange={e => {
+                                                setRangePageSelection(null);
+                                                setRangePendingId(null);
+                                                setRangeLoading(true);
+                                                setRangeQuery(e.target.value);
+                                                setRangePage(0);
+                                                setRangeCursor({});
+                                            }}
                                             placeholder="模糊搜索内容或日期（如 生日 / 2026-03）"
                                             style={{
                                                 width: '100%', padding: '8px 10px 8px 30px', borderRadius: 10,
@@ -4426,9 +4550,56 @@ export default function MemoryPalaceApp() {
                                     </div>
                                 </div>
 
+                                {!rangeSearching && (
+                                    <section aria-label="页码选择" className="mx-3 mt-2 flex min-h-0 flex-col rounded-xl border border-violet-100 bg-violet-50/70 px-2.5 py-2">
+                                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 text-[11px]">
+                                            <span className="font-bold text-violet-900">按页选择</span>
+                                            {rangePageBounds && rangePageBounds.length > 0 && (
+                                                <span className="text-violet-700">共 {rangePageBounds.length} 页 · 第 1 页最新</span>
+                                            )}
+                                        </div>
+                                        {rangePageBounds && rangePageBounds.length > 0 ? (
+                                            <div
+                                                className="mt-1.5 grid min-h-0 gap-[3px] overflow-y-auto overscroll-contain"
+                                                style={{
+                                                    gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(28, 8 + String(rangePageBounds.length).length * 7)}px, 1fr))`,
+                                                    maxHeight: 'min(152px, 24dvh)',
+                                                }}
+                                            >
+                                                {rangePageBounds.map((bounds, pageIndex) => {
+                                                    const selected = selectedRangePages !== null && pageIndex >= selectedRangePages.first && pageIndex <= selectedRangePages.last;
+                                                    const endpoint = selected && (pageIndex === selectedRangePages?.first || pageIndex === selectedRangePages?.last);
+                                                    const current = pageIndex === page;
+                                                    const colors = endpoint ? 'border-violet-700 bg-violet-700 text-white enabled:hover:bg-violet-800'
+                                                        : selected ? 'border-violet-200 bg-violet-200 text-violet-950 enabled:hover:bg-violet-300'
+                                                            : 'border-violet-100 bg-white text-violet-800 enabled:hover:bg-violet-100';
+                                                    return (
+                                                        <button
+                                                            key={bounds.newestId}
+                                                            type="button"
+                                                            aria-label={`第 ${pageIndex + 1} 页，${bounds.count} 条${endpoint ? '，选区端点' : ''}`}
+                                                            aria-current={current ? 'page' : undefined}
+                                                            aria-pressed={selected}
+                                                            disabled={rangeRunning}
+                                                            onClick={() => selectRangePage(pageIndex)}
+                                                            className={`h-7 min-w-0 rounded-md border px-0.5 text-[11px] font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500 disabled:cursor-not-allowed ${colors} ${current && !endpoint ? 'ring-1 ring-inset ring-violet-500' : ''}`}
+                                                        >
+                                                            {pageIndex + 1}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <div role="status" className="mt-1 text-[11px] text-slate-500">
+                                                {rangePageBoundsFailed ? '页码加载失败，可以翻页或搜索消息' : rangePageBounds ? '暂无可选页' : '正在统计页码…'}
+                                            </div>
+                                        )}
+                                    </section>
+                                )}
+
                                 {/* 消息列表 */}
-                                <div style={{
-                                    flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px',
+                                <div ref={rangeListRef} style={{
+                                    flex: '1 1 96px', minHeight: 0, overflowY: 'auto', padding: '8px 10px',
                                     WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y',
                                 }}>
                                     {rangeLoading && (
@@ -4439,26 +4610,26 @@ export default function MemoryPalaceApp() {
                                             {rangeQuery ? '没有匹配的消息' : '没有聊天记录'}
                                         </div>
                                     )}
-                                    {!rangeLoading && (rangeHasOlder || rangeHasNewer) && (
+                                    {!rangeLoading && (canBrowseOlder || canBrowseNewer) && (
                                         <div style={{
                                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                                             gap: 8, padding: '6px 8px', marginBottom: 6,
                                             background: '#faf5ff', borderRadius: 8,
                                         }}>
                                             <button
-                                                onClick={() => { setRangeCursor({ beforeId: shown[0]?.id }); setRangePage(p => p + 1); }}
-                                                disabled={!rangeHasOlder}
-                                                style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 7, border: '1px solid #ddd6fe', background: !rangeHasOlder ? '#f1f5f9' : '#fff', color: !rangeHasOlder ? '#cbd5e1' : '#7c3aed', cursor: !rangeHasOlder ? 'not-allowed' : 'pointer' }}
+                                                onClick={() => goToRangePage(page + 1, { beforeId: shown[0]?.id })}
+                                                disabled={rangeRunning || !canBrowseOlder}
+                                                style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 7, border: '1px solid #ddd6fe', background: !canBrowseOlder ? '#f1f5f9' : '#fff', color: !canBrowseOlder ? '#cbd5e1' : '#7c3aed', cursor: rangeRunning || !canBrowseOlder ? 'not-allowed' : 'pointer' }}
                                             >
                                                 ‹ 更早
                                             </button>
                                             <span style={{ fontSize: 10, color: '#7c3aed', fontWeight: 600 }}>
-                                                从最新起第 {page + 1} 页 · 本页 {shown.length} 条
+                                                {rangeSearching ? '搜索结果第' : '从最新起第'} {page + 1} 页 · 本页 {shown.length} 条
                                             </span>
                                             <button
-                                                onClick={() => { setRangeCursor({ afterId: shown[shown.length - 1]?.id }); setRangePage(p => Math.max(0, p - 1)); }}
-                                                disabled={!rangeHasNewer}
-                                                style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 7, border: '1px solid #ddd6fe', background: !rangeHasNewer ? '#f1f5f9' : '#fff', color: !rangeHasNewer ? '#cbd5e1' : '#7c3aed', cursor: !rangeHasNewer ? 'not-allowed' : 'pointer' }}
+                                                onClick={() => goToRangePage(Math.max(0, page - 1), { afterId: shown[shown.length - 1]?.id })}
+                                                disabled={rangeRunning || !canBrowseNewer}
+                                                style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 7, border: '1px solid #ddd6fe', background: !canBrowseNewer ? '#f1f5f9' : '#fff', color: !canBrowseNewer ? '#cbd5e1' : '#7c3aed', cursor: rangeRunning || !canBrowseNewer ? 'not-allowed' : 'pointer' }}
                                             >
                                                 更新 ›
                                             </button>
@@ -4530,7 +4701,7 @@ export default function MemoryPalaceApp() {
                                 </div>
 
                                 {/* 底部操作 */}
-                                <div style={{ borderTop: '1px solid #f1f5f9', padding: '10px 14px 14px' }}>
+                                <div style={{ flexShrink: 0, borderTop: '1px solid #f1f5f9', padding: '10px 14px 14px' }}>
                                     {rangeRunning && rangeProgress && (
                                         <div style={{ fontSize: 11, color: '#7c3aed', marginBottom: 8, textAlign: 'center' }}>{rangeProgress}</div>
                                     )}
@@ -4540,11 +4711,11 @@ export default function MemoryPalaceApp() {
                                         </div>
                                     )}
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                                        <span style={{ fontSize: 11, color: '#64748b' }}>
-                                            {bothSet ? '已选区间（包含起点与终点）' : getRangeSelectionHint(rangeStartId, rangeEndId, 0)}
+                                        <span aria-live="polite" style={{ fontSize: 11, color: '#64748b' }}>
+                                            {selectionHint}
                                         </span>
                                         <button
-                                            onClick={() => { setRangeStartId(null); setRangeEndId(null); }}
+                                            onClick={clearRangeSelection}
                                             disabled={rangeRunning || !hasEndpoint}
                                             style={{
                                                 fontSize: 11, fontWeight: 600, color: (rangeRunning || !hasEndpoint) ? '#cbd5e1' : '#dc2626',

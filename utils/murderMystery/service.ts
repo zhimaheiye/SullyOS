@@ -30,7 +30,7 @@ export async function requestMysteryOocReply(input: {
   const seatId = seatForChar(session, char.id);
   const seatName = session.scriptSnapshot.seats.find(seat => seat.id === seatId)?.name || seatId;
   const recentReality = (await DB.getMessagesByCharId(char.id)).slice(-4).filter(message =>
-    typeof message.content === 'string' && (message.role === 'user' || message.role === 'assistant'));
+    !message.metadata?.personalSpaceReply && typeof message.content === 'string' && (message.role === 'user' || message.role === 'assistant'));
   const history: ContextMessage[] = recentReality.map(message => ({
     role: message.role, content: `[现实聊天旧记录] ${message.content}`,
   }));

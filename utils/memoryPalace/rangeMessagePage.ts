@@ -7,6 +7,12 @@ export interface RangeMessagePage {
     hasMore: boolean;
 }
 
+export interface RangeMessagePageBounds {
+    oldestId: number;
+    newestId: number;
+    count: number;
+}
+
 const readableContent = (message: Message): string => {
     if (message.type === 'image') return '[图片]';
     if (message.type === 'emoji') return '[表情]';
@@ -23,6 +29,8 @@ export const formatRangeTimestamp = (timestamp: number): string => timestamp
 export async function loadRangeMessagePage(charId: string, options: {
     beforeId?: number;
     afterId?: number;
+    newestId?: number;
+    oldestId?: number;
     query?: string;
     limit?: number;
     includeEmpty?: boolean;
@@ -49,6 +57,14 @@ export async function loadRangeMessagePage(charId: string, options: {
             const cursor = request.result;
             if (!cursor) return;
             const id = Number(cursor.primaryKey);
+            if (options.newestId !== undefined && id > options.newestId) {
+                if (!forward) cursor.continuePrimaryKey(charId, options.newestId);
+                return;
+            }
+            if (options.oldestId !== undefined && id < options.oldestId) {
+                if (forward) cursor.continuePrimaryKey(charId, options.oldestId);
+                return;
+            }
             if (boundary !== undefined && (forward ? id <= boundary : id >= boundary)) {
                 if (forward ? id < boundary : id > boundary) cursor.continuePrimaryKey(charId, boundary);
                 else cursor.continue();
@@ -63,6 +79,48 @@ export async function loadRangeMessagePage(charId: string, options: {
                     // 不把附件、metadata、完整正文留在 React 状态里。
                     messages.push({ id: message.id, charId, role: message.role, type: message.type, timestamp: message.timestamp, content: content.slice(0, 160), metadata: { source: message.metadata?.source } });
                 }
+            }
+            cursor.continue();
+        };
+    });
+}
+
+/** 固定第一次预览的上界。按预览口径分组，每页只保留端点和可见条数。 */
+export async function loadRangeMessagePageBounds(
+    charId: string,
+    newestId: number,
+    limit: number,
+    signal: AbortSignal,
+): Promise<RangeMessagePageBounds[]> {
+    const db = await openDB();
+    if (signal.aborted) throw new DOMException('已取消', 'AbortError');
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction('messages', 'readonly');
+        const request = transaction.objectStore('messages').index('charId').openCursor(IDBKeyRange.only(charId), 'prev');
+        const pages: RangeMessagePageBounds[] = [];
+        let page: RangeMessagePageBounds | undefined;
+        const abort = () => { try { transaction.abort(); } catch {} };
+        signal.addEventListener('abort', abort, { once: true });
+        const cleanup = () => signal.removeEventListener('abort', abort);
+        transaction.oncomplete = () => { cleanup(); resolve(pages); };
+        transaction.onerror = () => { cleanup(); reject(transaction.error); };
+        transaction.onabort = () => { cleanup(); reject(new DOMException('已取消', 'AbortError')); };
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            const id = Number(cursor.primaryKey);
+            if (id > newestId) {
+                cursor.continuePrimaryKey(charId, newestId);
+                return;
+            }
+            const message = cursor.value as Message;
+            if (!message.groupId && readableContent(message).trim()) {
+                if (!page || page.count === limit) {
+                    page = { oldestId: id, newestId: id, count: 0 };
+                    pages.push(page);
+                }
+                page.oldestId = id;
+                page.count += 1;
             }
             cursor.continue();
         };

@@ -9,6 +9,7 @@ export enum AppID {
   Chat = 'chat',
   GroupChat = 'group_chat', 
   Gallery = 'gallery',
+  PERSONAL_SPACE = 'personal_space',
   Music = 'music',
   Browser = 'browser',
   ThemeMaker = 'thememaker', // Legacy shortcut ID; opens the embedded bubble maker, not an installed App.
@@ -905,6 +906,7 @@ export interface SlotTheater {
 }
 
 export interface ScheduleSlot {
+    personalSpace?: import('./utils/personalSpace/lifeSchedule').PersonalSpaceScheduleLink;
     startTime: string;    // "08:00"
     activity: string;     // "晨跑"
     description?: string; // "在河边慢跑"
@@ -4136,6 +4138,12 @@ export interface CommunityCommitteeOpeningAnalysis {
     segments: CommunityCommitteeOpeningSegment[];
 }
 
+export type CommunityCommitteePractice = {
+    kind: 'roleplay' | 'whatIf';
+    charId: string;
+    scenario: string;
+};
+
 export interface CommunityCommitteeTurn {
     id: string;
     speakerType: 'user' | 'character';
@@ -4143,20 +4151,26 @@ export interface CommunityCommitteeTurn {
     speakerName: string;
     content: string;
     createdAt: number;
+    practice?: CommunityCommitteePractice;
+    invitation?: { kind: 'roleplay' | 'whatIf'; scenario: string };
 }
 
 export interface CommunityCommitteeSession {
     id: string;
     topic: string;
-    sideA: string;
-    sideB: string;
+    /** 旧会话的开题材料。 */
+    sideA?: string;
+    sideB?: string;
     /** 用户开题时一口气写下的原文；旧会话可能没有。 */
     openingText?: string;
-    /** AI 初标、用户可手动改色的原文段落归属；旧会话可能没有。 */
+    /** 旧会话曾保存的段落标记。 */
     openingSegments?: CommunityCommitteeOpeningSegment[];
     charIds: string[];
     stage: CommunityCommitteeStage;
     turns: CommunityCommitteeTurn[];
+    notes?: { throughTurnId: string; text: string };
+    /** 主动结束练习时的末条发言，取消本轮练习的待回应。 */
+    practiceEndedAtTurnId?: string;
     report?: string;
     reportGeneratedAt?: number;
     sharedMessageIds?: Record<string, number>;
@@ -5249,7 +5263,14 @@ export interface OneChangeSettings {
     updatedAt: number;
 }
 
-export type MessageType = 'time_capsule_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card';
+export type MessageType = 'life_replay_card' | 'time_capsule_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card';
+
+export interface LifeReplayCardData {
+    title: string;
+    summary: string;
+    changedTrajectory: string;
+    closingImage: string;
+}
 
 export interface Message {
     id: number;
@@ -5385,6 +5406,7 @@ export interface FullBackupData {
     readingRoomRecords?: import('./utils/studioRecords').StudioRecord[];
     goodsWorks?: import('./utils/studioRecords').StudioRecord[];
     timeCapsuleRecords?: TimeCapsuleRecord[];    // 时间胶囊：用户/角色胶囊与前台轮转设置
+    personalSpaceRecords?: import('./utils/personalSpaceTypes').PersonalSpaceRecord[];
     portableLocalSettings?: Record<string, string>;
     systemModelFiles?: import('./utils/systemModelFiles').SystemModelFile[];
     myScheduleRecords?: MyScheduleRecord[];      // 我的日程：用户现实时间轴与角色收件设置

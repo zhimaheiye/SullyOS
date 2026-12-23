@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOS } from '../context/OSContext';
 import type { LifeReplayBlueprint, LifeReplayPreset, LifeReplayRecord, LifeReplaySession } from '../types';
 import { DB } from '../utils/db';
@@ -14,7 +14,9 @@ export function useLifeReplay() {
   const { characters, groups, userProfile, apiConfig, realtimeConfig, addToast } = useOS();
   const [records, setRecords] = useState<LifeReplayRecord[]>([]);
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const [busyLabel, setBusyLabel] = useState('');
+  const [busyStartedAt, setBusyStartedAt] = useState(0);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -39,17 +41,20 @@ export function useLifeReplay() {
   }, []);
 
   const run = useCallback(async <T,>(label: string, task: () => Promise<T>): Promise<T> => {
+    if (running.current) throw new Error('本轮正在进行中。');
+    running.current = true;
     setBusy(true); setBusyLabel(label); setError('');
+    setBusyStartedAt(Date.now());
     try { return await task(); }
     catch (cause) {
       const message = cause instanceof Error ? cause.message : '操作失败，请重试。';
       setError(message);
       throw cause;
-    } finally { setBusy(false); setBusyLabel(''); }
+    } finally { running.current = false; setBusy(false); setBusyLabel(''); setBusyStartedAt(0); }
   }, []);
 
   const analyze = useCallback((sourceText: string, desiredChange: string, boundaries: string) => run(
-    '正在把这段过去整理成可编辑场景',
+    '正在整理场景',
     () => requestLifeReplayAnalysis({ sourceText, desiredChange, boundaries, userProfile, apiConfig }),
   ), [apiConfig, run, userProfile]);
 
@@ -60,14 +65,15 @@ export function useLifeReplay() {
     return persist(record) as Promise<LifeReplayPreset>;
   }, [persist]);
 
-  const startSession = useCallback((preset: LifeReplayPreset, charId: string) => run('正在与角色一起抵达过去', async () => {
+  const startSession = useCallback((preset: LifeReplayPreset, charId: string) => run('正在准备第一幕', async () => {
     const char = characters.find(item => item.id === charId);
     if (!char) throw new Error('找不到选择的角色，请重新选择。');
     let session = createLifeReplaySession(preset, char.id);
+    setBusyLabel(`${char.name}正在回应`);
     const character = await requestLifeReplayCharacterBeat({
       char, userProfile, groups, apiConfig, realtimeConfig, session, userAction: '', opening: true,
     });
-    setBusyLabel('场景正在回应你们的到来');
+    setBusyLabel('正在生成第一幕');
     const world = await requestLifeReplayWorldBeat({
       apiConfig, session, userName: userProfile.name || '现在的我', charName: char.name,
       userAction: '', character, opening: true,
@@ -77,6 +83,7 @@ export function useLifeReplay() {
       turns: [makeLifeReplayTurn({ kind: 'opening', userAction: '', character, world })],
       sceneState: world.sceneState,
     };
+    setBusyLabel('正在保存第一幕');
     return persist(session) as Promise<LifeReplaySession>;
   }), [apiConfig, characters, groups, persist, realtimeConfig, run, userProfile]);
 
@@ -109,7 +116,7 @@ export function useLifeReplay() {
   }), [apiConfig, characters, persist, run, userProfile]);
 
   return {
-    characters, userProfile, presets, sessions, busy, busyLabel, error, setError,
+    characters, userProfile, presets, sessions, busy, busyLabel, busyStartedAt, error, setError,
     analyze, savePreset, startSession, submitAction, completeSession, remove,
   };
 }

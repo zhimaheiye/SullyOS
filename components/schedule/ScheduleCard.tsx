@@ -11,6 +11,7 @@ import TokenImg from '../os/TokenImg';
 import ScheduleTheaterButton from './ScheduleTheaterButton';
 import {homePositionLabel} from '../../utils/homeSchedule';
 import { schedulePlaceUrl } from '../../utils/scheduleRealPlaces';
+import LifeScheduleLink from '../../apps/personalSpace/LifeScheduleLink';
 
 import { putImageBlob } from '../../utils/blobRef';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -111,6 +112,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
             const prior = schedule?.slots[editingIdx];
             const room = character?.home3D?.rooms.find(item => item.id === editHomePosition);
             const location = room?.name || editLocation.trim() || (editHomePosition === '__away' ? '外出' : undefined);
+            const samePlace = location === prior?.location && editHomePosition === (prior?.homePosition?.kind === 'home' ? prior.homePosition.roomId : prior?.homePosition?.kind === 'away' ? '__away' : '');
             onEdit(editingIdx, {
                 startTime: editTime,
                 activity: editActivity,
@@ -118,6 +120,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                 emoji: editEmoji || undefined,
                 homePosition: editHomePosition === '__away' ? {kind: 'away'} : room ? {kind: 'home', roomId: editHomePosition} : undefined,
                 location,
+                ...(samePlace && prior?.personalSpace ? { personalSpace: prior.personalSpace } : {}),
                 ...(prior?.realPlace && !room && location === prior.realPlace.name
                     && editActivity === prior.activity && editDesc === (prior.description || '')
                     && editHomePosition === (prior.homePosition?.kind === 'away' ? '__away' : '')
@@ -414,6 +417,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             <span className="sully-schedule-activity text-sm font-bold">{slot.activity}</span>
                                         </div>
                                         {(slot.homePosition || slot.location) && <p className="text-[11px] opacity-60 mt-1 break-words">{slot.homePosition ? homePositionLabel(slot, character) : slot.location}</p>}
+                                        {!previewNow && character && (slot.personalSpace || slot.location || slot.homePosition?.kind === 'home') && <LifeScheduleLink slot={slot} charId={character.id} />}
                                         {slot.realPlace && schedulePlaceUrl(slot.realPlace) && <a
                                             href={schedulePlaceUrl(slot.realPlace)} target="_blank" rel="noopener noreferrer"
                                             aria-label={`在地图上查看${slot.realPlace.name}`}

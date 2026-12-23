@@ -27,6 +27,8 @@
 
 ## 文档地图
 
+修改个人空间、房间、物件、提问箱或空间活动前先读 [个人空间](docs/features/personal-space.md)。桌面搜索与最近使用见 [桌面档案](docs/features/launcher-folder.md)。私聊「选择到这里」与正文多选见 [私聊多选与转发](docs/features/chat-forwarding.md)。
+
 公开版本的范围与本次迁入记录先看 [`docs/public-release.md`](./docs/public-release.md)；临时番外/卡片看 [`docs/features/side-story-creation.md`](./docs/features/side-story-creation.md)，手动接力看 [`docs/features/manual-model-relay.md`](./docs/features/manual-model-relay.md)，剧本杀看 [`docs/features/murder-mystery.md`](./docs/features/murder-mystery.md)，真实地点日程看 [`docs/features/real-places-character-schedule.md`](./docs/features/real-places-character-schedule.md)。
 
 静态资源、Service Worker 缓存、离线启动或网页更新：先读 [`docs/static-resource-cache.md`](./docs/static-resource-cache.md)。不得注销推送 SW、清应用数据库或按整个 `/assets/` 目录设置 immutable。
@@ -82,9 +84,10 @@
 | **自习室 · 角色学生 / 费曼课堂** | [`docs/features/character-study.md`](./docs/features/character-study.md) | 改角色选课、轻量聊天上下文、Markdown 黑板、每轮提问或私密课堂存储前必读 |
 | **自习室 · 知识卡 / 知识图谱** | [`docs/features/study-knowledge.md`](./docs/features/study-knowledge.md) | 改 Markdown 知识卡、单章课堂复用、DAG 关系、AI 整理、节点删除或知识卡完成状态前必读 |
 | **人生重映** | [`docs/features/life-replay.md`](./docs/features/life-replay.md) | 改日记解析、可复用过去事件、角色携记忆入场、过去的我/NPC 导演、私密演绎记录前必读 |
+| **角色卡创作工坊** | [`docs/features/character-card-workbench.md`](./docs/features/character-card-workbench.md) | 改正式卡、问卷作答、预览采纳或工作区备份前必读 |
 | **林间聊愈室 / 聊愈** | [`docs/features/healing.md`](./docs/features/healing.md) | 改聊愈原文、跨角色共享用户记忆、抽取/召回、静态陪伴画面、疗愈手记、图片或隔离备份前必读 |
 | **只做一个改变** | [`docs/features/one-change.md`](./docs/features/one-change.md) | 改正式/冻结记录、稳定/重新稳定、增加资格、并行收缩、单任务观察、标准版本、历史补记或独立备份前必读 |
-| **居委会** | [`docs/features/community-committee.md`](./docs/features/community-committee.md) | 改现实两难开题、1—3 人倾听、情绪剥笋、议事总结或默认聊天/记忆写回前必读；当前公开版桌面入口暂未挂载，功能代码与存储保留 |
+| **居委会** | [`docs/features/community-committee.md`](./docs/features/community-committee.md) | 改围桌调解、试说与假设、议事小结、散会写回或旧档兼容前必读。公开版桌面入口继续隐藏 |
 | **任务工坊** | [`docs/features/task-workshop.md`](./docs/features/task-workshop.md) | 改任务盒、工具箱、多角色轮流来访、便签或聊天卡片前必读。公开版没有共享提醒控制台 |
 | **时间胶囊** | [`docs/features/time-capsule.md`](./docs/features/time-capsule.md) | 改用户/角色胶囊、一年开启边界、主动邀请、前台轮换来访、到期开启或隐私边界前必读 |
 | **我的日程** | [`docs/features/my-schedule.md`](./docs/features/my-schedule.md) | 改用户现实时间轴、自然语言时间解析、随笔原文、多角色收件控制或聊天卡同步前必读。公开版没有活动采集、睡眠同步或生活提醒 |

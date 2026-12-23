@@ -2,6 +2,8 @@ import { remapReadingRow, isReadingRoomRow } from './readingRoom/media';
 
 import { MIND_STATION_STORE, isStationAudioId, isStationPartId, portableStationRecord } from './mindStationTypes';
 import { isWishMediaId, WISH_VAULT_STORE } from './wishVaultTypes';
+import { PERSONAL_SPACE_STORE, remapPersonalSpaceRecord } from './personalSpaceTypes';
+import { isSpaceMediaId } from './personalSpace/media';
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
@@ -11,12 +13,13 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key)
+    && !key.startsWith('sully_personal_space_chat_context_')
     && !/sully\.taskWorkshop\.deviceTools|sully_gemini_decisions_key|sully_system_decision_profile|location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
     || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'romanticPairs', 'relatedTo', 'bubbleStyle'].includes(key);
 const opaque = (value: unknown) => value instanceof Blob || value instanceof Date || value instanceof ArrayBuffer || ArrayBuffer.isView(value);
-const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'body', 'reason', 'thought', 'impression']);
+const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'changedTrajectory', 'closingImage', 'body', 'reason', 'thought', 'impression']);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export type IndependentUserRemap = ReturnType<typeof createIndependentUserRemap>;
@@ -101,7 +104,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             if (store === MIND_STATION_STORE) return portableStationRecord(row.charId ? { ...row, charId: charIds.get(row.charId) || row.charId } : row);
             if (store === 'assets' && isStationPartId(row.id)) return null;
             if (store === WISH_VAULT_STORE) return row.charId ? { ...row, charId: charIds.get(row.charId) ?? row.charId } : row;
-            if (store === 'assets' && (isStationAudioId(row.id) || isWishMediaId(row.id))) return row;
+            if (store === PERSONAL_SPACE_STORE) return remapPersonalSpaceRecord(row, charIds.get(row.charId) ?? row.charId, charIds);
+            if (store === 'assets' && (isStationAudioId(row.id) || isWishMediaId(row.id) || isSpaceMediaId(row.id))) return row;
             if (store === 'assets' && /user_spaces_catalog|amsg|active.?msg|pending.*(?:job|result)/i.test(row.id)) return null;
             const copy = walk(row);
             if (store === 'characters') {

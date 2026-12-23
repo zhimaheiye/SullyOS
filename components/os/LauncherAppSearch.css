@@ -1,0 +1,341 @@
+.launcher-app-search {
+  --launcher-search-height: 2.75rem;
+  --launcher-search-panel-gap: .5rem;
+  --launcher-search-ink: #fffdf8;
+  --launcher-search-muted: #ddd8d2;
+  --launcher-search-border: rgba(255, 255, 255, .25);
+  --launcher-search-field: rgba(47, 43, 42, .78);
+  --launcher-search-field-solid: #433e3c;
+  --launcher-search-panel: rgba(49, 45, 43, .95);
+  --launcher-search-panel-solid: #312d2b;
+  --launcher-search-row: rgba(255, 255, 255, .055);
+  --launcher-search-row-hover: rgba(255, 255, 255, .12);
+  --launcher-search-shadow: 0 10px 32px rgba(0, 0, 0, .22);
+  flex: 0 0 var(--launcher-search-height);
+  height: var(--launcher-search-height);
+  width: 100%;
+  min-width: 0;
+  color: var(--launcher-search-ink);
+  cursor: default;
+}
+
+.launcher-app-search[data-skin="paper"] {
+  --launcher-search-ink: #4b4136;
+  --launcher-search-muted: #766b60;
+  --launcher-search-border: rgba(91, 72, 51, .12);
+  --launcher-search-field: rgba(224, 221, 215, .53);
+  --launcher-search-field-solid: #e7e3dc;
+  --launcher-search-panel: rgba(248, 245, 239, .96);
+  --launcher-search-panel-solid: #f8f5ef;
+  --launcher-search-row: rgba(91, 72, 51, .045);
+  --launcher-search-row-hover: rgba(91, 72, 51, .1);
+  --launcher-search-shadow: 0 8px 26px rgba(91, 72, 51, .09);
+}
+
+.launcher-app-search[data-skin="nook"] {
+  --launcher-search-ink: #725d42;
+  --launcher-search-muted: #887451;
+  --launcher-search-border: #d9cdb5;
+  --launcher-search-field: #f6eedb;
+  --launcher-search-field-solid: #f6eedb;
+  --launcher-search-panel: #fff8e7;
+  --launcher-search-panel-solid: #fff8e7;
+  --launcher-search-row: #f7efd9;
+  --launcher-search-row-hover: #efe4c9;
+  --launcher-search-shadow: 0 8px 26px rgba(101, 82, 54, .13);
+}
+
+.launcher-app-search__field,
+.launcher-app-search__panel {
+  box-sizing: border-box;
+  border: 1px solid var(--launcher-search-border);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.launcher-app-search__field {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  border-radius: 1rem;
+  background: var(--launcher-search-field);
+  gap: .5rem;
+  padding: 0 .375rem 0 .875rem;
+  cursor: text;
+}
+
+.launcher-app-search__field:focus-within {
+  border-color: var(--launcher-search-muted);
+  box-shadow: 0 0 0 1px var(--launcher-search-border);
+}
+
+.launcher-app-search__magnifier {
+  display: flex;
+  flex: none;
+  color: var(--launcher-search-muted);
+  cursor: text;
+}
+
+.launcher-app-search__input {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  padding: 0 .5rem 0 0;
+  background: transparent;
+  color: var(--launcher-search-ink);
+  font-size: 16px;
+  line-height: normal;
+  outline: none;
+  appearance: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.launcher-app-search__input::placeholder {
+  color: var(--launcher-search-muted);
+  opacity: 1;
+}
+
+.launcher-app-search__input:disabled {
+  opacity: 1;
+  -webkit-text-fill-color: var(--launcher-search-muted);
+  cursor: default;
+}
+
+.launcher-app-search__input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+.launcher-app-search__clear,
+.launcher-app-search__back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--launcher-search-muted);
+  cursor: pointer;
+}
+
+.launcher-app-search__back {
+  margin-left: -.5rem;
+}
+
+/* 由第三页相对定位的内容区限制面板高度，面板覆盖网格但不影响底栏。 */
+.launcher-app-search__panel {
+  position: absolute;
+  inset: calc(var(--launcher-search-height) + var(--launcher-search-panel-gap)) 0 auto;
+  z-index: 25;
+  max-height: calc(100% - var(--launcher-search-height) - var(--launcher-search-panel-gap));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: .875rem .625rem 1rem;
+  border-radius: 1.25rem;
+  background: var(--launcher-search-panel);
+  box-shadow: var(--launcher-search-shadow);
+  cursor: default;
+  animation: launcher-search-reveal 140ms ease-out both;
+}
+
+.launcher-app-search__heading {
+  padding: 0 .375rem;
+  margin-bottom: .75rem;
+  font-size: .75rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--launcher-search-muted);
+}
+
+.launcher-app-search__group + .launcher-app-search__group {
+  margin-top: .85rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--launcher-search-border);
+}
+
+.launcher-app-search__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: .75rem .375rem;
+}
+
+.launcher-app-search__result {
+  min-width: 0;
+  min-height: 4.875rem;
+  display: flex;
+  justify-content: center;
+}
+
+.launcher-app-search__result > button {
+  min-width: 0;
+  width: 100%;
+  cursor: pointer;
+  border-radius: .875rem;
+}
+
+/* 极窄窗口仍然保持四列，图标缩到当前格的可用宽度。 */
+.launcher-app-search__result > button > div:first-child {
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+
+.launcher-app-search__list {
+  display: grid;
+  gap: .375rem;
+}
+
+.launcher-app-search__row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--launcher-search-border);
+  border-radius: .875rem;
+  background: var(--launcher-search-row);
+}
+
+.launcher-app-search__row-button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: .625rem .75rem;
+  border-radius: inherit;
+  text-align: left;
+  color: var(--launcher-search-ink);
+  cursor: pointer;
+}
+
+.launcher-app-search__row-button svg {
+  flex: none;
+  color: var(--launcher-search-muted);
+}
+
+.launcher-app-search__row-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .125rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.launcher-app-search__row-copy strong {
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.launcher-app-search__row-copy small {
+  font-size: .75rem;
+  line-height: 1.4;
+  color: var(--launcher-search-muted);
+}
+
+.launcher-app-search__switch-character {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 .75rem;
+  border-radius: .625rem;
+  margin-right: .25rem;
+  color: var(--launcher-search-muted);
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.launcher-app-search__row-button:hover,
+.launcher-app-search__switch-character:hover,
+.launcher-app-search__row-button:active,
+.launcher-app-search__switch-character:active {
+  background: var(--launcher-search-row-hover);
+  color: var(--launcher-search-ink);
+}
+
+.launcher-app-search__character-heading {
+  margin-bottom: .25rem;
+}
+
+.launcher-app-search__character-target {
+  padding: 0 .375rem;
+  margin-bottom: .875rem;
+  color: var(--launcher-search-ink);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.launcher-app-search__avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: .75rem;
+  overflow: hidden;
+  background: var(--launcher-search-row-hover);
+  color: var(--launcher-search-ink);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.launcher-app-search__avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.launcher-app-search__clear:focus-visible,
+.launcher-app-search__back:focus-visible,
+.launcher-app-search__panel:focus-visible,
+.launcher-app-search__row-button:focus-visible,
+.launcher-app-search__switch-character:focus-visible,
+.launcher-app-search__result > button:focus-visible {
+  outline: 2px solid var(--launcher-search-muted);
+  outline-offset: -2px;
+}
+
+.launcher-app-search__empty {
+  margin: .25rem 0 .5rem;
+  padding: 1.25rem .375rem;
+  text-align: center;
+  color: var(--launcher-search-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+.launcher-app-search[data-reduced-blur="true"] .launcher-app-search__field,
+.launcher-app-search[data-reduced-blur="true"] .launcher-app-search__panel {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.launcher-app-search[data-reduced-blur="true"] .launcher-app-search__field {
+  background: var(--launcher-search-field-solid);
+}
+
+.launcher-app-search[data-reduced-blur="true"] .launcher-app-search__panel {
+  background: var(--launcher-search-panel-solid);
+}
+
+@keyframes launcher-search-reveal {
+  from { opacity: 0; transform: translateY(-.25rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launcher-app-search__panel { animation: none; }
+}

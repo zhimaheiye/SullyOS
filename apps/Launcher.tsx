@@ -4,6 +4,9 @@ import { INSTALLED_APPS, DOCK_APPS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import AppIcon from '../components/os/AppIcon';
 import LauncherAppGrid from '../components/os/LauncherAppGrid';
+import LauncherAppSearch from '../components/os/LauncherAppSearch';
+import { readRecentLauncherApps } from '../utils/launcherRecentApps';
+import { useLauncherFeatureSearch } from '../hooks/useLauncherFeatureSearch';
 import { LAUNCHER_FOLDER_ID, LAUNCHER_EMPTY_SLOT_PREFIX, normalizeLauncherLayout, moveLauncherItem, type LauncherFolderLayout } from '../utils/launcherFolder';
 import TokenImg from '../components/os/TokenImg';
 import { useBlobRefUrl } from '../utils/blobRef';
@@ -443,7 +446,8 @@ let _lastPageIndex = 0;
 // --- Main Launcher ---
 
 const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false }) => {
-  const { openApp, characters, activeCharacterId, theme, updateTheme, lastMsgTimestamp, isDataLoaded, unreadMessages, userProfile, apiConfig, addToast, registerBackHandler } = useOS();
+  const { activeApp, isLocked, openApp, characters, activeCharacterId, theme, updateTheme, lastMsgTimestamp, isDataLoaded, unreadMessages, userProfile, apiConfig, addToast, registerBackHandler } = useOS();
+  const searchReducedBlur = useReducedBlur();
 
   // Local state for widget data to prevent context trashing
   const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(staticPreview ? characters[0] || null : null);
@@ -548,6 +552,12 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       const byId = new Map(INSTALLED_APPS.map(app => [app.id, app]));
       return launcherDockOrder.map(id => byId.get(id as AppID)).filter(Boolean) as typeof INSTALLED_APPS;
   }, [launcherDockOrder]);
+
+  const searchApps = useMemo(() => [...dockAppsConfig, ...availableGridApps].filter(app => app.id !== AppID.CharCreatorDev), [dockAppsConfig, availableGridApps]);
+  const standardDesktop = !['mobilegame', 'tamagotchi', 'homely', 'companion'].includes(theme.skin || '');
+  const searchActive = !staticPreview && standardDesktop && isDataLoaded && !isLocked && activeApp === AppID.Launcher
+      && activePageIndex === 2 && !layoutEditing && !folderOpen;
+  const search = useLauncherFeatureSearch(searchApps, searchActive);
 
   // The first two pages have large widgets, so they keep 8 apps each. Page 3 has the
   // full-height grid and absorbs every remaining app instead of creating sparse tail pages.
@@ -736,6 +746,10 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   // --- Mouse Drag Handlers ---
   const handleMouseDown = (e: React.MouseEvent) => {
       if (!scrollContainerRef.current || layoutEditing) return;
+      if ((e.target as HTMLElement).closest('[data-launcher-search]')) {
+          dragMoved.current = 0;
+          return;
+      }
       isDragging.current = true;
       dragMoved.current = 0;
       startX.current = e.pageX - scrollContainerRef.current.offsetLeft;
@@ -772,6 +786,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   const handleClickCapture = (e: React.MouseEvent) => {
+      if ((e.target as HTMLElement).closest('[data-launcher-search]')) return;
       if (dragMoved.current > 5 || Date.now() < suppressLayoutClickUntil.current) {
           e.stopPropagation();
           e.preventDefault();
@@ -1213,7 +1228,12 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                       </div>
                   ) : (
                       // Page 3+: Widget Images (idx===2 only) + Free Decorations + Apps
-                      <div data-launcher-grid-scroll className="min-h-0 flex-1 overflow-y-auto no-scrollbar pt-4 pb-2 flex flex-col relative">
+                      <div className="relative min-h-0 flex-1 flex flex-col" style={{ flexShrink: 1 }}>
+                        {idx === 2 && <LauncherAppSearch apps={searchApps}
+                            appearance={{ isNook: acnh, isPaperDesktop: paper, reducedBlur: searchReducedBlur }}
+                            openApp={openApp} active={searchActive} staticPreview={staticPreview} readRecent={readRecentLauncherApps}
+                            {...search} />}
+                        <div data-launcher-grid-scroll className="min-h-0 flex-1 overflow-y-auto no-scrollbar pt-4 pb-2 flex flex-col relative">
                           {idx === 2 && (() => {
                             const raw = theme.launcherWidgets || {};
                             const w = { ...raw };
@@ -1267,6 +1287,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
 
                           <LauncherAppGrid items={pageApps} offset={16} dense {...gridProps} />
                           <div className="flex-1"></div>
+                        </div>
                       </div>
                   )}
               </div>

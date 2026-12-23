@@ -1,5 +1,7 @@
 import { isStationAudioId, isStationPartId } from './mindStationTypes';
 import { isWishMediaId } from './wishVaultTypes';
+import { isSpaceMediaId } from './personalSpace/media';
+import { MAX_SPACE_ASSET_BYTES } from './personalSpace/designMedia';
 
 /**
  * Voice favorites and saved Live2D companion-preset voices live in IndexedDB's
@@ -19,7 +21,8 @@ export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
 export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
 const STUDIO_MEDIA_DIR = 'assets/studio-media';
-const isStudioMedia = (id: string) => isWishMediaId(id) || isStationAudioId(id);
+const SPACE_MEDIA_DIR = 'assets/personal-space';
+const isStudioMedia = (id: string) => isWishMediaId(id) || isStationAudioId(id) || isSpaceMediaId(id);
 const SONG_AUDIO_BACKUP_DIR = 'assets/song-recordings';
 export const isSongAudioAssetId = (id: string) => /^(?:acestep_|mmmusic_)/.test(id);
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
@@ -79,6 +82,7 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
     return marker[VOICE_BACKUP_MARKER] === true
         && typeof marker.path === 'string'
         && (marker.path.startsWith(STUDIO_MEDIA_DIR + '/') || marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
+            || marker.path.startsWith(`${SPACE_MEDIA_DIR}/`)
             || marker.path.startsWith(`${SONG_AUDIO_BACKUP_DIR}/`)
             || marker.path.startsWith(`${COMPANION_VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${LEGACY_VOICE_BACKUP_DIR}/`))
@@ -92,7 +96,7 @@ const safeVoiceFilename = (id: string, index: number): string => {
     return `${safeId}_${index}.bin`;
 };
 
-const audioBackupDir = (id: string) => isStudioMedia(id) ? STUDIO_MEDIA_DIR : isSongAudioAssetId(id) ? SONG_AUDIO_BACKUP_DIR
+const audioBackupDir = (id: string) => isSpaceMediaId(id) ? SPACE_MEDIA_DIR : isStudioMedia(id) ? STUDIO_MEDIA_DIR : isSongAudioAssetId(id) ? SONG_AUDIO_BACKUP_DIR
     : isCompanionVoiceAssetId(id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
 
 /** Synchronous cursor-safe export. Queue the Blob itself; read it only when its
@@ -155,6 +159,9 @@ export async function restoreVoiceMessageBlobs(
         if (!isRestorableVoiceAsset(asset) || !asset.data || !isVoiceBackupBlobMarker(asset.data.blob)) continue;
 
         const marker = asset.data.blob;
+        if (isSpaceMediaId(asset.id) && (!marker.path.startsWith(`${SPACE_MEDIA_DIR}/`) || marker.size === 0 || marker.size > MAX_SPACE_ASSET_BYTES)) {
+            throw new Error('损坏的备份包：个人空间素材标记不合法，已中止导入。');
+        }
         const bytes = await readFile(marker.path);
         if (!bytes) {
             throw new Error(`损坏的备份包：缺少语音文件 ${marker.path}，已中止导入。`);

@@ -7,7 +7,7 @@ import { useCharacterCardWorkbench } from '../hooks/useCharacterCardWorkbench';
 import { AppID } from '../types';
 import { questionDirections } from '../utils/characterCardWorkbench';
 import { hasWorkbenchStage, workbenchDigestConflict } from '../utils/characterCardWorkbenchDigest';
-import { candidateConflict, cardDraftConflict, cardFieldNames, cardFields, workbenchDiff, workbenchMaterials,
+import { candidateConflict, cardDraftConflict, cardFieldNames, cardFields, workbenchAnswerSourceLabel, workbenchDiff, workbenchMaterials,
     type MaterialRef, type WorkbenchQuestion, type WorkbenchStage } from '../utils/characterCardWorkbenchModel';
 
 const panel = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800';
@@ -39,7 +39,7 @@ export default function CharacterCardWorkbench() {
     const eligible = characters;
     const enabled = !isLocked && sysOperation.status === 'idle' && (full || floating !== 'closed');
     const work = useCharacterCardWorkbench({ enabled, characters: eligible, api: apiConfig });
-    const state = work.workspace;
+    const state = work.workspace?.charId === work.targetId ? work.workspace : undefined;
     const char = eligible.find(item => item.id === work.targetId);
     const candidate = state?.candidate;
     const digest = state?.digest;
@@ -71,6 +71,7 @@ export default function CharacterCardWorkbench() {
         requestAnimationFrame(() => reopen.current?.focus());
     };
     const closeFloating = () => {
+        work.dismissAnswer();
         work.stop();
         setFloating('closed');
         requestAnimationFrame(() => priorFocus.current?.isConnected && priorFocus.current.focus({ preventScroll: true }));
@@ -85,7 +86,11 @@ export default function CharacterCardWorkbench() {
     const editQuestion = (batchId: string, id: string, patch: Partial<WorkbenchQuestion>) => {
         work.edit(value => ({ ...value, questions: value.questions.map(batch => batch.id === batchId
             ? { ...batch, questions: batch.questions.map(question => question.id === id
-                ? { ...question, ...patch, version: crypto.randomUUID() } : question) } : batch) }));
+                ? { ...question, ...patch, version: crypto.randomUUID(),
+                    ...(patch.answer !== undefined && patch.answer !== question.answer ? {
+                        answerSource: question.answerSource && patch.answer.trim()
+                            ? { ...question.answerSource, edited: true } : undefined,
+                    } : {}) } : question) } : batch) }));
     };
     const batch = state?.questions.find(value => value.id === state.activeQuestions) ?? state?.questions.at(-1);
     const addQuestion = () => {
@@ -112,7 +117,9 @@ export default function CharacterCardWorkbench() {
                         if (event.target.checked) next.add(item.ref.id); else next.delete(item.ref.id);
                         setChosen(next);
                     }} />
-                <span className="min-w-0 break-words">{item.title}{item.included && <small className="ml-2 text-slate-500">已纳入</small>}</span>
+                <span className="min-w-0 break-words">{item.title}
+                    {item.answerSource && <small className="ml-2 text-violet-700 dark:text-violet-300">{workbenchAnswerSourceLabel(item.answerSource)}</small>}
+                    {item.included && <small className="ml-2 text-slate-500">已纳入</small>}</span>
             </label>)}
             <button type="button" className={primary} data-manual-relay-action disabled={work.busy || work.applying || !selected(kind).length}
                 onClick={() => void work.generate({ kind: 'materials', instruction, materials: selected(kind) })}>{label}</button>
@@ -137,14 +144,18 @@ export default function CharacterCardWorkbench() {
         </div>)}
         {candidate.materials.length > 0 && <fieldset className="space-y-1 text-sm" disabled={work.applying}>
             <legend className="font-semibold">本次采纳的材料</legend>
-            {candidate.materials.map(ref => <label key={ref.id} className="flex items-start gap-2 break-words">
-                <input type="checkbox" checked={candidate.adopted.some(row => row.id === ref.id)} onChange={event => {
-                    const checked = event.target.checked;
-                    work.edit(value => value.candidate?.id === candidate.id ? { ...value, candidate: { ...value.candidate,
-                        adopted: checked ? [...value.candidate.adopted, ref] : value.candidate.adopted.filter(row => row.id !== ref.id) } } : value);
-                }} />
-                <span className="min-w-0">{materials.find(row => row.ref.id === ref.id)?.title || '原材料已删除'}</span>
-            </label>)}
+            {candidate.materials.map(ref => {
+                const item = materials.find(row => row.ref.id === ref.id && row.ref.version === ref.version && row.ref.kind === ref.kind);
+                return <label key={ref.id} className="flex items-start gap-2 break-words">
+                    <input type="checkbox" checked={candidate.adopted.some(row => row.id === ref.id)} onChange={event => {
+                        const checked = event.target.checked;
+                        work.edit(value => value.candidate?.id === candidate.id ? { ...value, candidate: { ...value.candidate,
+                            adopted: checked ? [...value.candidate.adopted, ref] : value.candidate.adopted.filter(row => row.id !== ref.id) } } : value);
+                    }} />
+                    <span className="min-w-0">{item?.title || '原材料已修改或删除'}
+                        {item?.answerSource && <small className="ml-2 text-violet-700 dark:text-violet-300">{workbenchAnswerSourceLabel(item.answerSource)}</small>}</span>
+                </label>;
+            })}
         </fieldset>}
         {conflict && <p role="alert" className="text-sm text-amber-800 dark:text-amber-200">{conflict}</p>}
         <p className="text-xs text-slate-600 dark:text-slate-300">采纳会更新该角色在所有场景共用的正式角色卡。</p>
@@ -159,7 +170,7 @@ export default function CharacterCardWorkbench() {
 
     const content = <>
         <header className="flex shrink-0 items-center gap-1 border-b border-violet-100 px-2 py-1.5 dark:border-slate-700">
-            {full ? <button type="button" aria-label="返回桌面" className={iconButton} onClick={() => { work.stop(); closeApp(); }}><CaretLeft size={20} /></button>
+            {full ? <button type="button" aria-label="返回桌面" className={iconButton} onClick={() => { work.dismissAnswer(); work.stop(); closeApp(); }}><CaretLeft size={20} /></button>
                 : <button type="button" aria-label="移动创作浮窗" className={`${iconButton} touch-none cursor-move`}
                     onPointerDown={event => {
                         const rect = floatingPanel.current?.getBoundingClientRect(), parent = floatingPanel.current?.parentElement?.getBoundingClientRect();
@@ -309,30 +320,52 @@ export default function CharacterCardWorkbench() {
                             </div>
                             <button type="button" className={primary} data-manual-relay-action disabled={work.busy || work.applying}
                                 onClick={() => void work.generate({ kind: 'questions', direction, count: questionCount })}>{batch ? '生成新一批问题' : '生成问题'}</button>
-                            {state.questions.length > 1 && <label className="grid gap-1 text-sm">历史批次<select className={field} value={batch?.id || ''}
+                            {state.questions.length > 1 && <label className="grid gap-1 text-sm">历史批次<select className={field} value={batch?.id || ''} disabled={work.applying}
                                 onChange={event => { const id = event.target.value; work.edit(value => ({ ...value, activeQuestions: id })); }}>
-                                {state.questions.map((row, index) => <option key={row.id} value={row.id}>第 {index + 1} 批 · {questionDirections.find(item => item.id === row.direction)?.title || (row.direction === 'auto' ? '综合' : '自定义')}</option>)}
+                                {state.questions.map((row, index) => <option key={row.id} value={row.id}>第 {index + 1} 批 · {questionDirections.find(item => item.id === row.direction)?.title || (row.direction === 'auto' ? '综合' : '自定义')}
+                                    {work.answer?.batchId === row.id && (work.answer.attempt ? ' · 作答中' : work.answer.preview ? ' · 作答待采纳' : ' · 待作答')}</option>)}
                             </select></label>}
                             <label className="grid gap-1 text-sm">自定义问题<input className={field} maxLength={350} value={customQuestion} onChange={event => setCustomQuestion(event.target.value)} /></label>
                             <button type="button" className={button} disabled={work.applying || !customQuestion.trim()} onClick={addQuestion}>添加问题</button>
                         </section>
                         {batch && batch.basis !== JSON.stringify(current) && <p className="text-xs text-slate-600 dark:text-slate-300">这批问题基于较早的人设，可继续查看或生成新题。</p>}
-                        {batch?.questions.map(question => <article key={question.id} className={`${panel} grid gap-2`}>
-                            <h3 className="break-words font-semibold">{question.text}</h3>
-                            <p className="break-words text-xs text-slate-600 dark:text-slate-300">
-                                {question.kind === 'fact' ? '原文延伸' : question.kind === 'hypothesis' ? '假设情境' : '待澄清'} · {question.reason}</p>
-                            {question.quote && <blockquote className="border-l-2 border-violet-300 pl-2 text-xs text-slate-600 dark:text-slate-300">{question.quote}</blockquote>}
-                            <textarea aria-label={`回答：${question.text}`} className={field} rows={3} maxLength={12_000} value={question.answer}
-                                disabled={work.applying} placeholder="写下你的回答" onChange={event => editQuestion(batch.id, question.id, { answer: event.target.value, status: 'open' })} />
-                            <div className="flex flex-wrap gap-2">
-                                <button type="button" className={button} disabled={work.applying || !question.answer.trim() || question.status === 'answered'}
-                                    onClick={() => editQuestion(batch.id, question.id, { status: 'answered' })}>{question.status === 'answered' ? '已确认' : '确认回答'}</button>
-                                <button type="button" className={button} disabled={work.applying || question.status === 'skipped'}
-                                    onClick={() => editQuestion(batch.id, question.id, { status: 'skipped' })}>{question.status === 'skipped' ? '已跳过' : '跳过'}</button>
-                                <button type="button" className={button} disabled={work.applying || question.status === 'blank'}
-                                    onClick={() => editQuestion(batch.id, question.id, { status: 'blank' })}>{question.status === 'blank' ? '已保留空白' : '保留空白'}</button>
-                            </div>
-                        </article>)}
+                        {batch?.questions.map(question => {
+                            const answerOpen = work.answer?.batchId === batch.id && work.answer.questionId === question.id;
+                            const switchTo = work.answer?.pendingSwitch;
+                            return <article key={question.id} className={`${panel} grid gap-2`}>
+                                <h3 className="break-words font-semibold">{question.text}</h3>
+                                <p className="break-words text-xs text-slate-600 dark:text-slate-300">
+                                    {question.kind === 'fact' ? '原文延伸' : question.kind === 'hypothesis' ? '假设情境' : '待澄清'} · {question.reason}</p>
+                                {question.quote && <blockquote className="border-l-2 border-violet-300 pl-2 text-xs text-slate-600 dark:text-slate-300">{question.quote}</blockquote>}
+                                {question.answerSource && <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">{workbenchAnswerSourceLabel(question.answerSource)}</p>}
+                                <textarea aria-label={`回答：${question.text}`} className={field} rows={3} maxLength={12_000} value={question.answer}
+                                    disabled={work.applying || answerOpen} placeholder="写下你的回答" onChange={event => editQuestion(batch.id, question.id, { answer: event.target.value, status: 'open' })} />
+                                <div className="flex flex-wrap gap-2">
+                                    <button type="button" className={button} disabled={work.applying || answerOpen || !question.answer.trim() || question.status === 'answered'}
+                                        onClick={() => editQuestion(batch.id, question.id, { status: 'answered' })}>{question.status === 'answered' ? '已确认' : '确认回答'}</button>
+                                    <button type="button" className={button} disabled={work.applying || answerOpen || question.status === 'skipped'}
+                                        onClick={() => editQuestion(batch.id, question.id, { status: 'skipped' })}>{question.status === 'skipped' ? '已跳过' : '跳过'}</button>
+                                    <button type="button" className={button} disabled={work.applying || answerOpen || question.status === 'blank'}
+                                        onClick={() => editQuestion(batch.id, question.id, { status: 'blank' })}>{question.status === 'blank' ? '已保留空白' : '保留空白'}</button>
+                                    {!answerOpen &&
+                                        <button type="button" className={`${button} text-violet-700 dark:text-violet-300`}
+                                            disabled={work.applying || !!state.cardDraft || (work.busy && !work.answer?.attempt)}
+                                            onClick={() => work.openAnswer(batch.id, question.id, question.version)}>让 TA 回答</button>}
+                                </div>
+                                {answerOpen && <AnswerPanel work={work} />}
+                                {switchTo?.batchId === batch.id && switchTo.questionId === question.id && switchTo.version === question.version &&
+                                    <section className="grid gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                                        <p>上一题还有未采纳的预览或正在作答。</p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <button type="button" className={primary} disabled={work.applying || !!state.cardDraft}
+                                                onClick={() => work.openAnswer(batch.id, question.id, question.version, true)}>放弃上一题并继续</button>
+                                            <button type="button" className={button} onClick={() => {
+                                                if (work.answer) work.updateAnswer(work.answer.id, current => ({ ...current, pendingSwitch: undefined }));
+                                            }}>取消</button>
+                                        </div>
+                                    </section>}
+                            </article>;
+                        })}
                         {materialPanel('answer', '根据回答完善角色', '将选中的回答自然融入已有设定，指出冲突。只将已确定的事实视为经历，假设回答只参考处境反应。')}
                     </> : <section className={`${panel} grid gap-3`} aria-label="正式角色卡">
                         {!current && <p role="status" className="text-sm">{work.card.error || '正在读取已保存的正式卡…'}</p>}
@@ -398,13 +431,75 @@ export default function CharacterCardWorkbench() {
         }}>{content}</section>;
 }
 
+function AnswerPanel({ work }: { work: ReturnType<typeof useCharacterCardWorkbench> }) {
+    const answer = work.answer;
+    if (!answer) return null;
+    const preview = answer.preview;
+    const blocked = work.busy || work.applying;
+    const blockedRequest = blocked || !!work.workspace?.cardDraft;
+    const choose = (mode: 'spoken' | 'inner') => { void work.askAnswer(answer.id, mode); };
+    return <section aria-label="TA 作答预览" className="grid min-w-0 gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-slate-900">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold text-violet-900 dark:text-violet-200">{preview ? 'TA 作答预览' : '让 TA 回答'}</h4>
+            {preview && <span className="rounded-md bg-violet-100 px-2 py-1 text-xs font-semibold text-violet-800 dark:bg-violet-950 dark:text-violet-200">
+                {workbenchAnswerSourceLabel({ mode: preview.mode, edited: preview.text !== preview.original })}</span>}
+        </div>
+        {answer.choosing && !answer.attempt && <div className="grid min-w-0 gap-2">
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                只提供本角色名称、已保存的正式卡设定和世界观、当前问题及作答形式。选定作答形式后确认本次使用的模型。
+                {preview ? '重答成功后才更新这份预览。' : '采纳后仅保存为问卷材料。'}
+            </p>
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                <button type="button" data-manual-relay-action disabled={blockedRequest} onClick={() => choose('spoken')}
+                    className="grid min-w-0 gap-1 rounded-xl border border-violet-200 bg-white p-3 text-left text-sm font-semibold text-violet-900 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-200">
+                    本人作答 <span className="text-xs font-normal leading-relaxed text-slate-600 dark:text-slate-300">用 TA 平时和你说话的口吻回答。</span>
+                </button>
+                <button type="button" data-manual-relay-action disabled={blockedRequest} onClick={() => choose('inner')}
+                    className="grid min-w-0 gap-1 rounded-xl border border-violet-200 bg-white p-3 text-left text-sm font-semibold text-violet-900 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-violet-200">
+                    内心作答 <span className="text-xs font-normal leading-relaxed text-slate-600 dark:text-slate-300">用独白写下 TA 没说出口的想法。</span>
+                </button>
+            </div>
+            {preview && <button type="button" className={`${button} justify-self-start`} disabled={blocked}
+                onClick={() => work.updateAnswer(answer.id, current => ({ ...current, choosing: false, error: undefined }))}>保留当前预览</button>}
+        </div>}
+        {answer.attempt && <p role="status" className="text-sm text-violet-800 dark:text-violet-200">
+            正在生成{workbenchAnswerSourceLabel({ mode: answer.attempt, edited: false })}…
+        </p>}
+        {preview && (preview.editing ? <textarea className={field} rows={6} maxLength={12_000} aria-label="编辑 TA 作答预览"
+            value={preview.text} disabled={blocked || answer.replacing} onChange={event => {
+                const text = event.target.value;
+                work.updateAnswer(answer.id, current => current.preview ? { ...current, preview: { ...current.preview, text } } : current);
+            }} /> : <p tabIndex={0} className="min-w-0 max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-white p-2 text-sm leading-relaxed dark:bg-slate-800">{preview.text}</p>)}
+        {answer.error && <p role="alert" className="break-words text-sm text-amber-900 dark:text-amber-200">{answer.error}</p>}
+        {answer.replacing ? <div className="grid gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            <p>本题已有回答或草稿。确认后将用这份预览替换原回答。</p>
+            <div className="flex flex-wrap gap-2">
+                <button type="button" className={primary} disabled={blocked} onClick={() => void work.acceptAnswer(answer.id, true)}>确认替换并采纳</button>
+                <button type="button" className={button} disabled={work.applying} onClick={() => work.updateAnswer(answer.id, current => ({ ...current, replacing: false }))}>取消替换</button>
+            </div>
+        </div> : <div className="flex flex-wrap gap-2">
+            {preview && <>
+                <button type="button" className={primary} disabled={blocked || answer.choosing || !preview.text.trim()}
+                    onClick={() => void work.acceptAnswer(answer.id)}>{preview.editing ? '采纳编辑后的回答' : '采纳回答'}</button>
+                <button type="button" className={button} disabled={blocked || answer.choosing}
+                    onClick={() => work.updateAnswer(answer.id, current => ({ ...current, choosing: true, error: undefined }))}>重新回答</button>
+                <button type="button" className={button} disabled={blocked || answer.choosing}
+                    onClick={() => work.updateAnswer(answer.id, current => current.preview
+                        ? { ...current, preview: { ...current.preview, editing: !current.preview.editing } } : current)}>{preview.editing ? '查看预览' : '编辑后采纳'}</button>
+            </>}
+            <button type="button" className={button} disabled={work.applying} onClick={work.dismissAnswer}>放弃</button>
+        </div>}
+    </section>;
+}
+
 function StageSources({ stage }: { stage: WorkbenchStage }) {
     const questionStatuses = { open: '待回答', answered: '已确认', skipped: '已跳过', blank: '保留空白' };
     return <div className="mt-2 grid min-w-0 gap-2 whitespace-pre-wrap break-words text-sm">
         {stage.turns.map(turn => <p key={turn.id}><strong>{turn.role === 'user' ? '作者' : '创作助手'}</strong>：{turn.text}</p>)}
         {stage.events.map(event => <p key={event.id}><strong>{event.title}</strong><br />{event.text}</p>)}
         {stage.questions.map(batch => <div key={batch.id}>{batch.questions.map(question => <p className="mb-2" key={question.id}>
-            <strong>{question.text}</strong> · {questionStatuses[question.status]}<br />{question.answer || '未填写'}
+            <strong>{question.text}</strong> · {questionStatuses[question.status]}
+            {question.answerSource && ` · ${workbenchAnswerSourceLabel(question.answerSource)}`}<br />{question.answer || '未填写'}
             <span className="mt-1 block text-xs text-slate-600 dark:text-slate-300">{question.kind === 'hypothesis' ? '假设情境 · ' : ''}{question.reason}{question.quote ? `\n原文：${question.quote}` : ''}</span>
         </p>)}</div>)}
         {!!stage.input && <p><strong>未发送的输入</strong><br />{stage.input}</p>}

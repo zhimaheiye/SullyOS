@@ -167,11 +167,17 @@ const SettingsSection: React.FC<{
     const [open, setOpen] = useState(() => title === 'API 配置' && guideStep === 0);
     const sectionRef = useRef<HTMLElement>(null);
     const [focusRequest, setFocusRequest] = useState(0);
-    useSettingsFocus(title === 'API 配置' ? 'api' : undefined, () => {
+    const scrollTarget = useRef<string | null>(null);
+    const focus = (selector?: string) => {
+        scrollTarget.current = selector ?? null;
         setOpen(true); setFocusRequest(value => value + 1);
-    });
+    };
+    useSettingsFocus(title === 'API 配置' ? 'api' : title === '备份与恢复 (ZIP)' ? 'backup' : title === '识图 API' ? 'vision' : title === '其他 API' ? 'voice' : undefined, () => focus());
+    useSettingsFocus(title === '其他 API' ? 'stt' : undefined, () => focus('[data-settings-shortcut="stt"]'));
     useEffect(() => {
-        if (focusRequest) sectionRef.current?.scrollIntoView({ block: 'start' });
+        if (!focusRequest) return;
+        const target = scrollTarget.current ? sectionRef.current?.querySelector(scrollTarget.current) : sectionRef.current;
+        target?.scrollIntoView({ block: 'start' });
     }, [focusRequest]);
     useEffect(() => {
         const reveal = () => { if (title === 'API 配置' && guideStep === 0) setOpen(true); };
@@ -620,6 +626,7 @@ const Settings: React.FC = () => {
   const [resetCloudFailure, setResetCloudFailure] = useState<{ workerUrl: string; detail: string } | null>(null);
   const [showPresetModal, setShowPresetModal] = useState(false);
   const [showApiCallLog, setShowApiCallLog] = useState(false);
+  useSettingsFocus('api-logs', () => setShowApiCallLog(true));
   const [holidaySettingsFocus] = useState(hasHolidaySettingsRequest);
   useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
   const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus);
@@ -3093,7 +3100,7 @@ const Settings: React.FC = () => {
                 </div>
 
                 {/* 通话语音转文字（你开口说话 → 转文字）四选一 —— 可与角色发声平台自由搭配，填了 Key 才能选对应平台 */}
-                <div className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
+                <div data-settings-shortcut="stt" className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 block">语音转文字 · 通话麦克风（四选一）</label>
                     <p className="text-[11px] text-slate-400 mb-2.5">
                         电话里点麦克风说话走哪条路转成文字。可与上方角色发声平台分开搭配（比如语音用 MiniMax、识别用 ElevenLabs 或鱼声）；填好对应官方 Key 后即可切换。

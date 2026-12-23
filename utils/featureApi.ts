@@ -2,7 +2,8 @@ import { secondaryApiRotation } from './apiChannelRotation';
 import { isLlmApiType } from './llmEndpoint';
 import type { APIConfig, CharacterProfile } from '../types';
 
-export type FeatureApiId = 'emotion' | 'thinkingTranslation' | 'characterLife' | 'memoryLight' | 'characterSchedule' | 'myScheduleParse' | 'memorySummary' | 'healingMemory' | 'storyArchive' | 'memoryImport' | 'lifeReplayAnalysis' | 'communitySummary' | 'debateJudging' | 'murderMystery' | 'boardGame' | 'specialMoments';
+export type FeatureApiId = 'emotion' | 'thinkingTranslation' | 'characterLife' | 'memoryLight' | 'characterSchedule' | 'myScheduleParse' | 'memorySummary' | 'healingMemory' | 'storyArchive' | 'memoryImport' | 'lifeReplayAnalysis' | 'communitySummary' | 'debateJudging' | 'murderMystery' | 'boardGame' | 'specialMoments'
+  | 'personalSpaceVisitors' | 'personalSpaceAnswer' | 'personalSpaceDesign' | 'personalSpaceLife';
 export type TextFeatureApi = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'apiType'>;
 export type FeatureApiSetting = { mode: 'follow' | 'pool'; api?: TextFeatureApi } | { mode: 'independent'; api: TextFeatureApi };
 export type FeatureApiSettings = Partial<Record<FeatureApiId, FeatureApiSetting>>;

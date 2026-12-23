@@ -1,5 +1,7 @@
 type BackupMode = 'full' | 'text_only' | 'media_only';
 
+export const LAUNCHER_RECENT_APPS_KEY = 'sully_launcher_recent_apps_v1';
+
 const textKeys = new Set([
     'life_replay_reading_mode_v1',
     'sully-thinking-auto-translate-v1',
@@ -9,6 +11,7 @@ const textKeys = new Set([
     'sully.manualModelRelay.enabled.v1',
     'sully_api_rotation_v1',
     'sully_secondary_api_rotation_v1',
+    LAUNCHER_RECENT_APPS_KEY,
 ]);
 
 const isPortableKey = (key: string, mode: BackupMode) => mode !== 'media_only' && (

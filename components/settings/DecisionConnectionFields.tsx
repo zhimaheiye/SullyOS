@@ -37,6 +37,7 @@ export default function DecisionConnectionFields({ config, onChange, dark = fals
     const apply = (patch: Partial<DecisionProfile>) => onChange(editDecisionProfile(config, format, patch), !!patch.apiKey);
     const keys = decisionKeys(profile.apiKey, format);
     const gemini = format === 'gemini';
+    const openAi = format === 'openai';
     const fieldClass = 'w-full min-h-10 rounded-xl border px-3 py-2 text-sm font-mono ' +
         (dark ? 'bg-slate-900 border-white/10 text-slate-100' : 'bg-white/60 border-slate-200 text-slate-800');
     return <div className={`space-y-3 ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
@@ -61,7 +62,8 @@ export default function DecisionConnectionFields({ config, onChange, dark = fals
         </div>
         <ConnectionText key={format + '-url'} label="决策 API 地址" value={profile.baseUrl} placeholder={formatInfo.defaultBaseUrl}
             url onApply={baseUrl => apply({ baseUrl })} fieldClass={fieldClass} />
-        <ConnectionText key={format + '-model'} label="决策模型" value={profile.model} placeholder={formatInfo.defaultModel}
+        <ConnectionText key={format + '-model'} label={openAi ? '决策模型 · OpenAI Decisions' : '决策模型'} value={profile.model}
+            placeholder={openAi ? `默认 ${formatInfo.defaultModel}（留空即可）` : formatInfo.defaultModel}
             onApply={model => apply({ model })} fieldClass={fieldClass} />
     </div>;
 }

@@ -1,4 +1,5 @@
 import { formatTimeCapsuleDate } from '../../utils/timeCapsule';
+import { lifeReplayCardSections, readLifeReplayCard } from '../../utils/lifeReplayCard';
 import { resolveMyScheduleTag } from '../../utils/myScheduleTags';
 import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anniversaryGifts';
 
@@ -151,7 +152,7 @@ export const ThinkingChainBlock: React.FC<{
     chain: string;
     translation?: string;
     translationError?: string;
-    onTranslate?: () => Promise<string>;
+    onTranslate?: (force?: boolean) => Promise<string>;
     initiallyExpanded?: boolean;
     styleId?: ThinkingChainStyleId;
     customColors?: { bg?: string; accent?: string; text?: string };
@@ -210,14 +211,15 @@ export const ThinkingChainBlock: React.FC<{
 
     if (!trimmed) return null;
 
-    const handleTranslateClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const handleTranslateClick = (e: React.MouseEvent<HTMLButtonElement>, force = false) => {
         e.preventDefault();
         e.stopPropagation();
-        if (availableTranslation) { setShowTranslated(value => !value); return; }
+        if (availableTranslation && !force) { setShowTranslated(value => !value); return; }
         if (!onTranslate || translateState === 'loading') return;
         const requestedChain = chain;
         setTranslateState('loading');
-        void onTranslate().then(text => {
+        setTranslateError('');
+        void onTranslate(force).then(text => {
             if (!mountedRef.current || chainRef.current !== requestedChain) return;
             setLocalTranslation(text);
             setShowTranslated(true);
@@ -461,8 +463,22 @@ export const ThinkingChainBlock: React.FC<{
                         onKeyDown={e => e.stopPropagation()}
                         onClick={handleTranslateClick}
                     >{availableTranslation ? (showTranslated ? '查看原文' : '查看译文') : translateState === 'loading' ? '翻译中' : translateState === 'error' ? '翻译失败 · 重试' : '翻译'}</button>}
+                    {onTranslate && availableTranslation && <button type="button"
+                        className="sully-psyche-retranslate shrink-0 rounded-md px-1.5 py-0.5 text-[10px] leading-tight border border-current/30"
+                        style={{ color: spec.accent }}
+                        disabled={translateState === 'loading'}
+                        onPointerDown={e => e.stopPropagation()}
+                        onPointerMove={e => e.stopPropagation()}
+                        onPointerUp={e => e.stopPropagation()}
+                        onPointerCancel={e => e.stopPropagation()}
+                        onTouchStart={e => e.stopPropagation()}
+                        onTouchEnd={e => e.stopPropagation()}
+                        onContextMenu={e => e.stopPropagation()}
+                        onKeyDown={e => e.stopPropagation()}
+                        onClick={e => handleTranslateClick(e, true)}
+                    >{translateState === 'loading' ? '重译中' : '重新翻译'}</button>}
                 </div>
-                {translateState === 'error' && !availableTranslation && <div role="status" className="relative mt-1 text-[10px] break-words" style={{ color: spec.subtext }}>{translateError}</div>}
+                {translateState === 'error' && <div role="status" className="relative mt-1 text-[10px] break-words" style={{ color: spec.subtext }}>{availableTranslation && '已保留上次译文。'}{translateError}</div>}
 
                 {/* 装饰横线 */}
                 {spec.showDivider && (
@@ -1238,8 +1254,72 @@ interface MessageItemProps {
         customColors?: { bg?: string; accent?: string; text?: string };
         onOpenSettings?: () => void;
     };
-    onTranslateThinking?: (message: Message) => Promise<string>;
+    onTranslateThinking?: (message: Message, force?: boolean) => Promise<string>;
     thinkingTranslationError?: string;
+}
+
+// Robust content cleanup: strip legacy markers, separators, bilingual tags, stray formatting
+const stripJunk = (s: string) => stripFishCuesForDisplay(stripLeakedSourceTags(s)
+        .replace(/%%TRANS%%[\s\S]*/gi, '')           // legacy translation marker
+        .replace(/%%BILINGUAL%%/gi, '\n')            // raw bilingual marker → newline
+        // stray bilingual XML tags — 容错版：全角括号/斜杠、标签内空格、简繁、少写 `>` 的截断形态
+        // (如 `</译文`) 都吃掉。掉格式消息已经按破标签落过库，显示端不容错就会原样漏给用户。
+        .replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, '')
+        .replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, '')  // residual double-bracket quotes (incl. typos & Chinese)
+        .replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, '')     // residual single-bracket quotes (incl. typos & Chinese)
+        .replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, '')  // imitated history render [xx引用了xx说的「…」，并回复了 ↓]
+        .replace(/\[回复\s*[""\u201C][^""\u201D]*?[""\u201D](?:\.{0,3})\]\s*[：:]?\s*/g, '')  // [回复 "content"]: format
+        // Residual action/system tags that may have leaked through
+        .replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, '')
+        .replace(/\[schedule_message[^\]]*\]/g, '')
+        .replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, '')  // strip <语音 ...>...</语音> voice tags (tolerate emotion attr / spaced close)
+        .replace(/<[语語]音[^>]*>[\s\S]*$/g, '')             // 未闭合开标签 (历史坏数据): 标签到末尾都是语音内容, 不当正文显示
+        .replace(/<\/\s*[语語]音\s*>/g, '')                  // 孤儿闭合标签 (历史坏数据): 剥标签留正文
+        .replace(/<字幕>([\s\S]*?)<\/字幕>/g, '$1')          // <字幕>: 剥标签留中文 (字幕就是气泡里该显示的文字)
+        .replace(/<\/?字幕>/g, '')                           // 落单字幕标签兜底
+        .replace(/^\s*---\s*$/gm, '')                // standalone --- lines
+        .replace(/``+/g, '')                          // empty/stray backtick pairs
+        .replace(/(^|\s)`(\s|$)/gm, '$1$2')         // lone backticks at boundaries
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')    // markdown links → just text
+        // TTS-only markup (<#秒#> 停顿、(sighs) 动作词) must never show in the bubble
+        .replace(/<#\s*[\d.]+\s*#>/g, '')
+        .replace(/\(([^)]{1,40})\)/g, (m, inner: string) =>
+            VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? '' : m)
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
+        .replace(/\n{3,}/g, '\n\n')                  // collapse excess newlines
+        .trim());   // ⚠️ 末尾再洗一遍鱼声情绪 cue（[excited]/[pause]/(laughs) 等），避免漏到气泡/翻译里
+
+function chatBubbleTextParts(rawContent: string) {
+    const bilingualIdx = rawContent.toLowerCase().indexOf('%%bilingual%%');
+    const hasBilingual = bilingualIdx !== -1;
+    const langAContent = hasBilingual ? stripJunk(rawContent.substring(0, bilingualIdx)) : stripJunk(rawContent);
+    const langBContent = hasBilingual ? stripJunk(rawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
+    return { hasBilingual, langAContent, langBContent };
+}
+
+const selectableCardTypes = new Set([
+    'interaction', 'vr_card', 'sim_card', 'group_topic_card', 'phone_card', 'time_capsule_card',
+    'theater_card', 'room_card', 'world_card', 'trpg_card', 'novel_card', 'news_card', 'html_card',
+    'score_card', 'mcd_card', 'luckin_card', 'transfer', 'life_card', 'life_replay_card', 'collaboration_file', 'emoji', 'image',
+]);
+
+// 区间只补选会画出正文的消息。心象有自己的勾选框，沿用气泡的标记清理与双语显示规则。
+export function isSelectableChatMessageBody(
+    message: Message,
+    { hasVoice = false, translationExpanded = false, showingTarget = false } = {},
+) {
+    const { type, role, metadata: meta } = message;
+    if (type === 'secret_note') return false;
+    if (getWithdrawal(message) || role === 'system' || selectableCardTypes.has(type)
+        || type === 'friend_feed_card' && meta?.friendFeedComment || type === 'music_card' && meta?.song
+        || type === 'xhs_card' && meta?.xhsNote || type === 'webpage_card' && meta?.webpage
+        || type === 'social_card' && meta?.post || type === 'friend_feed_share_card' && meta?.friendFeedShare) return true;
+    const surface = typeof meta?.sarModuleSurface?.surface === 'string' ? meta.sarModuleSurface.surface.trim() : '';
+    const raw = surface || message.content;
+    if (hasVoice || role !== 'user' && (/<[语語]音[^>]*>/.test(raw) || /<[语語]音[^>]*>/.test(message.content))) return true;
+    const { langAContent, langBContent } = chatBubbleTextParts(raw);
+    return Boolean(!translationExpanded && showingTarget && langBContent ? langBContent : langAContent);
 }
 
 const MessageItem = React.memo(({
@@ -1808,7 +1888,7 @@ const MessageItem = React.memo(({
                     chain={String(m.metadata!.thinkingChain)}
                     translation={readThinkingTranslation(m)?.text}
                     translationError={thinkingTranslationError}
-                    onTranslate={onTranslateThinking ? () => onTranslateThinking(m) : undefined}
+                    onTranslate={onTranslateThinking ? force => onTranslateThinking(m, force) : undefined}
                     initiallyExpanded={previewExpanded}
                     styleId={thinkingChainOptions?.styleId}
                     customColors={thinkingChainOptions?.customColors}
@@ -2333,6 +2413,22 @@ const MessageItem = React.memo(({
         );
     }
 
+    if (m.type === 'life_replay_card') {
+        const card = readLifeReplayCard(m.metadata?.lifeReplay);
+        if (!card) return commonLayout(<span className="text-sm">人生重映 · 结局内容不可用</span>);
+        return commonLayout(<details className="sully-chat-card-face w-72 min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-sm">
+            <summary className="cursor-pointer bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-600">
+                人生重映 · 模拟结局
+                <span className="mt-1 block whitespace-pre-wrap [overflow-wrap:anywhere] text-base font-semibold text-slate-800">{card.title.trim() || '重映结局'}</span>
+            </summary>
+            <div className="max-h-[50vh] space-y-4 overflow-y-auto overscroll-contain border-t border-slate-100 px-4 py-3">
+                {lifeReplayCardSections(card).map(section => <section key={section.label}>
+                    <h4 className="mb-1 text-xs font-semibold text-slate-600">{section.label}</h4>
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-6">{section.text}</p>
+                </section>)}
+            </div>
+        </details>);
+    }
     if (m.type === 'time_capsule_card') {
         const card = m.metadata?.timeCapsule;
         if (typeof card?.body !== 'string') return commonLayout(<span>{m.content}</span>);
@@ -3124,19 +3220,36 @@ const MessageItem = React.memo(({
         }
 
         if (scoreData?.type === 'community_committee_card') {
-            const names = Array.isArray(scoreData.participantNames) ? scoreData.participantNames.join('、') : '';
+            const names = Array.isArray(scoreData.participantNames)
+                ? scoreData.participantNames.filter((name: unknown) => typeof name === 'string' && name.trim()).join('、') : '';
+            const topic = typeof scoreData.topic === 'string' ? scoreData.topic.trim() : '';
+            const discussed = [scoreData.sideA, scoreData.sideB]
+                .filter((value): value is string => typeof value === 'string' && !!value.trim());
+            const report = typeof scoreData.report === 'string' ? scoreData.report.trim() : '';
+            const preview = report || discussed.join('；');
             return commonLayout(
-                <div className="w-72 overflow-hidden rounded-2xl bg-[#f6faf8] text-slate-900 shadow-md" {...interactionProps}>
-                    <div className="bg-[#123e3a] px-4 pb-4 pt-3 text-white">
-                        <div className="flex items-center justify-between text-[9px] font-bold tracking-[0.15em] text-teal-100/75"><span>居委会 · 议事总结</span><span>已落点</span></div>
-                        <div className="mt-3 line-clamp-2 text-sm font-black leading-5">{scoreData.topic}</div>
-                        {names && <div className="mt-2 text-[9px] text-teal-100/70">一起听的人 · {names}</div>}
+                <details className="sully-chat-card-face group w-72 min-w-0 max-w-full overflow-hidden rounded-2xl bg-[#f6faf8] text-slate-900 shadow-md"
+                    onClickCapture={event => {
+                        if (event.detail > 0 && suppressCardClick.current) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                        }
+                    }}>
+                    <summary tabIndex={selectionMode ? -1 : undefined} className="cursor-pointer bg-[#123e3a] px-4 pb-4 pt-3 text-xs font-semibold text-teal-100">
+                        居委会 · 议事小结
+                        <span className="mt-2 block whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-bold leading-5 text-white">{topic || '调解会'}</span>
+                        {names && <span className="mt-2 block text-[11px] [overflow-wrap:anywhere] text-teal-100/80">参与 · {names}</span>}
+                        {preview && <span className="mt-3 line-clamp-3 border-t border-teal-100/20 pt-2 text-xs font-normal leading-relaxed text-teal-100 [overflow-wrap:anywhere] group-open:hidden">{preview}</span>}
+                    </summary>
+                    <div className="max-h-[50vh] space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
+                        {discussed.length > 0 && <section>
+                            <h4 className="mb-1 text-xs font-semibold text-teal-800">当时谈到的内容</h4>
+                            {discussed.map((value, index) => <p key={index} className="mb-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-6 text-slate-700">{value}</p>)}
+                        </section>}
+                        {report && <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-6 text-slate-700">{report}</p>}
+                        <div className="border-t border-teal-100 pt-2 text-[10px] text-slate-500">完整逐字倾诉保留在居委会本机记录</div>
                     </div>
-                    <div className="px-4 py-4">
-                        <p className="line-clamp-6 whitespace-pre-line text-[11px] leading-5 text-slate-700">{scoreData.report}</p>
-                        <div className="mt-3 flex items-center justify-between border-t border-teal-100 pt-2 text-[9px] text-slate-400"><span>现实困境 · 不判输赢</span><span>逐字倾诉仍在本机</span></div>
-                    </div>
-                </div>,
+                </details>,
             );
         }
 
@@ -3598,38 +3711,6 @@ const MessageItem = React.memo(({
         });
     };
 
-    // Robust content cleanup: strip legacy markers, separators, bilingual tags, stray formatting
-    const stripJunk = (s: string) => stripFishCuesForDisplay(stripLeakedSourceTags(s)
-        .replace(/%%TRANS%%[\s\S]*/gi, '')           // legacy translation marker
-        .replace(/%%BILINGUAL%%/gi, '\n')            // raw bilingual marker → newline
-        // stray bilingual XML tags — 容错版：全角括号/斜杠、标签内空格、简繁、少写 `>` 的截断形态
-        // (如 `</译文`) 都吃掉。掉格式消息已经按破标签落过库，显示端不容错就会原样漏给用户。
-        .replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, '')
-        .replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, '')  // residual double-bracket quotes (incl. typos & Chinese)
-        .replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, '')     // residual single-bracket quotes (incl. typos & Chinese)
-        .replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, '')  // imitated history render [xx引用了xx说的「…」，并回复了 ↓]
-        .replace(/\[回复\s*[""\u201C][^""\u201D]*?[""\u201D](?:\.{0,3})\]\s*[：:]?\s*/g, '')  // [回复 "content"]: format
-        // Residual action/system tags that may have leaked through
-        .replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, '')
-        .replace(/\[schedule_message[^\]]*\]/g, '')
-        .replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, '')  // strip <语音 ...>...</语音> voice tags (tolerate emotion attr / spaced close)
-        .replace(/<[语語]音[^>]*>[\s\S]*$/g, '')             // 未闭合开标签 (历史坏数据): 标签到末尾都是语音内容, 不当正文显示
-        .replace(/<\/\s*[语語]音\s*>/g, '')                  // 孤儿闭合标签 (历史坏数据): 剥标签留正文
-        .replace(/<字幕>([\s\S]*?)<\/字幕>/g, '$1')          // <字幕>: 剥标签留中文 (字幕就是气泡里该显示的文字)
-        .replace(/<\/?字幕>/g, '')                           // 落单字幕标签兜底
-        .replace(/^\s*---\s*$/gm, '')                // standalone --- lines
-        .replace(/``+/g, '')                          // empty/stray backtick pairs
-        .replace(/(^|\s)`(\s|$)/gm, '$1$2')         // lone backticks at boundaries
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')    // markdown links → just text
-        // TTS-only markup (<#秒#> 停顿、(sighs) 动作词) must never show in the bubble
-        .replace(/<#\s*[\d.]+\s*#>/g, '')
-        .replace(/\(([^)]{1,40})\)/g, (m, inner: string) =>
-            VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? '' : m)
-        .replace(/[ \t]{2,}/g, ' ')
-        .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
-        .replace(/\n{3,}/g, '\n\n')                  // collapse excess newlines
-        .trim());   // ⚠️ 末尾再洗一遍鱼声情绪 cue（[excited]/[pause]/(laughs) 等），避免漏到气泡/翻译里
-
     const sarSurfaceText = typeof m.metadata?.sarModuleSurface?.surface === 'string'
         ? m.metadata.sarModuleSurface.surface.trim()
         : '';
@@ -3651,10 +3732,7 @@ const MessageItem = React.memo(({
         : '';
 
     // Parse %%BILINGUAL%% for bilingual display (langA = "选" language, langB = "译" language)
-    const bilingualIdx = rawContent.toLowerCase().indexOf('%%bilingual%%');
-    const hasBilingual = bilingualIdx !== -1;
-    const langAContent = hasBilingual ? stripJunk(rawContent.substring(0, bilingualIdx)) : stripJunk(rawContent);
-    const langBContent = hasBilingual ? stripJunk(rawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
+    const { hasBilingual, langAContent, langBContent } = chatBubbleTextParts(rawContent);
 
     // Display: 默认点击切换；可选“直接展开”时，上方原文 + 下方译文同时显示。
     const showExpandedTranslation = Boolean(translationEnabled && translationExpanded && hasBilingual && langBContent);
@@ -3979,6 +4057,8 @@ const MessageItem = React.memo(({
     );
 }, (prev, next) => {
     return prev.msg.id === next.msg.id &&
+           prev.msg.type === next.msg.type &&
+           (prev.msg.type !== 'life_replay_card' || prev.msg.metadata?.lifeReplay === next.msg.metadata?.lifeReplay) &&
            prev.msg.charId === next.msg.charId &&
            prev.msg.content === next.msg.content &&
            // 可交互卡片的状态活在 metadata 里（生活记录卡确认/否决、转账卡收退款）。

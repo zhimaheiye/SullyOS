@@ -16,11 +16,15 @@ export interface RoomLaunchIntent {
 }
 
 let pending: RoomLaunchIntent | null = null;
+let awaitingOpen = false;
 const listeners = new Set<() => void>();
 
 export const roomLaunch = {
+    cancel(): void { pending = null; awaitingOpen = false; },
+    acceptNavigation(): void { if (!awaitingOpen) pending = null; awaitingOpen = false; },
     request(intent: RoomLaunchIntent): void {
         pending = intent;
+        awaitingOpen = true;
         listeners.forEach(listener => listener());
     },
     /** 只读，不清空——供 useState 惰性初始化把首帧就渲染成目标视图（避免闪一下 select）。 */

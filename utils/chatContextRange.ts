@@ -144,6 +144,12 @@ export const computeContextRangeSnapshot = (
     sourceMessages: Message[], char: CharacterProfile, hwm: number,
 ): ContextRangeSnapshot => {
     const snapshot = computeContextRangeFromRefs(sourceMessages, char, hwm);
+    // 先确定断点和消息范围，再隐藏可能复述空间资料的回复。保留发言顺序，
+    // 避免把已经回复过的用户消息再次识别成待回复，也不向前补读更早的消息。
+    snapshot.messages = snapshot.messages.map(message => message.metadata?.personalSpaceReply
+        ? { id: message.id, charId: message.charId, role: message.role, type: 'text',
+            content: '[此处已有一条仅在本地显示的回复]', timestamp: message.timestamp }
+        : message);
     // Boundary-only references have no timestamp. Sort actual dialogue after ID filtering.
     snapshot.messages.sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
     return snapshot;

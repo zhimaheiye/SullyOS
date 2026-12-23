@@ -5,11 +5,15 @@ export interface CharacterLaunchIntent {
 }
 
 let pending: CharacterLaunchIntent | null = null;
+let awaitingOpen = false;
 const listeners = new Set<() => void>();
 
 export const characterLaunch = {
+    cancel(): void { pending = null; awaitingOpen = false; },
+    acceptNavigation(): void { if (!awaitingOpen) pending = null; awaitingOpen = false; },
     request(intent: CharacterLaunchIntent): void {
         pending = intent;
+        awaitingOpen = true;
         listeners.forEach(listener => listener());
     },
     peek(): CharacterLaunchIntent | null {

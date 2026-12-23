@@ -289,7 +289,7 @@ export async function writeV2Backup(
         if (Object.prototype.hasOwnProperty.call(manifestStores, field)) {
             throw new Error(`备份字段 ${field} 同时走了增量写入和普通写入，已中止以免生成重复分片。`);
         }
-        const writer = createV2ArrayFieldWriter(zip, field, { limits, onYield, onSerialized: options.onSerialized });
+        const writer = createV2ArrayFieldWriter(zip, field, { limits, onYield, onSerialized: field === 'personalSpaceRecords' ? undefined : options.onSerialized });
         await writer.append(arr);
         // count 用「实际写入条数」而非 arr.length：writer 会跳过 JSON.stringify(undefined)
         // 得到的空洞，避免导入端「拼出条数 === count」校验误判损坏。

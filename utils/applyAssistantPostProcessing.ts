@@ -74,7 +74,8 @@ import {enqueueObsidianDiary,saveObsidianDiary,listObsidianDiaries} from './obsi
  * 每一个 id 的公共前缀，于是判定「引用面像是被截断过，不安全」→ 整库豁免，一个 Blob 都不删，
  * 而且不报任何错（唯一能察觉的信号是 runGc 返回值里的 keptBoundary）。
  */
-export function buildReplySnapshotContent(msg: { type?: string; content: string }): string {
+export function buildReplySnapshotContent(msg: { type?: string; content: string; metadata?: { personalSpaceReply?: boolean } }): string {
+    if (msg.metadata?.personalSpaceReply) return '[本地回复]';
     const content = msg.content || '';
     const trimmed = content.trim();
     // 值形态判断跟 chatPrompts 的 isMediaValue 同义：data: / http(s) / blobref 令牌都是"一张图"
@@ -575,6 +576,8 @@ export interface PostProcessCtx {
      * 本地 fetch 路径不传。
      */
     skipSecondPassLLM?: boolean;
+    /** 仅落聊天正文，不解析或执行日记、日程、工具和其它跨应用操作。 */
+    replyTextOnly?: boolean;
     /**
      * worker 端把识别到的副作用结构化传过来; 非空时只重放, 不再扫原文。
      * 本地 fetch 路径不传。
@@ -795,34 +798,6 @@ export async function applyAssistantPostProcessing(
         return result.cleanedText;
     };
 
-    // ─── Step 1: 初次粗洗 ───
-    rawAiContent = splitInlineThinking(rawAiContent).content;
-    const obsidianIntent = extractObsidianDiary(replayedTagPrefix ? `${replayedTagPrefix}${rawAiContent}` : rawAiContent);
-    rawAiContent = await replyStep(() => consumeHomeVisitReply(char.id, obsidianIntent.text,
-        (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
-    rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
-        (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
-    let aiContent = rawAiContent;
-    aiContent = normalizeAndProtectAiContent(aiContent);
-    {
-        const candidateId=mcdInheritMeta?.activeMsg2?.messageId||initialData?.id||ctx.replyRun?.uuid;
-        const sourceId=typeof candidateId==='string'||typeof candidateId==='number'?String(candidateId):crypto.randomUUID();
-        for(const [index,entry] of obsidianIntent.entries.entries()){
-            if(!entry.content.trim())continue;
-            const [title,...moods]=entry.header.split('|');
-            const row=await replyStep(()=>enqueueObsidianDiary({charId:char.id,charName:char.name,title:title.trim(),mood:moods.join('|').trim(),content:entry.content,sourceId,index,incomplete:!entry.complete,createdAt:messageTimestamp||spokenAt},ctx.replyRun?.signal));
-            if(row.status==='queued'){
-                hooks.addToast('日记已生成，尚未保存到 Obsidian','info');
-                if(typeof document==='undefined'||document.visibilityState==='visible')void saveObsidianDiary(row.id,ctx.replyRun?.signal).then(async()=>{const saved=(await listObsidianDiaries()).find(r=>r.id===row.id);if(saved?.status==='written')hooks.addToast('日记已保存到 Obsidian','success');}).catch(()=>{});
-            } else if(row.incomplete)hooks.addToast('日记生成被截断，正文已在本机保留','info');
-        }
-    }
-    // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
-    aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
-    // 在任何 lead-in/二轮渲染之前先剥掉仿卡片文本，防止它被 chunkText 拆成灰色普通气泡。
-    const mimickedXhsShares = extractMimickedXhsShares(aiContent);
-    aiContent = mimickedXhsShares.cleanedContent;
-
     // ── 渲染基础设施 (提前声明, 供"执行功能前先展示本轮正文 A" + 末尾展示二轮结果 B 复用) ──
     // 引用/回复标签的匹配 + 清理正则 (提前声明避免 lead-in 渲染时落入 TDZ)。
     const QUOTE_RE_DOUBLE = /\[\[(?:QU[OA]TE|引用)[：:]\s*([\s\S]*?)\]\]/;
@@ -869,7 +844,7 @@ export async function applyAssistantPostProcessing(
                 ? { ...(base || {}), ...(sarMeta || {}), ...(firstMeta || {}) }
                 : base;
             firstMeta = null;
-            return merged;
+            return ctx.replyTextOnly ? { ...merged, personalSpaceReply: true } : merged;
         };
 
         // 表情按模型写的位置原地插发。名字在表情库里找不到时落一条降级文本气泡，不静默丢：
@@ -1047,6 +1022,45 @@ export async function applyAssistantPostProcessing(
         if (!rawContent.trim()) return;
         await renderNormalAndPersist(rawContent, firstThinkingChain);
     };
+
+    // ─── Step 1: 初次粗洗 ───
+    rawAiContent = splitInlineThinking(rawAiContent).content;
+    if (ctx.replyTextOnly) {
+        // skipSecondPassLLM 单独使用时仍会执行不依赖二次生成的操作。
+        // 在任何指令消费之前直接走普通气泡渲染，覆盖单括号等容错写法。
+        const text = normalizeAndProtectAiContent(rawAiContent);
+        if (/\[\[\s*(?!QUOTE\s*[:：])[a-z][a-z0-9_]*\s*(?=[:：|\]])|\[schedule_message\s*\||\[html\]/i.test(text)) {
+            throw new Error('本轮个人空间共享仅支持文字回复');
+        }
+        // 不保存心象，防止自动翻译把本轮内容交给副 API。
+        await replyStep(() => renderAndPersist(text, null));
+        return;
+    }
+    const obsidianIntent = extractObsidianDiary(replayedTagPrefix ? `${replayedTagPrefix}${rawAiContent}` : rawAiContent);
+    rawAiContent = await replyStep(() => consumeHomeVisitReply(char.id, obsidianIntent.text,
+        (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
+    rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
+        (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
+    let aiContent = rawAiContent;
+    aiContent = normalizeAndProtectAiContent(aiContent);
+    {
+        const candidateId=mcdInheritMeta?.activeMsg2?.messageId||initialData?.id||ctx.replyRun?.uuid;
+        const sourceId=typeof candidateId==='string'||typeof candidateId==='number'?String(candidateId):crypto.randomUUID();
+        for(const [index,entry] of obsidianIntent.entries.entries()){
+            if(!entry.content.trim())continue;
+            const [title,...moods]=entry.header.split('|');
+            const row=await replyStep(()=>enqueueObsidianDiary({charId:char.id,charName:char.name,title:title.trim(),mood:moods.join('|').trim(),content:entry.content,sourceId,index,incomplete:!entry.complete,createdAt:messageTimestamp||spokenAt},ctx.replyRun?.signal));
+            if(row.status==='queued'){
+                hooks.addToast('日记已生成，尚未保存到 Obsidian','info');
+                if(typeof document==='undefined'||document.visibilityState==='visible')void saveObsidianDiary(row.id,ctx.replyRun?.signal).then(async()=>{const saved=(await listObsidianDiaries()).find(r=>r.id===row.id);if(saved?.status==='written')hooks.addToast('日记已保存到 Obsidian','success');}).catch(()=>{});
+            } else if(row.incomplete)hooks.addToast('日记生成被截断，正文已在本机保留','info');
+        }
+    }
+    // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
+    aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
+    // 在任何 lead-in/二轮渲染之前先剥掉仿卡片文本，防止它被 chunkText 拆成灰色普通气泡。
+    const mimickedXhsShares = extractMimickedXhsShares(aiContent);
+    aiContent = mimickedXhsShares.cleanedContent;
 
     // 「执行功能前的本轮正文 A」: 在二轮重生开始前先把 A 渲染成气泡, 这样用户看到的顺序是
     // A 气泡 → "正在搜索/调阅…" 状态 → 二轮结果 B 气泡 (而不是等 B 回来才一起冒出来)。

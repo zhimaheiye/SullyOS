@@ -19,6 +19,9 @@ import { withSharedAssetLock } from './sharedAssetLock';
 import { backupAssetField, backupAssetSource, recordMissingBackupAsset, writeMissingBackupAssets, type BackupMissingAsset } from './backupMissingAssets';
 import { newImportedSpaceId, newImportedBlobId, remapIndependentUser } from './independentUserImport';
 import { mediaPatchRow, mergeMediaPatch } from './backupMediaPatch';
+import { assertPersonalSpaceRecord, PERSONAL_SPACE_STORE, portablePersonalSpaceRecord } from './personalSpaceTypes';
+import { isSpaceMediaId, referencedSpaceMedia, matchesSpaceMediaReference, spaceMediaReferenceLocation } from './personalSpace/media';
+import type { Space } from './personalSpace/model';
 
 type Mode = 'full' | 'text_only' | 'media_only';
 interface SpaceArchive {
@@ -32,7 +35,7 @@ interface SpaceArchive {
 const mediaStores = new Set(['reading_room', 'goods_works', 'characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'bank_data']);
 const mediaAsset = (id: string) => id === 'friend_feed_v1' || !isActivityTextAsset(id);
 const retiredStores = new Set(['xiaohongshu_library', 'online_prompt_presets']);
-const privateLocalExcluded = (key: string) => /sully\.taskWorkshop\.deviceTools|sully_gemini_decisions_key|sully_system_decision_profile|location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^os_xiaohongshu_protected_bridge_v1$|^online_prompt_active_v1$|^vr_po_base$/i.test(key);
+const privateLocalExcluded = (key: string) => /sully\.taskWorkshop\.deviceTools|sully_gemini_decisions_key|sully_system_decision_profile|location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^os_xiaohongshu_protected_bridge_v1$|^online_prompt_active_v1$|^vr_po_base$|^sully_personal_space_chat_context_/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
     if (store === 'reading_room' || store === 'goods_works') return studioMediaPatch(store, row);
     if (store === 'characters') {
@@ -102,6 +105,10 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
         const db = await openSpaceDB(space.id);
         const characters = await new Promise<any[]>((resolve, reject) => { const request = db.transaction('characters').objectStore('characters').getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
         const voiceIds = collectCharacterCompanionVoiceAssetIds(characters);
+        const personalSpaces = mode !== 'text_only' && db.objectStoreNames.contains(PERSONAL_SPACE_STORE)
+            ? (await idbRequest<Space[]>(db.transaction(PERSONAL_SPACE_STORE).objectStore(PERSONAL_SPACE_STORE).getAll(IDBKeyRange.bound('space:', 'space;', false, true)))).filter(row => row.kind === 'space')
+            : [];
+        const spaceMedia = referencedSpaceMedia(personalSpaces);
         const savedSongAudio = new Map<string, string>();
         if (mode !== 'text_only' && db.objectStoreNames.contains('songs')) {
             const songs = await new Promise<any[]>((resolve, reject) => {
@@ -138,15 +145,22 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
                     .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
                 const processed = [];
                 for (const row of rows) {
+                    if (store === 'assets' && isSpaceMediaId(row.id)) {
+                        const ref = spaceMedia.get(row.id);
+                        if (!ref || !matchesSpaceMediaReference(row, ref)) continue;
+                        spaceMedia.delete(row.id);
+                    }
                     if (store === 'assets' && typeof row.id === 'string' && isSongAudioAssetId(row.id)) {
                         if (!savedSongAudio.has(row.id) || !(row.data?.blob instanceof Blob)) continue;
                         savedSongAudio.delete(row.id);
                     }
                     const value = store === 'mind_station_records' ? portableStationRecord(row) : mode === 'media_only' ? spaceMediaRow(store, row) : row;
                     if (!value) continue;
+                    if (store === PERSONAL_SPACE_STORE) { processed.push(portablePersonalSpaceRecord(value)); continue; }
                     processed.push(await pack(value, '', backupAssetSource(space.name, store, row, characterNames)));
                 }
-                const text = JSON.stringify(processed); collectBlobRefs(text, refs);
+                const text = JSON.stringify(processed);
+                if (store !== PERSONAL_SPACE_STORE) collectBlobRefs(text, refs);
                 const path = `spaces/${space.id}/${store}.${part++}.json`;
                 zip.file(path, text); entry.stores[store].push(path);
                 if (page.rows.length < 100) break;
@@ -154,6 +168,7 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
             }
         }
         for (const [id, location] of savedSongAudio) recordMissingBackupAsset(missingAssets, id, location);
+        for (const [id, ref] of spaceMedia) recordMissingBackupAsset(missingAssets, id, spaceMediaReferenceLocation(ref));
         collectBlobRefs(JSON.stringify(entry.local), refs); manifest.spaces.push(entry);
     }
     if (mode !== 'media_only' && rawSpaceStorage) {
@@ -275,17 +290,19 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             tables[store] = [];
             for (const path of paths) {
                 if (!path.startsWith(`spaces/${sourceId}/${store}.`) || !/^spaces\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_]+\.\d+\.json$/.test(path) || !zip.file(path)) throw new Error('备份分片缺失');
-                const rows = await unpack(JSON.parse(await zip.file(path).async('string')));
+                const rawRows = JSON.parse(await zip.file(path).async('string'));
+                const rows = store === PERSONAL_SPACE_STORE ? rawRows : await unpack(rawRows);
                 if (!Array.isArray(rows)) throw new Error('备份分片不是数组');
                 const definition = storage.transaction(table).objectStore(table);
                 for (const row of rows) {
                     if (!row || typeof row !== 'object') throw new Error('备份记录无效');
+                    if (store === PERSONAL_SPACE_STORE) assertPersonalSpaceRecord(row);
                     const field = (key: string) => key.split('.').reduce((value, part) => value?.[part], row);
                     const key = Array.isArray(definition.keyPath) ? definition.keyPath.map(field) : field(String(definition.keyPath));
                     try { if (key !== undefined || !definition.autoIncrement) indexedDB.cmp(key, key); }
                     catch { throw new Error(`备份记录编号无效：${store}`); }
                 }
-                if (!retiredStores.has(store) && store !== 'api_call_log') tables[store].push(...rows);
+                if (!retiredStores.has(store) && store !== 'api_call_log') tables[store].push(...(store === PERSONAL_SPACE_STORE ? rows.map(portablePersonalSpaceRecord) : rows));
             }
         }
         for (const key of Object.keys(tables)) if (key.startsWith('collab_')) { collabTables[key.slice(7)] = tables[key]; delete tables[key]; }
@@ -340,6 +357,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 const keep = await preserved('mindstation_part_');
                 if (!tables.mind_station_records || manifest.mode === 'text_only') keep.push(...await preserved('mindstation_audio_'));
                 if (!tables.wish_vault_records || manifest.mode === 'text_only') keep.push(...await preserved('wishvault_'));
+                if (!tables[PERSONAL_SPACE_STORE] || manifest.mode === 'text_only') keep.push(...await preserved('personal_space_media_'));
                 tables.assets = [...keep, ...tables.assets];
             }
         }

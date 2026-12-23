@@ -143,6 +143,7 @@ const VRWorldApp: React.FC = () => {
     const [enterRoom, setEnterRoom] = useState<VRRoomId | null>(null);
     const [feedDetail, setFeedDetail] = useState<FeedTarget | null>(null);
     useAppShortcut(ShortcutAppID.VRWorld, intent => {
+        readerLoadGeneration.current++;
         setFeedDetail(null);
         setReaderNovel(null); setShowUpload(false); setShowHelp(false);
         setShowFishingMarket(null); setSarHubPanel(null); setShowSarModuleShop(false); setShowSarCabinet(false); setShowSarGacha(false); setShowSarDialogue(false); setFamiliarity(null);

@@ -2,6 +2,7 @@ import type {
   CommunityCommitteeOpeningAnalysis,
   CommunityCommitteeOpeningSegment,
   CommunityCommitteeOpeningSide,
+  CommunityCommitteePractice,
   CommunityCommitteeSession,
   CommunityCommitteeTurn,
 } from '../types';
@@ -53,6 +54,12 @@ export function normalizeCommunityCommitteeOpeningAnalysis(
 }
 
 export function createCommunityCommitteeSession(input: {
+  openingText: string;
+  speakerName?: string;
+  charIds: string[];
+  now?: number;
+} | {
+  /** Former opening format, retained for historical consumers. */
   topic: string;
   sideA: string;
   sideB: string;
@@ -62,14 +69,23 @@ export function createCommunityCommitteeSession(input: {
   charIds: string[];
   now?: number;
 }): CommunityCommitteeSession {
-  const topic = input.topic.trim();
-  const sideA = input.sideA.trim();
-  const sideB = input.sideB.trim();
   const charIds = [...new Set(input.charIds.filter(Boolean))].slice(0, 3);
-  if (!topic || !sideA || !sideB) throw new Error('请完整写下困境和两边各自有道理的地方。');
   if (charIds.length < 1) throw new Error('请选择至少一位愿意听你说的角色。');
   const now = input.now ?? Date.now();
   const openingText = input.openingText?.trim();
+  if (!('topic' in input)) {
+    if (!openingText) throw new Error('先写下你想和大家说的事。');
+    return {
+      id: createId('community-committee'), topic: getCommunityCommitteeSafeTopic(now), openingText,
+      charIds, stage: 'peeling', turns: [makeCommunityCommitteeTurn({ speakerType: 'user',
+        speakerName: input.speakerName?.trim() || '我', content: openingText, createdAt: now })],
+      createdAt: now, updatedAt: now,
+    };
+  }
+  const topic = input.topic.trim();
+  const sideA = input.sideA.trim();
+  const sideB = input.sideB.trim();
+  if (!topic || !sideA || !sideB) throw new Error('请完整写下困境和两边各自有道理的地方。');
   const openingSegments = input.openingSegments?.filter(segment => segment.content.trim()).map(segment => ({
     ...segment,
     content: segment.content.trim(),
@@ -89,6 +105,41 @@ export function createCommunityCommitteeSession(input: {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export function getCommunityCommitteeSafeTopic(createdAt: number): string {
+  const date = new Date(createdAt);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())} · 调解会`;
+}
+
+export function getCommunityCommitteeOpeningMaterial(session: CommunityCommitteeSession): string {
+  return session.openingText?.trim()
+    || session.openingSegments?.map(segment => segment.content.trim()).filter(Boolean).join('\n\n')
+    || [session.topic, session.sideA, session.sideB].filter(Boolean).join('\n\n');
+}
+
+export function getActiveCommunityCommitteePractice(session: CommunityCommitteeSession): CommunityCommitteePractice | undefined {
+  if (session.stage !== 'peeling') return undefined;
+  const last = session.turns[session.turns.length - 1];
+  return last?.id !== session.practiceEndedAtTurnId ? last?.practice : undefined;
+}
+
+export function getValidCommunityCommitteeNotes(session: CommunityCommitteeSession): CommunityCommitteeSession['notes'] {
+  const last = session.turns[session.turns.length - 1];
+  return session.notes?.throughTurnId === last?.id ? session.notes : undefined;
+}
+
+export function parseCommunityCommitteeReply(raw: string): Pick<CommunityCommitteeTurn, 'content' | 'invitation'> {
+  const content = raw.trim();
+  const lastLine = content.lastIndexOf('\n');
+  if (lastLine < 0) return { content };
+  const match = content.slice(lastLine + 1).trim().match(/^【\s*邀请\s*[:：]\s*(roleplay|whatif)\s*】\s*(.+)$/i);
+  if (!match) return { content };
+  const body = content.slice(0, lastLine).trim();
+  const scenario = match[2].trim();
+  if (!body || !scenario) return { content };
+  return { content: body, invitation: { kind: match[1].toLowerCase() === 'roleplay' ? 'roleplay' : 'whatIf', scenario } };
 }
 
 export function makeCommunityCommitteeTurn(
@@ -112,6 +163,7 @@ export function getCommunityCommitteeLayer(turns: CommunityCommitteeTurn[]) {
 }
 
 export function getPendingCommitteeCharIds(session: CommunityCommitteeSession): string[] {
+  if (session.stage !== 'peeling') return [];
   let latestUserIndex = -1;
   for (let index = session.turns.length - 1; index >= 0; index -= 1) {
     if (session.turns[index].speakerType === 'user') {
@@ -120,21 +172,32 @@ export function getPendingCommitteeCharIds(session: CommunityCommitteeSession): 
     }
   }
   if (latestUserIndex < 0) return [];
+  const practice = session.turns[latestUserIndex].practice;
+  if (practice && !getActiveCommunityCommitteePractice(session)) return [];
   const replied = new Set(session.turns.slice(latestUserIndex + 1)
     .filter(turn => turn.speakerType === 'character' && turn.charId)
     .map(turn => turn.charId as string));
-  return session.charIds.filter(charId => !replied.has(charId));
+  const expected = practice ? session.charIds.filter(charId => charId === practice.charId) : session.charIds;
+  return expected.filter(charId => !replied.has(charId));
 }
 
 export function buildCommunityCommitteeTranscript(
   turns: CommunityCommitteeTurn[],
   limit = 30,
+  identifySpeakers = false,
 ): string {
   if (!turns.length) return '（还没有人开口）';
   const startIndex = Math.max(0, turns.length - limit);
   return turns.slice(startIndex).map((turn, index) => {
     const absoluteIndex = startIndex + index + 1;
-    return `${absoluteIndex}. ${turn.speakerName}：${turn.content}`;
+    const practice = turn.practice;
+    const label = practice
+      ? `【假设练习 · ${practice.kind === 'roleplay' ? '试说' : '条件变化'}：${practice.scenario}】 `
+      : '';
+    const speaker = identifySpeakers
+      ? `${turn.speakerType === 'user' ? '当事人' : '会场角色'}（${turn.speakerName}）`
+      : turn.speakerName;
+    return `${absoluteIndex}. ${label}${speaker}：${turn.content}`;
   }).join('\n\n');
 }
 

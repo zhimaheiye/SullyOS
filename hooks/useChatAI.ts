@@ -44,6 +44,8 @@ import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../ut
 import { prepareInboxBeforeChat } from '../utils/activeMsgRuntime';
 import { hasUnansweredUserTurn, withChatContinuation } from '../utils/chatContinuation';
 import { prepareMetaPrompt } from '../utils/metaExperience';
+import { personalSpaceChatShared } from '../utils/personalSpace/chatAccess';
+import type { QuestionReceipt } from '../utils/personalSpaceTypes';
 import { assertChatHasDialogue } from '../utils/chatRequestGuard';
 import { applyAssistantPostProcessing, type XhsCaches } from '../utils/applyAssistantPostProcessing';
 import {
@@ -87,7 +89,7 @@ import {
     parseSARModuleReply,
 } from '../utils/vrWorld/sarModuleRuntime';
 import { parseSARUserSurfaces, selectSARUserSurfaceTargets } from '../utils/vrWorld/sarUserSurface';
-import { isEmotionEvalSkipped } from '../utils/devDebug';
+import { isEmotionEvalSkipped, isPromptBuildSkipped } from '../utils/devDebug';
 import {prepareHomeSecretTask,failHomeSecretTask} from '../utils/homeSecrets';
 import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeFriendFeedNotices,stageFriendFeedCloudTask} from '../utils/friendFeedEmotion';
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
@@ -744,6 +746,14 @@ export const useChatAI = ({
         // POST 上去的那份就是权威的（还多带了 chat 段），再传一遍是同样内容白走一趟网络。
         let instantChatAccepted = false;
         let diagnosticResult: unknown;
+        let personalSpaceReplyContext = '';
+        let questionReceipt: readonly QuestionReceipt[] | undefined;
+        let acceptedQuestions: readonly QuestionReceipt[] | undefined;
+        const fetchReplyText: typeof safeFetchJson = (url, init, retries, timeout, meta, hooks, observation) => {
+            if (personalSpaceReplyContext && (!personalSpaceChatShared(char.id) || isManualRelayEnabled())) throw new Error('本轮个人空间共享设置或请求方式已变化，请重试');
+            return safeFetchJson(url, init, retries, timeout, meta, hooks,
+                personalSpaceReplyContext ? { ...observation, privateTransient: true, businessDiagnostic: false } : observation);
+        };
         let friendFeedMainTask: Awaited<ReturnType<typeof prepareFriendFeedMainTask>>;
         // amsg2 工具在三个工具循环（麦当劳 / 瑞幸 / 通用）里都可能出现，执行方式完全一样，
         // 只有各自的 loopMessages 不同。
@@ -801,12 +811,14 @@ export const useChatAI = ({
             const baseUrl = effectiveApi.baseUrl.replace(/\/+$/, '');
             const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` };
             const requestMain = (body: Record<string, any>, streamHooks?: Parameters<typeof completeMainChat>[0]['streamHooks']) => {
+                if (personalSpaceReplyContext && (!personalSpaceChatShared(char.id) || isManualRelayEnabled())) throw new Error('本轮个人空间共享设置或请求方式已变化，请重试');
                 settleApiDiagnostic(diagnosticResult, 'success', '工具轮已处理');
                 diagnosticResult = undefined;
                 return completeMainChat({ body, url: `${baseUrl}/chat/completions`, headers, scope: 'private',
                     apiType: effectiveApi.apiType,
                     mainApiRotation: !overrideApiConfig && !char.dialogueApi?.baseUrl && !diaryPrompt(char.id),
-                    privateTransient: !!diaryPrompt(char.id), businessDiagnostic: !diaryPrompt(char.id),
+                    privateTransient: !!personalSpaceReplyContext || !!diaryPrompt(char.id),
+                    businessDiagnostic: !personalSpaceReplyContext && !diaryPrompt(char.id),
                     signal: replyRun.signal, streamHooks,
                     meta: { appName: '消息', charId: char.id, charName: char.name, purpose: '聊天回复' } }).then(result => { diagnosticResult = result; return result; });
             };
@@ -920,8 +932,30 @@ export const useChatAI = ({
             const rotationRequiresLocal = !overrideApiConfig && !char.dialogueApi?.baseUrl && mainApiRotationEnabled();
             const ordinaryChat = !homePhoneContext && !mcdMiniOpen && !luckinMiniOpen && !luckinChatOn;
             const workshopTools = ordinaryChat ? await readSharedTaskWorkshopTools(char.id) : [];
+            if (ordinaryChat && personalSpaceChatShared(char.id) && !manualRelay && !overrideApiConfig && !diaryPrompt(char.id)
+                && !sarModulePlan.requiresEnvelope && !prepareMetaPrompt(char, contextMsgs)
+                && !isPromptBuildSkipped() && !lifeReminderNeedsLocal && !workshopTools.length) {
+                try {
+                    const latestSpaceQuery = [...contextMsgs].reverse().find(message =>
+                        message.role === 'user' && message.type === 'text' && message.charId === char.id && !message.groupId)?.content ?? '';
+                    const lastReplyAt = [...contextMsgs].reverse().find(message =>
+                        message.role === 'assistant' && message.charId === char.id && !message.groupId)?.timestamp ?? 0;
+                    const [experience, questions] = await replyStep(async () => Promise.all([
+                        import('../utils/personalSpace/lifePerception').then(space => space.buildPersonalSpaceExperienceSnapshot(char.id, latestSpaceQuery, replyRun.signal, lastReplyAt)),
+                        import('../utils/personalSpaceSnapshot').then(box => box.buildQuestionSnapshot(char.id, contextMsgs, replyRun.signal)),
+                    ]));
+                    if (personalSpaceChatShared(char.id) && !isManualRelayEnabled()) {
+                        const context = experience + questions.prompt;
+                        personalSpaceReplyContext = context ? context + '\n本资料仅供本人本轮私聊理解，请直接用角色语言回应，不输出任何工具、动作或记忆写入控制指令。\n' : '';
+                        questionReceipt = questions.receipt;
+                    }
+                } catch {
+                    replyRun.check();
+                    addToast('暂时无法读取个人空间，本轮继续回复。', 'info');
+                }
+            }
             const hasReplyNotes = ordinaryChat && contextMsgs.some(m => m.charId === char.id && !!getUserMessageNote(m));
-            const instantChatVeto: string | null = workshopTools.length ? 'workshop-tools-local' : hasReplyNotes ? 'user-message-notes-local' : rotationRequiresLocal ? 'main-api-rotation' : lifeReminderNeedsLocal ? 'life-reminder-local-tool' : sarWorkerVeto
+            const instantChatVeto: string | null = personalSpaceReplyContext ? 'personal-space-local' : workshopTools.length ? 'workshop-tools-local' : hasReplyNotes ? 'user-message-notes-local' : rotationRequiresLocal ? 'main-api-rotation' : lifeReminderNeedsLocal ? 'life-reminder-local-tool' : sarWorkerVeto
                 ?? (luckinChatOn ? 'luckin-chat'
                 : mcdMiniOpen ? 'mcd'
                     : luckinMiniOpen ? 'luckin'
@@ -1018,6 +1052,7 @@ export const useChatAI = ({
             const payload = await replyStep(async () => stageT('payload', buildChatRequestPayload({
                 char: charForGen, userProfile, groups, emojis, categories,
                 includeUserMessageNotes: hasReplyNotes,
+                personalSpaceReplyContext,
                 homePhoneContext:homePhoneContext?.(),
                 historyMsgs: contextMsgs,
                 recentMsgsHint: currentMsgs,
@@ -1037,7 +1072,7 @@ export const useChatAI = ({
                 temporalRegenerate: skipEmotionInjection,
                 rerollInstruction: opts?.rerollInstruction,
                 recallEntryPoint: 'chat_app',
-                disableTools: manualRelay,
+                disableTools: manualRelay || !!personalSpaceReplyContext,
                 onPreparationStage:event=>{if(event.status==='end')perfStages['payload.'+event.stage]=event.ms;},
             })));
             const systemPrompt = payload.systemPrompt;
@@ -1056,7 +1091,7 @@ export const useChatAI = ({
                 if (workshopPrompt) fullMessages.splice(1, 0, { role: 'system', content: workshopPrompt });
                 const metaPrompt = prepareMetaPrompt(char, contextMsgs);
                 if (metaPrompt) fullMessages.splice(Math.min(1, fullMessages.length), 0, { role: 'system', content: metaPrompt });
-                try {
+                if (!personalSpaceReplyContext) try {
                     friendFeedMainTask = await prepareFriendFeedMainTask(char.id,friendFeedUserDisclosure(contextMsgs));
                     if (friendFeedMainTask) fullMessages.splice(Math.max(1, payload.volatileTailIndex), 0,
                         {role: 'system', content: friendFeedMainTask.prompt});
@@ -1232,7 +1267,7 @@ export const useChatAI = ({
             // 主动消息 2.0 的工具本轮会不会注入：thinking 门要先知道这件事（工具在下面才真正
             // 拼进 tools，但参数取舍必须现在就定）。角色级开关关掉的不注入——否则被用户显式
             // 关掉的功能会被角色一次工具调用重新打开。
-            const amsg2ToolsInjected = !manualRelay && isAmsg2EnabledForChar(char) && await replyStep(async () => isAmsg2GlobalReady());
+            const amsg2ToolsInjected = !manualRelay && !personalSpaceReplyContext && isAmsg2EnabledForChar(char) && await replyStep(async () => isAmsg2GlobalReady());
             const lifeToolsInjected = !manualRelay && lifeReminderNeedsLocal;
             if (baseReqBody.max_tokens > 1024 && shouldSendThinkingParams({
                 thinkingActive: !!payload.flags.thinkingActive,
@@ -1278,7 +1313,7 @@ export const useChatAI = ({
             // 通用 MCP: 用户自配服务器的已发现工具, 追加而不覆盖(可与瑞幸/麦当劳共存)。
             // 工具清单读的是设置里持久化的发现结果, 不发网络请求。
             let mcpToolResolve: ReturnType<typeof buildMcpOpenAITools>['resolve'] | null = null;
-            if (payload.flags.mcpChatActive) {
+            if (!personalSpaceReplyContext && payload.flags.mcpChatActive) {
                 const { tools: mcpTools, resolve } = buildMcpOpenAITools(char.id);
                 if (mcpTools.length) {
                     mcpToolResolve = resolve;
@@ -1484,7 +1519,7 @@ export const useChatAI = ({
             const streamUiEligible = !!userStream && !toolModeActive && !lifeReminderNeedsLocal
                 && !bilingualActive && !sarModulePlan.requiresEnvelope;
             const streamPreviewEligible = streamUiEligible;
-            const streamThinkingEligible = streamUiEligible && payload.flags.thinkingActive;
+            const streamThinkingEligible = !personalSpaceReplyContext && streamUiEligible && payload.flags.thinkingActive;
             // 预览真的上过屏才置 true → 后处理落库时跳过拟人打字延迟（instantRender），
             // 否则用户会看到"预览气泡收回去、再一条条慢慢重弹"的二次播放。
             let streamPreviewShown = false;
@@ -1541,6 +1576,7 @@ export const useChatAI = ({
                 data = await replyStep(async () => requestMain({ ...baseReqBody, messages: withAmsg2TaskContext(baseReqBody.messages) }, streamHooks));
             } catch (e) {
                 replyRun.check();
+                if (personalSpaceReplyContext) throw e;
                 let requestError: unknown = e;
                 const attemptedBody = {
                     ...baseReqBody,
@@ -1554,7 +1590,7 @@ export const useChatAI = ({
                 if (shouldRetryClaudeProxyCompatibility(requestError, attemptedBody)) {
                     console.warn('🧩 [Claude compat] 中转拒绝 thinking + tools 组合，使用兼容请求体重试一次');
                     try {
-                        data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
+                        data = await replyStep(async () => fetchReplyText(`${baseUrl}/chat/completions`, {
                             signal: replyRun.signal,
                             method: 'POST', headers,
                             body: JSON.stringify(buildClaudeProxyCompatibilityBody(attemptedBody)),
@@ -1582,7 +1618,7 @@ export const useChatAI = ({
                     ...baseReqBody,
                     messages: withAmsg2TaskContext(baseReqBody.messages),
                 });
-                data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
+                data = await replyStep(async () => fetchReplyText(`${baseUrl}/chat/completions`, {
                     signal: replyRun.signal,
                     method: 'POST', headers,
                     body: JSON.stringify(fallbackBody)
@@ -1593,6 +1629,9 @@ export const useChatAI = ({
                 }
             }
             console.log(`⏱ [API call] ${Math.round(performance.now() - apiT0)}ms`);
+            if (personalSpaceReplyContext && (data.choices?.[0]?.message?.tool_calls?.length || data.choices?.[0]?.message?.function_call)) {
+                throw new Error('本轮个人空间共享仅支持文字回复');
+            }
             updateTokenUsage(data, historyMsgCount, 'initial');
 
             // MCP 多阶段展示：工具前的角色文字先落库，最终工具结果回复仍走统一后处理。
@@ -1824,7 +1863,7 @@ export const useChatAI = ({
                     const followBody = { ...baseReqBody, messages: loopMessages };
                     delete followBody.tools;
                     delete followBody.tool_choice;
-                    data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
+                    data = await replyStep(async () => fetchReplyText(`${baseUrl}/chat/completions`, {
                         signal: replyRun.signal,
                         method: 'POST', headers,
                         body: JSON.stringify(followBody)
@@ -2031,7 +2070,7 @@ export const useChatAI = ({
                     };
                     delete (rescueBody as any).tools;
                     delete (rescueBody as any).tool_choice;
-                    data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
+                    data = await replyStep(async () => fetchReplyText(`${baseUrl}/chat/completions`, {
                         signal: replyRun.signal,
                         method: 'POST', headers,
                         body: JSON.stringify(rescueBody),
@@ -2221,7 +2260,9 @@ export const useChatAI = ({
                 realtimeConfig,
                 groups,
                 contextMsgs,
-                fullMessages,
+                fullMessages: personalSpaceReplyContext ? fullMessages.map(message =>
+                    message.role === 'system' && typeof message.content === 'string'
+                        ? { ...message, content: message.content.replace(personalSpaceReplyContext, '') } : message) : fullMessages,
                 initialData: data,
                 historyMsgCount,
                 mcdInheritMeta,
@@ -2246,11 +2287,17 @@ export const useChatAI = ({
                 // 流式预览已把气泡展示过 → 落库免打字延迟，秒回填（未预览时行为不变）
                 instantRender: streamPreviewShown,
                 // 人工接力只交回一次完整正文，不进入需要下一次模型回复的处理分支。
-                skipSecondPassLLM: data?.model === 'external-manual-relay',
+                skipSecondPassLLM: data?.model === 'external-manual-relay' || !!personalSpaceReplyContext,
+                replyTextOnly: !!personalSpaceReplyContext,
                 directives: [],
                 sarModuleSurface: assistantSurfaceMeta,
             }));
             replyRun.markCompleted();
+            if (personalSpaceReplyContext && replyRun.hasSavedAssistantReply && sarReply.canonical.trim()
+                && data?.__sullySseComplete !== false && data?.__sullySseInvalid !== true
+                && ['stop', 'end_turn'].includes(data?.choices?.[0]?.finish_reason)) {
+                acceptedQuestions = questionReceipt;
+            }
             settleApiDiagnostic(diagnosticResult, replyRun.hasSavedAssistantReply ? 'success' : 'failure', '聊天保存');
             // 最后一批正式消息已交给 setMessages；同一轮更新撤掉预览，不再逐条补弹。
             setStreamingBubbles([]);
@@ -2286,11 +2333,11 @@ export const useChatAI = ({
             if(friendFeedMainTask)await acknowledgeFriendFeedNotices(char.id,friendFeedMainTask.id).catch(()=>{});
 
         } catch (e: any) {
-            settleApiDiagnostic(diagnosticResult, replyRun.signal.aborted ? 'cancelled' : 'failure', '聊天处理／保存', e?.message);
+            settleApiDiagnostic(diagnosticResult, replyRun.signal.aborted ? 'cancelled' : 'failure', '聊天处理／保存', personalSpaceReplyContext ? '回复处理失败' : e?.message);
             if (replyRun.signal.aborted) return;
             // 注意: 这个 catch 兜的是「拿到 API 响应之后」的整条后处理管线 (applyAssistantPostProcessing,
             // 13 步)。这里抛错多半不是网络问题, 而是解析/正则/落库异常。别再叫"连接中断"误导排查。
-            const errMsg = apiDiagnosticErrorSummary(e, diagnosticResult) || e?.message || String(e);
+            const errMsg = personalSpaceReplyContext ? '本轮回复未完成，请重试。' : apiDiagnosticErrorSummary(e, diagnosticResult) || e?.message || String(e);
             // 瑞一杯模式下报错: 大概率是聊天模型/中转不支持 function calling(tools) → 带 tools 一发就 400。
             // 在 APK 里看不到控制台, 这里把完整原因 + 解法存成可读消息, 方便排查。
             if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
@@ -2305,6 +2352,10 @@ export const useChatAI = ({
         } finally {
             try {
                 await replyRun.settle();
+                if (acceptedQuestions?.length && !replyRun.signal.aborted && personalSpaceChatShared(char.id)) {
+                    const { acceptQuestionSnapshot } = await import('../utils/personalSpaceStore');
+                    await acceptQuestionSnapshot(char.id, acceptedQuestions, replyRun.signal).catch(() => {});
+                }
                 if (replyRun.signal.aborted) setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
             } catch (error) {
                 console.error('[chat-stop] 回复收尾失败', error);
@@ -2336,7 +2387,7 @@ export const useChatAI = ({
                 await releaseFriendFeedEmotionTask(char.id, friendFeedMainTask.id)
                     .catch(error => console.warn('[Friend feed] Main task release failed', error));
             }
-            if (!instantChatAccepted) {
+            if (!instantChatAccepted && !personalSpaceReplyContext) {
                 markAmsgStateDirty({
                     char: { ...char, activeMsg2Config: amsg2Session.getConfig() },
                     userProfile, groups, realtimeConfig,
@@ -2351,7 +2402,7 @@ export const useChatAI = ({
             const mpLLM = resolveFeatureApi('memoryLight', { mainApi: apiConfig, memoryApi: mpLLMConfigured }).api;
             // 读 ref 拿到最新的 char 状态；同 id 才信任，否则保守跳过（用户已经切角色了）
             const liveChar = !replyRun.signal.aborted && charRef.current?.id === char.id ? charRef.current : null;
-            if (liveChar?.memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM?.baseUrl) {
+            if (!personalSpaceReplyContext && liveChar?.memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM?.baseUrl) {
                 const charName = char.name;
                 // 不再预置"正在回味"状态：pipeline 会在水位线未到时立刻 skip，
                 // 预置状态会让"沉思"指示器一闪让用户误以为在干活。

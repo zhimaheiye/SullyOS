@@ -1,364 +1,512 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, CaretLeft, ChatTeardropText, CheckCircle, ChatsCircle, Handshake,
-  Leaf, Plus, ShieldCheck, Trash, UsersThree, WarningCircle, X,
+  ArrowDown, ArrowRight, ArrowsLeftRight, BookOpenText, CaretLeft, ChatCircleDots, CheckCircle,
+  CircleNotch, FileText, MagnifyingGlass, Plus, ShieldCheck, Trash, UsersThree, WarningCircle, X,
 } from '@phosphor-icons/react';
-import { useOS } from '../context/OSContext';
+import TokenImg from '../components/os/TokenImg';
+import { CommitteeDumplingArt, CommitteeTableArt } from '../components/communityCommittee/CommitteeSceneArt';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useCommunityCommittee } from '../hooks/useCommunityCommittee';
-import type {
-  CharacterProfile, CommunityCommitteeOpeningAnalysis, CommunityCommitteeOpeningSegment,
-  CommunityCommitteeSession,
-} from '../types';
+import { useOS } from '../context/OSContext';
+import { characterOptionLabels } from '../utils/characterOptionLabels';
 import {
-  COMMUNITY_PEELING_LAYERS,
-  getCommunityCommitteeRound,
-  getPendingCommitteeCharIds,
-  splitCommunityCommitteeOpening,
+  getActiveCommunityCommitteePractice, getCommunityCommitteeOpeningMaterial,
+  getPendingCommitteeCharIds, getValidCommunityCommitteeNotes,
 } from '../utils/communityCommittee';
+import type { CharacterProfile, CommunityCommitteePractice, CommunityCommitteeSession, CommunityCommitteeTurn } from '../types';
+import './CommunityCommitteeApp.css';
 
-type View = 'home' | 'setup' | 'review' | 'peeling' | 'summary';
+type View = 'home' | 'setup' | 'meeting' | 'notes' | 'summary';
+type Action = 'start' | 'send' | 'retry' | 'endPractice' | 'notes' | 'finish' | 'share';
 
-const Avatar: React.FC<{ char?: CharacterProfile | null; selected?: boolean; size?: string }> = ({
-  char, selected, size = 'h-12 w-12',
-}) => (
-  <div className={`${size} shrink-0 overflow-hidden rounded-full bg-teal-100 ring-2 ${selected ? 'ring-teal-500' : 'ring-white'}`}>
-    {char?.avatar ? <img src={char.avatar} alt={char.name} className="h-full w-full object-cover" /> : (
-      <div className="flex h-full w-full items-center justify-center font-black text-teal-800">{char?.name?.slice(0, 1) || '?'}</div>
-    )}
-  </div>
+const practiceName = (kind: CommunityCommitteePractice['kind']) => kind === 'roleplay' ? '换位试说' : '换个假设';
+const excerpt = (text: string) => {
+  const line = text.trim().replace(/\s+/g, ' ');
+  return line.length > 64 ? line.slice(0, 64) + '…' : line;
+};
+const meetingDate = (timestamp: number) => new Date(timestamp).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+
+const Avatar: React.FC<{ name?: string; avatar?: string; size?: 'small' | 'large' }> = ({ name, avatar, size }) => (
+  <span className={'cc-avatar' + (size ? ' cc-avatar-' + size : '')} aria-hidden="true">
+    {avatar ? <TokenImg value={avatar} alt="" /> : name?.slice(0, 1) || '?'}
+  </span>
 );
 
-const Header: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => (
-  <header className="shrink-0 border-b border-teal-950/10 bg-[#f6faf8]" style={{ paddingTop: 'var(--safe-top)' }}>
-    <div className="flex h-16 items-center justify-between px-4">
-      <button onClick={onBack} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-teal-950 hover:bg-teal-50" aria-label="返回"><CaretLeft size={27} /></button>
-      <h1 className="font-black tracking-[-0.02em] text-slate-900">{title}</h1>
-      <div className="min-w-11" />
+const Header: React.FC<{ title: string; onBack: () => void; home?: boolean; busy?: boolean }> = ({ title, onBack, home, busy }) => (
+  <header className="cc-nav">
+    <div className="cc-nav-row">
+      <button type="button" className="cc-icon-button" aria-label={home ? '关闭居委会' : '返回'} onClick={onBack} disabled={busy}>
+        {home ? <X size={23} /> : <CaretLeft size={23} weight="bold" />}
+      </button>
+      <h1>{title}</h1><span aria-hidden="true" />
     </div>
   </header>
 );
 
-const OPENING_SIDE_META = {
-  a: { label: '第一边', className: 'bg-[#dcefeb] text-teal-950', dot: 'bg-teal-600' },
-  b: { label: '另一边', className: 'bg-[#fff0d5] text-amber-950', dot: 'bg-amber-500' },
-  both: { label: '两边拉扯', className: 'bg-[#f1eee7] text-slate-800', dot: 'bg-slate-500' },
-} as const;
-
-const OpeningParagraphs: React.FC<{
-  segments: CommunityCommitteeOpeningSegment[];
-  onCycle?: (id: string) => void;
-}> = ({ segments, onCycle }) => (
-  <div className="space-y-2">{segments.map(segment => {
-    const meta = OPENING_SIDE_META[segment.side];
-    const content = <><span className="mb-1.5 flex items-center gap-1.5 text-[10px] font-black"><span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />{meta.label}{onCycle ? ' · 点按换色' : ''}</span><span className="block whitespace-pre-wrap text-sm leading-6">{segment.content}</span></>;
-    return onCycle ? <button key={segment.id} type="button" onClick={() => onCycle(segment.id)} className={`w-full rounded-xl px-3 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${meta.className}`} aria-label={`${meta.label}：${segment.content}。点按切换归属`}>{content}</button> : <div key={segment.id} className={`rounded-xl px-3 py-3 ${meta.className}`}>{content}</div>;
-  })}</div>
-);
-
-const getSessionOpeningSegments = (session: CommunityCommitteeSession): CommunityCommitteeOpeningSegment[] => {
-  if (session.openingSegments?.length) return session.openingSegments;
-  const fallback = session.openingText || session.topic;
-  return splitCommunityCommitteeOpening(fallback).map((content, index) => ({
-    id: `legacy-opening-segment-${index + 1}`,
-    content,
-    side: 'both',
-  }));
+const BusyLabel: React.FC<{ label: string }> = ({ label }) => {
+  const [startedAt] = useState(Date.now);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  return <span className="cc-busy" role="status"><CircleNotch size={18} className="cc-spinner" aria-hidden="true" /><span>{label}</span><span className="cc-busy-time" aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span></span>;
 };
 
+const ActionButton: React.FC<{
+  label: string;
+  icon?: React.ReactNode;
+  active?: boolean;
+  busyLabel?: string;
+  disabled?: boolean;
+  relay?: boolean;
+  variant?: 'primary' | 'secondary' | 'gold-button';
+  onClick: () => void;
+}> = ({ label, icon, active, busyLabel, disabled, relay, variant = 'primary', onClick }) => (
+  <button type="button" className={'cc-' + variant} onClick={onClick} disabled={disabled || active}
+    aria-busy={active || undefined} data-manual-relay-action={relay && !active && !disabled ? true : undefined}>
+    {active ? <BusyLabel label={busyLabel || '请稍候'} /> : <>{icon}{label}</>}
+  </button>
+);
+
+const ErrorNotice: React.FC<{ error: string }> = ({ error }) => error ? (
+  <div className="cc-notice cc-error" role="alert"><WarningCircle size={18} /><span>{error}</span></div>
+) : null;
+
+const PrivacyNote: React.FC = () => (
+  <div className="cc-privacy"><ShieldCheck size={18} />
+    <span>逐字讨论与试说记录留在本机，生成时相关内容会发给已配置的模型。散会后仅把小结写入参与角色的主聊天与记忆。</span>
+  </div>
+);
+
+const LegacyMaterial: React.FC<{ session: CommunityCommitteeSession }> = ({ session }) => {
+  if (session.openingText) {
+    if (session.turns[0]?.speakerType === 'user' && session.turns[0].content.trim() === session.openingText.trim()) return null;
+    return <section className="cc-card cc-legacy"><h3>开会时的原话</h3><p>{session.openingText}</p></section>;
+  }
+  const opening = getCommunityCommitteeOpeningMaterial(session);
+  if (!opening.trim()) return null;
+  return <details className="cc-card cc-legacy" open><summary>开会时留下的材料</summary><p>{opening}</p></details>;
+};
+
+const TurnCard: React.FC<{
+  turn: CommunityCommitteeTurn;
+  character?: CharacterProfile;
+  userAvatar: string;
+  practicePartner?: string;
+  highlighted?: boolean;
+  onInvitation?: () => void;
+  invitationDisabled?: boolean;
+}> = ({ turn, character, userAvatar, practicePartner, highlighted, onInvitation, invitationDisabled }) => (
+  <article id={'cc-turn-' + turn.id} className={['cc-turn', turn.speakerType === 'user' ? 'cc-user' : '', turn.practice ? 'cc-rehearsal' : '', highlighted ? 'cc-highlight' : ''].join(' ')}>
+    <div className="cc-turn-head">
+      <Avatar name={turn.speakerName} avatar={turn.speakerType === 'user' ? userAvatar : character?.avatar} />
+      <div className="cc-turn-who">
+        <strong>{turn.speakerName || (turn.speakerType === 'user' ? '我' : '原参与者')}</strong>
+        {turn.practice && <small>{practiceName(turn.practice.kind)}{turn.speakerType === 'user' && practicePartner ? ' · 和 ' + practicePartner + ' 一起' : ' · 练习中的回应'}</small>}
+      </div>
+    </div>
+    {turn.practice && turn.speakerType === 'user' && <div className="cc-context-line">{turn.practice.scenario}</div>}
+    <p className="cc-turn-text">{turn.content}</p>
+    {turn.invitation && (onInvitation ? <button type="button" className="cc-invitation" onClick={onInvitation} disabled={invitationDisabled}>
+      <ArrowsLeftRight size={18} /><span><strong>{practiceName(turn.invitation.kind)}</strong><small>{turn.invitation.scenario}</small></span><ArrowRight size={17} />
+    </button> : <div className="cc-context-line">{practiceName(turn.invitation.kind)}邀请 · {turn.invitation.scenario}</div>)}
+  </article>
+);
+
 const CommunityCommitteeApp: React.FC = () => {
-  const { closeApp, registerBackHandler, addToast } = useOS();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
+  const { closeApp, registerBackHandler, addToast, characterGroups } = useOS();
   const {
     characters, userProfile, sessions, busy, busyLabel, error, setError,
-    analyzeOpening, startSession, submitLayer, retryPending, completeSession, retryShare, remove,
+    startSession, submitLayer, retryPending, endPractice, prepareNotes, completeSession, retryShare, remove,
   } = useCommunityCommittee();
   const [view, setView] = useState<View>('home');
   const [activeSessionId, setActiveSessionId] = useState('');
   const [openingText, setOpeningText] = useState('');
-  const [openingAnalysis, setOpeningAnalysis] = useState<CommunityCommitteeOpeningAnalysis | null>(null);
   const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
+  const [searchText, setSearchText] = useState('');
   const [draft, setDraft] = useState('');
+  const [practice, setPractice] = useState<CommunityCommitteePractice | null>(null);
+  const [practiceDraft, setPracticeDraft] = useState('');
+  const [practiceSettingsOpen, setPracticeSettingsOpen] = useState(false);
+  const [practiceSettingsDirty, setPracticeSettingsDirty] = useState(false);
+  const [action, setAction] = useState<Action | null>(null);
+  const actionRef = useRef<Action | null>(null);
+  const leavingRef = useRef(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const nearLatest = useRef(true);
+  const lastMeetingId = useRef('');
+  const requestedTurnId = useRef('');
+  const [showLatest, setShowLatest] = useState(false);
+  const [highlightedTurnId, setHighlightedTurnId] = useState('');
 
   const activeSession = sessions.find(session => session.id === activeSessionId) || null;
   const charById = useMemo(() => new Map(characters.map(char => [char.id, char])), [characters]);
-  const pendingCharIds = activeSession ? getPendingCommitteeCharIds(activeSession).filter(charId => charById.has(charId)) : [];
-  const participantChars = activeSession?.charIds.map(charId => charById.get(charId)).filter((char): char is CharacterProfile => Boolean(char)) || [];
-  const allShared = Boolean(activeSession?.report && activeSession.charIds.every(charId => activeSession.sharedMessageIds?.[charId] || !charById.has(charId)));
+  const labels = useMemo(() => characterOptionLabels(characters, characterGroups), [characters, characterGroups]);
+  const participantIds = activeSession?.charIds || [];
+  const presentIds = participantIds.filter(id => charById.has(id));
+  const absentIds = participantIds.filter(id => !charById.has(id));
+  const pendingIds = activeSession ? getPendingCommitteeCharIds(activeSession).filter(id => charById.has(id)) : [];
+  const persistedPractice = activeSession ? getActiveCommunityCommitteePractice(activeSession) : undefined;
+  const notes = activeSession ? getValidCommunityCommitteeNotes(activeSession) : undefined;
+  const latestTurnId = activeSession?.turns[activeSession.turns.length - 1]?.id;
+  const hasSpoken = Boolean(activeSession?.turns.some(turn => turn.speakerType === 'user' && !turn.practice));
+  const locked = busy || action !== null;
+  const hasDraft = Boolean(draft.trim() || practiceDraft.trim());
+  const canFinish = !locked && hasSpoken && !pendingIds.length && !hasDraft && !practiceSettingsDirty;
+  const searchableCharacters = useMemo(() => {
+    const query = searchText.trim().toLocaleLowerCase();
+    return query ? characters.filter(char => (labels.get(char.id) || char.name).toLocaleLowerCase().includes(query)) : characters;
+  }, [characters, labels, searchText]);
+
+  const participantName = (session: CommunityCommitteeSession, id: string) => labels.get(id)
+    || session.turns.find(turn => turn.charId === id)?.speakerName || '原参与者';
+
+  const resetMeetingDrafts = () => {
+    setDraft(''); setPractice(null); setPracticeDraft(''); setPracticeSettingsOpen(false); setPracticeSettingsDirty(false); setHighlightedTurnId('');
+    requestedTurnId.current = '';
+  };
 
   const goHome = useCallback(() => {
-    setView('home');
-    setActiveSessionId('');
-    setDraft('');
-    setOpeningAnalysis(null);
-    setError('');
+    setView('home'); setActiveSessionId(''); setError('');
+    setOpeningText(''); setSelectedCharIds([]); setSearchText('');
+    setDraft(''); setPractice(null); setPracticeDraft(''); setPracticeSettingsOpen(false); setPracticeSettingsDirty(false); setHighlightedTurnId('');
+    requestedTurnId.current = '';
   }, [setError]);
 
   const goBack = useCallback(() => {
-    if (busy) return true;
+    if (busy || actionRef.current || leavingRef.current) return true;
     if (view === 'home') { closeApp(); return true; }
-    if (view === 'review') { setView('setup'); setError(''); return true; }
-    goHome();
+    if (view === 'notes') { setView('meeting'); return true; }
+    const editedPractice = practice && (!persistedPractice || practice.kind !== persistedPractice.kind || practice.charId !== persistedPractice.charId || practice.scenario !== persistedPractice.scenario);
+    const unsaved = view === 'setup' ? Boolean(openingText.trim() || selectedCharIds.length) : view === 'meeting' && Boolean(draft.trim() || practiceDraft.trim() || editedPractice);
+    if (!unsaved) { goHome(); return true; }
+    leavingRef.current = true;
+    void requestConfirm({
+      title: '还有未发送的内容',
+      message: '离开后，本页尚未发送的文字或练习设置将被舍弃。',
+      confirmText: '舍弃并返回', cancelText: '接着写', variant: 'warning',
+    }).then(confirmed => { if (confirmed) goHome(); }).finally(() => { leavingRef.current = false; });
     return true;
-  }, [busy, closeApp, goHome, view]);
+  }, [busy, closeApp, draft, goHome, openingText, persistedPractice, practice, practiceDraft, requestConfirm, selectedCharIds.length, view]);
 
   useEffect(() => registerBackHandler(goBack), [goBack, registerBackHandler]);
 
+  const onMeetingScroll = () => {
+    const main = mainRef.current;
+    if (!main) return;
+    nearLatest.current = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
+    setShowLatest(!nearLatest.current);
+  };
+
+  const scrollToLatest = useCallback(() => {
+    const main = mainRef.current;
+    if (main) main.scrollTop = main.scrollHeight;
+    nearLatest.current = true;
+    setShowLatest(false);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (view !== 'meeting' || !activeSessionId) { lastMeetingId.current = ''; return; }
+    const main = mainRef.current;
+    if (requestedTurnId.current && main) {
+      const target = document.getElementById('cc-turn-' + requestedTurnId.current);
+      if (target && main.contains(target)) {
+        main.scrollTop += target.getBoundingClientRect().top - main.getBoundingClientRect().top - 14;
+        nearLatest.current = false; setShowLatest(true);
+      }
+      requestedTurnId.current = '';
+      lastMeetingId.current = activeSessionId;
+      return;
+    }
+    if (lastMeetingId.current !== activeSessionId || nearLatest.current) scrollToLatest();
+    lastMeetingId.current = activeSessionId;
+  }, [view, activeSessionId, latestTurnId, practice?.kind, practiceSettingsOpen, practiceSettingsDirty, hasDraft, pendingIds.length, action, error, scrollToLatest]);
+
+  const withAction = async (operation: Action, work: () => Promise<void>) => {
+    if (busy || actionRef.current) return;
+    actionRef.current = operation; setAction(operation);
+    try { await work(); }
+    catch { /* hook 保留原始错误与已保存进度 */ }
+    finally { actionRef.current = null; setAction(null); }
+  };
+
+  const actionProps = (operation: Action) => ({ active: action === operation, busyLabel, disabled: locked });
+
   const beginNew = () => {
-    setOpeningText(''); setOpeningAnalysis(null); setSelectedCharIds([]); setError('');
+    setOpeningText(''); setSelectedCharIds([]); setSearchText(''); setError('');
     setView('setup');
   };
 
-  const toggleChar = (charId: string) => {
-    setSelectedCharIds(current => current.includes(charId)
-      ? current.filter(id => id !== charId)
-      : current.length < 3 ? [...current, charId] : current);
-  };
+  const toggleChar = (id: string) => setSelectedCharIds(current => current.includes(id)
+    ? current.filter(item => item !== id) : current.length < 3 ? [...current, id] : current);
 
-  const reviewOpening = async () => {
-    if (!openingText.trim()) { setError('先把这件事一口气写下来。'); return; }
-    try {
-      const analysis = await analyzeOpening(openingText);
-      setOpeningAnalysis(analysis);
-      setView('review');
-    } catch { /* hook 保留错误 */ }
-  };
-
-  const cycleOpeningSegment = (segmentId: string) => {
-    setOpeningAnalysis(current => current ? {
-      ...current,
-      segments: current.segments.map(segment => segment.id === segmentId ? {
-        ...segment,
-        side: segment.side === 'a' ? 'b' : segment.side === 'b' ? 'both' : 'a',
-      } : segment),
-    } : current);
-  };
-
-  const createSession = async () => {
-    if (!openingAnalysis) { setError('请先让 AI 梳理这段话。'); return; }
-    if (!selectedCharIds.length) { setError('请选择至少一位愿意听你说的角色。'); return; }
-    try {
-      const session = await startSession({ analysis: openingAnalysis, charIds: selectedCharIds });
-      setActiveSessionId(session.id);
-      setView('peeling');
-    } catch { /* hook 保留错误 */ }
-  };
+  const createSession = () => withAction('start', async () => {
+    if (!openingText.trim() || !selectedCharIds.length) return;
+    await startSession({ openingText, charIds: selectedCharIds, onCreated: session => {
+      setActiveSessionId(session.id); setOpeningText(''); setSelectedCharIds([]); setSearchText('');
+      resetMeetingDrafts(); setView('meeting');
+    } });
+  });
 
   const openSession = (session: CommunityCommitteeSession) => {
-    setActiveSessionId(session.id);
-    setDraft('');
-    setError('');
-    setView(session.stage === 'summary' ? 'summary' : 'peeling');
+    resetMeetingDrafts(); setActiveSessionId(session.id); setError('');
+    setPractice(getActiveCommunityCommitteePractice(session) || null);
+    setView(session.stage === 'summary' ? 'summary' : 'meeting');
   };
 
-  const sendLayer = async () => {
-    if (!activeSession || !draft.trim()) return;
-    try {
-      await submitLayer(activeSession, draft);
-      setDraft('');
-    } catch { /* 保存前失败时保留草稿 */ }
+  const startPractice = (kind: CommunityCommitteePractice['kind'], charId?: string, scenario = '') => {
+    if (locked || pendingIds.length || !presentIds.length || practice) return;
+    setPractice({ kind, charId: charId && presentIds.includes(charId) ? charId : presentIds[0], scenario });
+    setPracticeDraft(''); setPracticeSettingsOpen(!scenario); setPracticeSettingsDirty(false); setError(''); scrollToLatest();
   };
 
-  const finishSession = async () => {
+  const exitPractice = async () => {
+    if (!activeSession || locked || !practice) return;
+    if ((practiceDraft.trim() || practiceSettingsDirty) && !await requestConfirm({
+      title: '结束试说', message: '尚未发送的试说草稿与情境修改会舍弃，已发送的练习记录会保留。',
+      confirmText: '回到议事', cancelText: '接着写', variant: 'warning',
+    })) return;
+    await withAction('endPractice', async () => {
+      if (persistedPractice) await endPractice(activeSession);
+      setPractice(null); setPracticeDraft(''); setPracticeSettingsOpen(false); setPracticeSettingsDirty(false); setError(''); scrollToLatest();
+    });
+  };
+
+  const send = () => withAction('send', async () => {
+    if (!activeSession || pendingIds.length) return;
+    const value = practice ? practiceDraft : draft;
+    if (!value.trim()) return;
+    const nextPractice = practice ? { ...practice, scenario: practice.scenario.trim() } : undefined;
+    if (nextPractice && (!nextPractice.scenario || !presentIds.includes(nextPractice.charId))) return;
+    setHighlightedTurnId(''); scrollToLatest();
+    await submitLayer(activeSession, value, nextPractice);
+    if (nextPractice) { setPractice(nextPractice); setPracticeDraft(''); setPracticeSettingsOpen(false); setPracticeSettingsDirty(false); }
+    else setDraft('');
+  });
+
+  const continuePending = () => withAction('retry', async () => {
     if (!activeSession) return;
-    try {
-      const completed = await completeSession(activeSession);
-      setActiveSessionId(completed.id);
-      setView('summary');
-    } catch { /* hook 保留错误 */ }
+    scrollToLatest(); await retryPending(activeSession);
+  });
+
+  const openNotes = () => withAction('notes', async () => {
+    if (!activeSession) return;
+    if (!notes) await prepareNotes(activeSession);
+    setView('notes');
+  });
+
+  const returnFromNotes = (id?: string) => {
+    if (id) { requestedTurnId.current = id; setHighlightedTurnId(id); }
+    setView('meeting');
   };
+
+  const finishSession = () => withAction('finish', async () => {
+    if (!activeSession || !canFinish) return;
+    const completed = await completeSession(activeSession);
+    setActiveSessionId(completed.id); resetMeetingDrafts(); setView('summary');
+  });
 
   const deleteSession = async (session: CommunityCommitteeSession) => {
-    const suffix = session.stage === 'summary' ? '已写入聊天和记忆的内容不会被撤回。' : '这段未完成的倾诉将无法恢复。';
-    if (!window.confirm(`删除“${session.topic}”的本地记录？${suffix}`)) return;
-    try {
-      await remove(session.id);
-      if (activeSessionId === session.id) goHome();
-      addToast('居委会记录已删除', 'success');
-    } catch { addToast('删除失败，请重试', 'error'); }
+    const message = session.stage === 'summary'
+      ? '删除本地议事记录？已经写入聊天与记忆的小结会保留。'
+      : '删除本地议事记录？这场调解会中的原话和回应无法恢复。';
+    if (!await requestConfirm({ title: '删除记录', message, confirmText: '删除', variant: 'danger' })) return;
+    try { await remove(session.id); addToast('居委会记录已删除', 'success'); }
+    catch { addToast('删除失败，请重试', 'error'); /* hook 记录原始错误 */ }
   };
 
-  const renderHome = () => (
-    <main className="min-h-0 flex-1 overflow-y-auto bg-[#f6faf8] px-5" style={{ paddingTop: 'calc(var(--safe-top) + 18px)', paddingBottom: 'calc(var(--safe-bottom) + 30px)' }}>
-      <div className="mx-auto max-w-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-[30px] font-black tracking-[-0.035em] text-slate-950">居委会</h1>
-            <p className="mt-2 max-w-lg text-sm leading-6 text-slate-600">有些事不是谁没道理，而是你理解了所有人之后，痛苦还是落在了自己身上。</p>
-          </div>
-          <button onClick={closeApp} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-950" aria-label="关闭"><X size={21} /></button>
-        </div>
-
-        <section className="relative mt-7 overflow-hidden rounded-2xl bg-[#123e3a] px-5 py-6 text-white shadow-[0_18px_44px_rgba(18,62,58,0.24)]">
-          <div className="absolute inset-y-0 right-0 w-28 bg-[#d7a458] opacity-20 [clip-path:polygon(38%_0,100%_0,100%_100%,0_100%)]" />
-          <Handshake size={34} weight="duotone" className="relative text-[#f0c985]" />
-          <h2 className="relative mt-5 max-w-md text-2xl font-black tracking-[-0.03em]">不判输赢，先陪你把这件事一层层说清楚。</h2>
-          <p className="relative mt-3 max-w-lg text-sm leading-6 text-teal-50/80">选择 1—3 位熟悉你的角色。ta 们会带着共同记忆来听，不替任何一边辩护，也不催你立刻做决定。</p>
-          <button onClick={beginNew} className="relative mt-6 flex h-12 w-full items-center justify-between rounded-xl bg-[#f0c985] px-4 font-black text-[#123e3a] hover:bg-[#f6d89f]">
-            <span className="flex items-center gap-2"><Plus size={20} weight="bold" />倾诉一个新困境</span><ArrowRight size={20} />
+  const renderRecords = (title: string, records: CommunityCommitteeSession[]) => records.length > 0 && (
+    <section className="cc-section">
+      <div className="cc-section-head"><h2>{title}</h2><small>{records.length} 场</small></div>
+      <div className="cc-records">{records.map(session => (
+        <div className="cc-record" key={session.id}>
+          <button type="button" className="cc-record-open" onClick={() => openSession(session)}>
+            <span className="cc-archive-symbol" aria-hidden="true">{session.stage === 'summary' ? <BookOpenText size={23} /> : <ChatCircleDots size={23} />}</span>
+            <span className="cc-record-info"><strong>{excerpt(getCommunityCommitteeOpeningMaterial(session) || session.turns.find(turn => turn.speakerType === 'user')?.content || '调解会')}</strong>
+              <small>{meetingDate(session.updatedAt)} · {session.charIds.map(id => participantName(session, id)).join('、')}</small></span>
+            <ArrowRight size={18} className="text-[#82958b]" aria-hidden="true" />
           </button>
-        </section>
-
-        <div className="mt-5 flex items-start gap-3 rounded-2xl bg-white px-4 py-3 text-xs leading-5 text-slate-600 shadow-[0_7px_24px_rgba(15,63,58,0.06)]">
-          <ShieldCheck size={19} className="mt-0.5 shrink-0 text-teal-700" />
-          <span>这里讨论现实生活。你点击结束倾诉后，克制的总结会默认同步到参与角色的主聊天与记忆；逐字倾诉仍只保留在本机记录里。</span>
+          <button type="button" className="cc-icon-button cc-delete" onClick={() => void deleteSession(session)} aria-label={'删除 ' + meetingDate(session.createdAt) + ' 的调解会'}><Trash size={17} /></button>
         </div>
+      ))}</div>
+    </section>
+  );
 
-        <section className="mt-9">
-          <div className="flex items-end justify-between">
-            <div><h2 className="text-lg font-black text-slate-900">议事记录</h2><p className="mt-1 text-xs text-slate-500">未结束的可以继续，已经结束的可以回看落点。</p></div>
-            <span className="text-xs font-bold text-slate-400">{sessions.length} 件</span>
-          </div>
-          {sessions.length === 0 ? (
-            <div className="mt-4 border-t border-dashed border-teal-200 py-12 text-center text-sm text-slate-500"><ChatsCircle size={32} className="mx-auto mb-3 text-teal-300" />还没有把任何一件事放到桌上。</div>
-          ) : <div className="mt-3 divide-y divide-teal-950/10">{sessions.map(session => {
-            const names = session.charIds.map(id => charById.get(id)?.name).filter(Boolean).join('、');
-            return <div key={session.id} className="flex items-center gap-3 py-4">
-              <button onClick={() => openSession(session)} className="min-w-0 flex-1 text-left">
-                <div className="flex items-center gap-2"><b className="truncate text-sm text-teal-950">{session.topic}</b><span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black ${session.stage === 'summary' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}`}>{session.stage === 'summary' ? '已落点' : '继续倾诉'}</span></div>
-                <span className="mt-1 block truncate text-xs text-slate-500">{names || '原参与角色已不存在'} · {getCommunityCommitteeRound(session.turns)} 层 · {new Date(session.updatedAt).toLocaleDateString('zh-CN')}</span>
-              </button>
-              <button onClick={() => void deleteSession(session)} className="flex h-10 w-10 items-center justify-center rounded-xl text-rose-300 hover:bg-rose-50 hover:text-rose-700" aria-label="删除记录"><Trash size={18} /></button>
-            </div>;
-          })}</div>}
-        </section>
-      </div>
-    </main>
+  const renderHome = () => (
+    <main className="cc-scroll"><div className="cc-content">
+      <section className="cc-hero">
+        <div className="cc-hero-layout"><div className="cc-hero-copy"><h2>来坐一会儿</h2><p>请几位熟人一起商量困在心里的事，也可以试着换个位置说说看。</p></div><CommitteeTableArt /></div>
+        <ActionButton label="开一场调解会" icon={<Plus size={19} weight="bold" />} onClick={beginNew} />
+      </section>
+      <PrivacyNote />
+      {renderRecords('进行中的调解会', sessions.filter(item => item.stage !== 'summary'))}
+      {renderRecords('往期档案', sessions.filter(item => item.stage === 'summary'))}
+      {!sessions.length && <section className="cc-section"><div className="cc-section-head"><h2>调解会档案</h2></div><div className="cc-empty"><BookOpenText size={28} weight="duotone" /><span>还没有议事记录</span></div></section>}
+    </div></main>
   );
 
   const renderSetup = () => (
-    <><Header title="先一口气说完" onBack={goBack} />
-    <main className="min-h-0 flex-1 overflow-y-auto bg-[#f6faf8] px-5 py-6" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
-      <div className="mx-auto max-w-2xl">
-        <h2 className="text-2xl font-black tracking-[-0.03em] text-slate-950">不用先替它分类。</h2>
-        <p className="mt-3 text-sm leading-6 text-slate-600">想到哪边就写哪边，前后推翻也没关系。AI 会先替你听出两股互相拉扯的力量，你再用荧光色调整每一段的归属。</p>
-        <label className="mt-7 block"><span className="text-xs font-black text-slate-700">我想说的是</span><textarea autoFocus value={openingText} onChange={event => setOpeningText(event.target.value)} rows={14} placeholder={'把想到的全部写在这里……\n\n想换一个角度时，可以另起一段。'} className="mt-2 w-full resize-y rounded-2xl bg-white px-4 py-4 text-sm leading-7 text-slate-900 shadow-[0_9px_28px_rgba(15,63,58,0.08)] outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-teal-500" /></label>
-        <p className="mt-2 text-xs leading-5 text-slate-500">原文不会被 AI 改写。换行分出的段落会在下一步逐段标色。</p>
-        {error && <div className="mt-5 rounded-2xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800">{error}</div>}
-        <button onClick={() => void reviewOpening()} disabled={busy || !openingText.trim()} className="mt-6 flex h-12 w-full items-center justify-between rounded-2xl bg-[#123e3a] px-5 text-sm font-black text-white shadow-[0_10px_28px_rgba(18,62,58,0.2)] disabled:bg-slate-300 disabled:shadow-none"><span className="flex items-center gap-2"><Leaf size={20} weight="fill" />帮我听出这份拉扯</span><ArrowRight size={19} /></button>
-      </div>
-    </main></>
-  );
-
-  const renderReview = () => openingAnalysis && (
-    <><Header title="看看这份拉扯" onBack={goBack} />
-    <main className="min-h-0 flex-1 overflow-y-auto bg-[#f6faf8] px-5 py-6" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
-      <div className="mx-auto max-w-2xl">
-        <h2 className="text-2xl font-black tracking-[-0.03em] text-slate-950">{openingAnalysis.topic}</h2>
-        <p className="mt-3 text-sm leading-6 text-slate-600">下面仍是你的原话。点按任意一段，可以在“第一边 → 另一边 → 两边拉扯”之间换色。</p>
-        <div className="mt-6"><OpeningParagraphs segments={openingAnalysis.segments} onCycle={cycleOpeningSegment} /></div>
-
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <section className="rounded-2xl bg-[#dcefeb] px-4 py-4"><b className="text-xs font-black text-teal-800">第一股力量</b><p className="mt-2 text-sm leading-6 text-teal-950">{openingAnalysis.sideA}</p></section>
-          <section className="rounded-2xl bg-[#fff0d5] px-4 py-4"><b className="text-xs font-black text-amber-800">另一股力量</b><p className="mt-2 text-sm leading-6 text-amber-950">{openingAnalysis.sideB}</p></section>
-        </div>
-
-        <div className="mt-9 flex items-end justify-between"><div><h3 className="text-base font-black text-slate-900">请谁来听</h3><p className="mt-1 text-xs text-slate-500">确认后会把上面的原话直接说给 ta 们听。</p></div><span className="text-xs font-black text-teal-700">{selectedCharIds.length}/3</span></div>
-        {characters.length === 0 ? <div className="mt-4 rounded-2xl bg-rose-50 p-4 text-sm text-rose-800">还没有角色，请先在“神经链接”中创建。</div> : (
-          <div className="mt-4 grid grid-cols-3 gap-3">{characters.map(char => {
-            const selectedIndex = selectedCharIds.indexOf(char.id);
-            return <button key={char.id} type="button" onClick={() => toggleChar(char.id)} aria-pressed={selectedIndex >= 0} className={`relative flex min-h-28 flex-col items-center justify-center rounded-2xl px-2 py-3 text-center shadow-[0_6px_20px_rgba(15,63,58,0.07)] ${selectedIndex >= 0 ? 'bg-[#123e3a] text-white' : 'bg-white text-slate-800'}`}>
-              {selectedIndex >= 0 && <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#f0c985] text-[10px] font-black text-[#123e3a]">{selectedIndex + 1}</span>}
-              <Avatar char={char} selected={selectedIndex >= 0} />
-              <span className="mt-2 max-w-full truncate text-xs font-black">{char.name}</span>
+    <main className="cc-scroll"><div className="cc-content">
+      <section className="cc-card">
+        <label className="cc-label">今天想商量什么？<textarea className="cc-input" value={openingText} onChange={event => setOpeningText(event.target.value)} rows={7}
+          placeholder="把事情按自己的思路说出来，想到什么都可以先放在桌上。" disabled={locked} /></label>
+      </section>
+      <section className="cc-card">
+        <div className="cc-section-head"><h2>邀请谁来议事</h2><small>{selectedCharIds.length}/3 位</small></div>
+        {selectedCharIds.length > 0 && <div className="cc-chips" aria-label="已选参与者及发言顺序">{selectedCharIds.map((id, index) => {
+          const char = charById.get(id); const name = labels.get(id) || '角色已不在';
+          return <div key={id} className="cc-seat-chip"><Avatar name={name} avatar={char?.avatar} size="small" /><span>{index + 1}. {name}</span><button type="button" disabled={locked} onClick={() => toggleChar(id)} aria-label={'取消邀请 ' + name}><X size={15} /></button></div>;
+        })}</div>}
+        {characters.length > 0 ? <>
+          <label className="cc-search"><MagnifyingGlass size={18} /><input type="search" className="cc-input-search" value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="搜索熟人" aria-label="搜索熟人" disabled={locked} /></label>
+          {searchableCharacters.length ? <div className="cc-cast-grid">{searchableCharacters.map(char => {
+            const index = selectedCharIds.indexOf(char.id); const label = labels.get(char.id) || char.name;
+            return <button type="button" key={char.id} onClick={() => toggleChar(char.id)} aria-pressed={index >= 0} disabled={locked || (index < 0 && selectedCharIds.length >= 3)}>
+              {index >= 0 && <span className="cc-seat-number">{index + 1}</span>}
+              <Avatar name={char.name} avatar={char.avatar} size="large" /><span>{label}</span>
             </button>;
-          })}</div>
-        )}
-        <div className="mt-5 flex items-start gap-3 text-xs leading-5 text-slate-500"><WarningCircle size={19} className="mt-0.5 shrink-0 text-amber-700" /><span>这不是诊断或裁决。遇到当前紧迫的人身危险时，应优先联系现实中的可信任者、当地紧急服务或专业支持。</span></div>
-        {error && <div className="mt-5 rounded-2xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800">{error}</div>}
-        <button onClick={() => void createSession()} disabled={busy || !selectedCharIds.length} className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#123e3a] px-5 text-sm font-black text-white shadow-[0_10px_28px_rgba(18,62,58,0.2)] disabled:bg-slate-300 disabled:shadow-none"><UsersThree size={20} weight="bold" />就这样说给 ta 们听</button>
-      </div>
-    </main></>
+          })}</div> : <p className="cc-meta">没有找到符合搜索的熟人。</p>}
+        </> : <div className="cc-notice cc-warning"><UsersThree size={18} /><span>还没有可邀请的角色，请先在神经链接中创建。</span></div>}
+        <p className="cc-meta">按选择顺序逐位回应。至少邀请一位，最多三位。</p>
+        {selectedCharIds.some(id => !charById.has(id)) && <div className="cc-notice cc-warning"><WarningCircle size={18} /><span>名单中有角色已不在，请先取消对应邀请。</span></div>}
+      </section>
+      <PrivacyNote />
+      <ErrorNotice error={error} />
+      <ActionButton label="现在开会" icon={<UsersThree size={20} weight="bold" />} relay onClick={() => void createSession()} {...actionProps('start')}
+        disabled={locked || !openingText.trim() || !selectedCharIds.length || selectedCharIds.some(id => !charById.has(id))} />
+    </div></main>
   );
 
-  const renderPeeling = () => {
-    if (!activeSession) return null;
-    const openingSegments = getSessionOpeningSegments(activeSession);
-    const openingTurnOffset = activeSession.openingText
-      && activeSession.turns[0]?.speakerType === 'user'
-      && activeSession.turns[0].content === activeSession.openingText ? 1 : 0;
-    const visibleTurns = activeSession.turns.slice(openingTurnOffset);
-    return <><Header title="正在议事" onBack={goBack} />
-      <main className="min-h-0 flex-1 overflow-y-auto bg-[#f6faf8] px-4 py-5" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
-        <div className="mx-auto max-w-2xl">
-          <section className="rounded-2xl bg-[#123e3a] px-5 py-5 text-white shadow-[0_12px_32px_rgba(18,62,58,0.18)]">
-            <div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 className="text-lg font-black leading-6">{activeSession.topic}</h2><p className="mt-2 text-xs leading-5 text-teal-50/75">原话在上，两股互相压过彼此的力量在下。</p></div><div className="flex -space-x-2">{participantChars.map(char => <Avatar key={char.id} char={char} size="h-9 w-9" />)}</div></div>
-            <div className="mt-4"><OpeningParagraphs segments={openingSegments} /></div>
-            <div className="mt-4 grid grid-cols-2 divide-x divide-white/15 border-t border-white/15 pt-4 text-xs leading-5">
-              <div className="pr-3"><b className="block text-[#b6e2d5]">第一股力量</b><span className="mt-1 block text-teal-50/85">{activeSession.sideA}</span></div>
-              <div className="pl-3"><b className="block text-[#f0c985]">另一股力量</b><span className="mt-1 block text-amber-50/90">{activeSession.sideB}</span></div>
-            </div>
-          </section>
-
-          <div className="mt-6 flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0c985] text-[#123e3a]"><Leaf size={19} weight="fill" /></div><div><div className="text-xs font-black text-teal-800">第 {Math.max(1, getCommunityCommitteeRound(activeSession.turns))} 层</div><div className="text-sm font-black text-slate-900">{(getCommunityCommitteeRound(activeSession.turns) ? COMMUNITY_PEELING_LAYERS[Math.min(getCommunityCommitteeRound(activeSession.turns) - 1, COMMUNITY_PEELING_LAYERS.length - 1)] : COMMUNITY_PEELING_LAYERS[0]).label}</div></div></div>
-
-          {visibleTurns.length === 0 ? (
-            <div className="mt-5 border-l border-teal-300 py-9 pl-5 text-sm leading-7 text-slate-600">{activeSession.openingText ? '你的原话已经在上面，正在等大家回应。' : '这份旧记录还没有第一段倾诉，你可以从此刻最真实的感受继续。'}</div>
-          ) : <div className="relative mt-5 border-l border-teal-300 pb-2 pl-5">{visibleTurns.map((turn, index) => {
-            const absoluteIndex = index + openingTurnOffset;
-            const depth = activeSession.turns.slice(0, absoluteIndex + 1).filter(item => item.speakerType === 'user').length;
-            const char = turn.charId ? charById.get(turn.charId) : null;
-            return <article key={turn.id} className={`relative mb-4 rounded-2xl px-4 py-3 ${turn.speakerType === 'user' ? 'bg-[#fff3df] text-slate-900' : 'bg-white text-slate-800 shadow-[0_6px_20px_rgba(15,63,58,0.07)]'}`} style={{ marginLeft: `${Math.min(Math.max(depth - 1, 0), 3) * 6}px` }}>
-              <span className={`absolute -left-[25px] top-5 h-2.5 w-2.5 rounded-full ring-4 ring-[#f6faf8] ${turn.speakerType === 'user' ? 'bg-amber-500' : 'bg-teal-600'}`} />
-              <div className="flex items-center gap-2">{turn.speakerType === 'character' && <Avatar char={char} size="h-7 w-7" />}<b className={`text-xs ${turn.speakerType === 'user' ? 'text-amber-900' : 'text-teal-800'}`}>{turn.speakerName}</b></div>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-7">{turn.content}</p>
-            </article>;
-          })}</div>}
-
-          {error && <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800">{error}</div>}
-
-          {pendingCharIds.length > 0 ? (
-            <button onClick={() => void retryPending(activeSession)} disabled={busy} className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-teal-700 px-5 text-sm font-black text-white disabled:bg-slate-300"><ChatTeardropText size={20} />请 {pendingCharIds.map(id => charById.get(id)?.name).filter(Boolean).join('、')} 继续</button>
-          ) : (
-            <section className="mt-6 rounded-2xl bg-[#e6f3ef] p-4">
-              <div className="flex items-start gap-3"><Leaf size={20} className="mt-0.5 shrink-0 text-teal-700" /><div><b className="text-sm text-teal-950">{COMMUNITY_PEELING_LAYERS[Math.min(getCommunityCommitteeRound(activeSession.turns), COMMUNITY_PEELING_LAYERS.length - 1)].label}</b><p className="mt-1 text-xs leading-5 text-teal-900/70">不必回答所有问题，只继续说这一刻最想补上的部分。</p></div></div>
-              <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={5} placeholder="听完这些，我还想补充……" className="mt-4 w-full resize-y rounded-xl bg-white px-4 py-3 text-sm leading-6 text-slate-900 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-teal-500" />
-              <button onClick={() => void sendLayer()} disabled={busy || !draft.trim()} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#123e3a] text-sm font-black text-white disabled:bg-slate-300"><ChatsCircle size={19} />说给大家听</button>
-            </section>
-          )}
-
-          <button onClick={() => void finishSession()} disabled={busy || !activeSession.turns.some(turn => turn.speakerType === 'user') || pendingCharIds.length > 0} className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-black text-teal-800 hover:bg-teal-50 disabled:text-teal-300"><CheckCircle size={19} />我想先停在这里，整理并写回</button>
-        </div>
-      </main></>;
-  };
-
-  const renderSummary = () => activeSession?.report && (
-    <><Header title="这次议事的落点" onBack={goBack} />
-    <main className="min-h-0 flex-1 overflow-y-auto bg-[#f6faf8] px-5 py-6" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
-      <div className="mx-auto max-w-2xl">
-        <div className="flex items-center gap-3"><div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f0c985] text-[#123e3a]"><Handshake size={25} weight="duotone" /></div><div className="min-w-0"><h2 className="truncate text-xl font-black text-slate-950">{activeSession.topic}</h2><p className="mt-1 text-xs text-slate-500">共说到 {getCommunityCommitteeRound(activeSession.turns)} 层 · {participantChars.map(char => char.name).join('、')}</p></div></div>
-        <article className="mt-6 whitespace-pre-wrap rounded-2xl bg-white px-5 py-5 text-sm leading-7 text-slate-700 shadow-[0_10px_30px_rgba(15,63,58,0.08)]">{activeSession.report}</article>
-        <section className="mt-9">
-          <h3 className="text-base font-black text-slate-950">逐字倾诉</h3>
-          <p className="mt-1 text-xs leading-5 text-slate-500">从最初原文到每一轮回应，完整保留在这份本机记录中。</p>
-          <div className="relative mt-4 border-l border-teal-300 pb-1 pl-5">{activeSession.turns.map(turn => {
-            const char = turn.charId ? charById.get(turn.charId) : null;
-            return <article key={turn.id} className={`relative mb-4 rounded-2xl px-4 py-3 ${turn.speakerType === 'user' ? 'bg-[#fff3df] text-slate-900' : 'bg-white text-slate-800 shadow-[0_6px_20px_rgba(15,63,58,0.07)]'}`}>
-              <span className={`absolute -left-[25px] top-5 h-2.5 w-2.5 rounded-full ring-4 ring-[#f6faf8] ${turn.speakerType === 'user' ? 'bg-amber-500' : 'bg-teal-600'}`} />
-              <div className="flex items-center gap-2">{turn.speakerType === 'character' && <Avatar char={char} size="h-7 w-7" />}<b className={`text-xs ${turn.speakerType === 'user' ? 'text-amber-900' : 'text-teal-800'}`}>{turn.speakerName}</b></div>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-7">{turn.content}</p>
-            </article>;
-          })}</div>
-        </section>
-        {allShared ? (
-          <div className="mt-5 flex items-start gap-3 rounded-2xl bg-[#e6f3ef] px-4 py-3 text-sm leading-6 text-teal-900"><CheckCircle size={21} weight="fill" className="mt-0.5 shrink-0 text-teal-700" /><span>总结已写入所有参与角色的主聊天与普通记忆。完整逐字倾诉仍只在这份本机记录中。</span></div>
-        ) : (
-          <div className="mt-5 rounded-2xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"><div className="flex items-start gap-3"><WarningCircle size={21} className="mt-0.5 shrink-0" /><span>总结已保存在本机，但还有角色尚未收到。</span></div><button onClick={() => void retryShare(activeSession)} disabled={busy} className="mt-3 h-10 w-full rounded-xl bg-amber-700 text-xs font-black text-white disabled:bg-slate-300">继续写回聊天与记忆</button></div>
-        )}
-        {error && <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800">{error}</div>}
-        <button onClick={goHome} className="mt-6 flex h-12 w-full items-center justify-center rounded-2xl bg-[#123e3a] text-sm font-black text-white">回到议事记录</button>
-      </div>
-    </main></>
+  const renderTranscript = (session: CommunityCommitteeSession, interactive: boolean) => (
+    <>
+      <LegacyMaterial session={session} />
+      <div className="cc-transcript" aria-label="议事原话">{session.turns.map(turn => (
+        <TurnCard key={turn.id} turn={turn} character={turn.charId ? charById.get(turn.charId) : undefined} userAvatar={userProfile.avatar}
+          practicePartner={turn.practice ? participantName(session, turn.practice.charId) : undefined}
+          highlighted={interactive && highlightedTurnId === turn.id}
+          invitationDisabled={locked || Boolean(practice) || Boolean(pendingIds.length) || !turn.charId || !charById.has(turn.charId)}
+          onInvitation={interactive && turn.invitation && turn.charId ? () => startPractice(turn.invitation!.kind, turn.charId, turn.invitation!.scenario) : undefined} />
+      ))}</div>
+      {!session.turns.length && <div className="cc-empty"><ChatCircleDots size={27} /><span>还没有发言，可以从此刻想说的话开始。</span></div>}
+    </>
   );
 
-  return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f6faf8] text-slate-900">
-      {view === 'home' && renderHome()}
-      {view === 'setup' && renderSetup()}
-      {view === 'review' && renderReview()}
-      {view === 'peeling' && renderPeeling()}
-      {view === 'summary' && renderSummary()}
-      {busy && <div className="pointer-events-none absolute inset-x-4 bottom-[calc(var(--safe-bottom)+18px)] z-30 mx-auto max-w-md rounded-2xl bg-[#123e3a] px-4 py-3 text-center text-sm font-black text-white shadow-[0_14px_35px_rgba(18,62,58,0.3)]"><span className="mr-2 inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[#f0c985]" />{busyLabel}</div>}
+  const renderPracticeComposer = () => practice && (
+    <div className="cc-practice-panel">
+      <div className="cc-composer-head"><span>{practiceName(practice.kind)}</span><button className="cc-text-button" type="button" onClick={() => void exitPractice()} disabled={locked}>{action === 'endPractice' ? '正在返回…' : '回到议事'}</button></div>
+      <div className="cc-practice-context">
+        <div><strong>{activeSession && participantName(activeSession, practice.charId)}</strong><span>{practice.scenario || '暂未设置情境'}</span></div>
+        {!pendingIds.length && <button type="button" className="cc-text-button" disabled={locked} aria-expanded={practiceSettingsOpen} onClick={() => setPracticeSettingsOpen(current => !current)}>{practiceSettingsOpen ? '收起' : '调整情境'}</button>}
+      </div>
+      {!pendingIds.length && <>
+        {practiceSettingsOpen && <>
+          <label className="cc-label">一起试试的人<select value={practice.charId} onChange={event => { setPractice({ ...practice, charId: event.target.value }); setPracticeSettingsDirty(true); }} disabled={locked}>
+            {!charById.has(practice.charId) && <option value={practice.charId}>原参与者（已不在）</option>}
+            {presentIds.map(id => <option value={id} key={id}>{labels.get(id) || charById.get(id)?.name}</option>)}
+          </select></label>
+          <label className="cc-label">想试试的情境<textarea className="cc-input" rows={2} value={practice.scenario} onChange={event => { setPractice({ ...practice, scenario: event.target.value }); setPracticeSettingsDirty(true); }}
+            placeholder={practice.kind === 'roleplay' ? '假如对方就坐在这里……' : '假如那个人突然改变了做法……'} disabled={locked} /></label>
+        </>}
+        <label className="cc-label">{practice.kind === 'roleplay' ? '你想怎么对 TA 说？' : '在这个假设下，你会怎么想？'}<textarea className="cc-input" rows={2} value={practiceDraft} onChange={event => setPracticeDraft(event.target.value)} disabled={locked} placeholder="可以接着上一句，也可以换个说法。" /></label>
+        <ActionButton label="试着说出来" icon={<ChatCircleDots size={18} />} relay onClick={() => void send()} {...actionProps('send')}
+          disabled={locked || !practiceDraft.trim() || !practice.scenario.trim() || !presentIds.includes(practice.charId)} />
+      </>}
+      {!presentIds.includes(practice.charId) && <div className="cc-notice cc-warning"><WarningCircle size={17} /><span>这位熟人已经不在会场，可以换一位在场者，或回到议事。</span></div>}
     </div>
   );
+
+  const renderMeeting = () => activeSession && (
+    <>
+      <main ref={mainRef} onScroll={onMeetingScroll} className="cc-scroll cc-meeting-scroll"><div className="cc-content">
+        <section className="cc-room">
+          <div className="cc-room-inner"><h2>围桌议事</h2><small>{meetingDate(activeSession.createdAt)}</small></div>
+          <div className="cc-room-cast" aria-label="参与者">{participantIds.map(id => {
+            const char = charById.get(id); const name = participantName(activeSession, id);
+            return <span key={id} className={char ? undefined : 'cc-absent'}><Avatar name={name} avatar={char?.avatar} size="small" />{name}{!char && '（已不在）'}</span>;
+          })}</div>
+        </section>
+        <PrivacyNote />
+        {renderTranscript(activeSession, true)}
+        {absentIds.length > 0 && <div className="cc-notice cc-warning"><WarningCircle size={18} /><span>{absentIds.map(id => participantName(activeSession, id)).join('、')} 已无法参与，已有记录会保留。你可以继续和在场者商量，或散会。</span></div>}
+      </div></main>
+      <section className="cc-composer" aria-label="议事输入"><div className="cc-content">
+        {showLatest && <button type="button" className="cc-latest" onClick={scrollToLatest}><ArrowDown size={16} />回到最新发言</button>}
+        <ErrorNotice error={error} />
+        {practice && renderPracticeComposer()}
+        {pendingIds.length > 0 ? <ActionButton label={'请 ' + pendingIds.map(id => participantName(activeSession, id)).join('、') + ' 继续'} icon={<ChatCircleDots size={19} />} relay
+          onClick={() => void continuePending()} {...actionProps(action === 'send' || action === 'start' ? action : 'retry')} /> : !practice && <>
+          <div className="cc-composer-head"><span>接着议事</span><div className="flex gap-2"><button type="button" className="cc-text-button" disabled={locked || !presentIds.length} onClick={() => startPractice('roleplay')}>换位试说</button><button type="button" className="cc-text-button" disabled={locked || !presentIds.length} onClick={() => startPractice('whatIf')}>换个假设</button></div></div>
+          <textarea className="cc-input" aria-label="议事发言" rows={2} value={draft} onChange={event => setDraft(event.target.value)} disabled={locked}
+            placeholder="听完这些，你还想说什么？" />
+          <ActionButton label="说给大家听" icon={<ChatCircleDots size={19} />} relay onClick={() => void send()} {...actionProps('send')} disabled={locked || !draft.trim()} />
+        </>}
+        {(hasDraft || practiceSettingsDirty) && !pendingIds.length && <p className="cc-meta">还有未发送的文字或情境修改，可以先发送或舍弃，再散会。</p>}
+        <div className="cc-final-actions">
+          <ActionButton variant="secondary" label="我想到这里了" icon={<FileText size={17} />} relay={!notes} onClick={() => void openNotes()} {...actionProps('notes')}
+            disabled={locked || (!notes && !!pendingIds.length) || !hasSpoken} />
+          <ActionButton variant="gold-button" label="散会并写回" icon={<CheckCircle size={17} />} relay={!notes} onClick={() => void finishSession()} {...actionProps('finish')} disabled={!canFinish} />
+        </div>
+        <p className="cc-meta">{notes ? '可直接回看当前小结。' : '阶段小结会按当前模型整理。'} 散会仅写回小结，原话与试说留在本机。</p>
+      </div></section>
+    </>
+  );
+
+  const renderNotes = () => activeSession && notes && (
+    <main className="cc-scroll"><div className="cc-content">
+      <section className="cc-card cc-notes-card">
+        <h2>我想到这里了</h2><p className="cc-meta">这里整理你在议事时说的话。试说后有了新想法，可以回到议事再说给大家听。</p>
+        <article className="cc-report-text">{notes.text}</article>
+      </section>
+      <section className="cc-section">
+        <div className="cc-section-head"><h2>回到我说过的话</h2></div>
+        <div className="cc-source-links">{activeSession.turns.filter(turn => turn.speakerType === 'user' && !turn.practice).map(turn => <button type="button" key={turn.id} onClick={() => returnFromNotes(turn.id)} disabled={locked}>
+          <ChatCircleDots size={17} /><span>{excerpt(turn.content)}</span><ArrowRight size={16} />
+        </button>)}</div>
+      </section>
+      {(hasDraft || practiceSettingsDirty) && <p className="cc-meta">还有未发送的文字或情境修改，可以回到议事继续编辑。</p>}
+      <ErrorNotice error={error} />
+      <div className="cc-final-actions">
+        <ActionButton variant="secondary" label="继续议事" onClick={() => returnFromNotes()} icon={<CaretLeft size={18} />} disabled={locked} />
+        <ActionButton variant="gold-button" label="散会并写回" icon={<CheckCircle size={17} />} onClick={() => void finishSession()} {...actionProps('finish')} disabled={!canFinish} />
+      </div>
+      <p className="cc-meta">散会仅写回这份小结，原话与试说留在本机。</p>
+    </div></main>
+  );
+
+  const renderSummary = () => activeSession && (
+    <main className="cc-scroll"><div className="cc-content">
+      <section className="cc-card cc-notes-card">
+        <div className="cc-summary-title"><div><h2>这次议事的小结</h2><p className="cc-meta">{meetingDate(activeSession.createdAt)}</p></div><CommitteeDumplingArt /></div>
+        <article className="cc-report-text">{activeSession.report || '这场调解会没有保存小结。'}</article>
+        {activeSession.report && <div className="cc-share-status" aria-label="写回状态">{participantIds.map(id => (
+          <span key={id} className={activeSession.sharedMessageIds?.[id] ? undefined : charById.has(id) ? 'cc-awaiting' : 'cc-absent'}>
+            {activeSession.sharedMessageIds?.[id] ? <CheckCircle size={14} /> : <WarningCircle size={14} />}{participantName(activeSession, id)} · {activeSession.sharedMessageIds?.[id] ? '已写回' : charById.has(id) ? '待写回' : '角色已不在'}
+          </span>
+        ))}</div>}
+        {activeSession.report && presentIds.some(id => !activeSession.sharedMessageIds?.[id]) && <ActionButton variant="secondary" label="继续写回聊天与记忆" onClick={() => void withAction('share', async () => { await retryShare(activeSession); })} {...actionProps('share')} />}
+        <p className="cc-meta">逐字讨论与试说记录仍保留在本机会话。</p>
+        <ErrorNotice error={error} />
+      </section>
+      <section className="cc-section">
+        <div className="cc-section-head"><h2>议事原话</h2></div>
+        {renderTranscript(activeSession, false)}
+      </section>
+      <ActionButton label="回到调解会档案" onClick={goHome} disabled={locked} />
+    </div></main>
+  );
+
+  const title = view === 'home' ? '居委会' : view === 'setup' ? '新建调解会' : view === 'meeting' ? '调解会' : view === 'notes' ? '阶段小结' : '散会记录';
+  return <>{confirmDialog}<div className="committee-app">
+    <Header title={title} onBack={goBack} home={view === 'home'} busy={locked} />
+    {view === 'home' && renderHome()}
+    {view === 'setup' && renderSetup()}
+    {view === 'meeting' && renderMeeting()}
+    {view === 'notes' && renderNotes()}
+    {view === 'summary' && renderSummary()}
+  </div></>;
 };
 
 export default CommunityCommitteeApp;

@@ -1,4 +1,5 @@
 import { formatTimeCapsuleDate } from './timeCapsule';
+import { LIFE_REPLAY_CARD_SHARE_CONTENT } from './lifeReplayCard';
 import { resolveMyScheduleTag } from './myScheduleTags';
 /**
  * 消息内容规范化：把带特殊 type / metadata 的消息转成可读的单行文本。
@@ -27,6 +28,28 @@ import {friendTimeText} from './friendFeedTime';
 import { formatSARModuleEventsForContext } from './vrWorld/sarModuleRuntime';
 import { formatOperatorAccountActivity, isOperatorAuthoredCharacterMessage } from './operatorMessageProvenance';
 import { formatRepairSegments, type HtmlRepairSegment } from './htmlFormatRepair';
+
+export function formatCommunityCommitteeCardForContext(
+    card: { topic?: unknown; report?: unknown; participantNames?: unknown; sideA?: unknown; sideB?: unknown },
+    charName: string,
+    userName: string,
+): string {
+    const participants = Array.isArray(card.participantNames)
+        ? card.participantNames.filter(name => typeof name === 'string' && name.trim()).join('、')
+        : '';
+    const topic = typeof card.topic === 'string' ? card.topic.trim() : '';
+    const report = typeof card.report === 'string' ? card.report.trim() : '';
+    const discussed = [card.sideA, card.sideB]
+        .filter((value): value is string => typeof value === 'string' && !!value.trim())
+        .map(value => value.trim());
+
+    return [
+        `[居委会·议事总结] ${userName}和${participants || charName}一起参加了居委会调解${topic ? `「${topic}」` : ''}。`,
+        discussed.length ? `当时谈及的内容：${discussed.join('；')}` : '',
+        report ? `本次确认写回的议事小结：${report}` : '',
+        '（这是参与者共同经历的讨论，可以在之后自然关心和接着聊。讨论中的想法可能改变，假设、模拟对话、未确认的推测与尚未达成的和好或行动不应作为已发生的现实事实。完整逐字倾诉仍只在居委会本机记录中，不得假装看见。）',
+    ].filter(Boolean).join('\n');
+}
 
 /**
  * 总结器只在输入确实含 SAR 双轨记录时收到这段硬边界；普通聊天/总结提示词保持原样。
@@ -123,11 +146,13 @@ export function normalizeMessageContent(
     userName: string,
     timeZone?: string,
 ): string {
+    if (msg.metadata?.personalSpaceReply) return '[此处已有一条仅在本地显示的回复]';
     if (isOperatorAuthoredCharacterMessage(msg)) return formatOperatorAccountActivity(msg);
     const withdrawalContext = formatWithdrawalForCharacterContext(msg);
     if (withdrawalContext) return withdrawalContext;
 
     const type = msg.type as string;
+    if (type === 'life_replay_card') return LIFE_REPLAY_CARD_SHARE_CONTENT;
     if (type === 'time_capsule_card') {
         const card = msg.metadata?.timeCapsule;
         if (typeof card?.body !== 'string') return msg.content;
@@ -231,8 +256,7 @@ export function normalizeMessageContent(
                 return `[桌游·骗子酒馆] ${charName}和${(card.participants || []).filter((name: string) => name !== charName).join('、') || userName}玩过一局骗子酒馆，最终由${card.winnerName || '未知玩家'}获胜。${charName}出牌 ${stats.plays ?? 0} 次、质疑 ${stats.challenges ?? 0} 次（成功 ${stats.successfulChallenges ?? 0} 次）、扣扳机 ${stats.shots ?? 0} 次。角色可记得公开翻牌、公开发言、自己的行动与最终结果；不得声称看见任何未翻开的他人暗牌或真实子弹位置。${card.summary || ''}`;
             }
             if (card?.type === 'community_committee_card') {
-                const participants = Array.isArray(card.participantNames) ? card.participantNames.join('、') : charName;
-                return `[居委会·议事总结] ${userName}和${participants || charName}一起梳理了现实困境「${card.topic || '未记录'}」。${userName}理解的一边是：${card.sideA || '未记录'}；另一边是：${card.sideB || '未记录'}。本次确认写回的落点：${card.report || '无'}（这是参与者共同经历的现实讨论，可以在之后自然关心和接着聊；完整逐字倾诉仍只在居委会本机记录中，不得假装看见。）`;
+                return formatCommunityCommitteeCardForContext(card, charName, userName);
             }
             if (card?.type === 'task_workshop_card') {
                 const steps = Array.isArray(card.suggestedSteps) && card.suggestedSteps.length
@@ -505,7 +529,7 @@ export function formatMessageWithTime(
  */
 export function isMessageSemanticallyRelevant(msg: Message): boolean {
     // QQ 自动回复是系统代发；既不证明角色读过用户消息，也不是角色亲口讨论。
-    if (msg.metadata?.lifeAutoReply) return false;
+    if (msg.metadata?.lifeAutoReply || msg.metadata?.personalSpaceReply) return false;
     if (isWithdrawnMessage(msg)) return true;
     const type = msg.type as string;
     if (type === 'image' || type === 'emoji') return false;

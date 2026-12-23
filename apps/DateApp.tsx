@@ -796,7 +796,7 @@ const DateApp: React.FC = () => {
         trackEvent('打开见面设置面板', { from: 'select' });
     };
 
-    const openHistory = async (c: CharacterProfile) => {
+    const openHistory = async (c: CharacterProfile, isCurrent = () => true) => {
         const request = ++historyRequestRef.current;
         setActiveCharacterId(c.id);
         setMode('history'); setHistoryMessages([]); setHistoryBusy(true);
@@ -804,14 +804,14 @@ const DateApp: React.FC = () => {
         try {
         // 见面历史按 source=date 独立读取，不受聊天侧记忆宫殿高水位影响。
         const msgs = await DB.getRecentMessagesByCharIdAndSource(c.id, 'date', Number.MAX_SAFE_INTEGER);
-        if (request !== historyRequestRef.current) return;
+        if (request !== historyRequestRef.current || !isCurrent()) return;
         setHistoryMessages(msgs);
         setHistoryView('encounter');
         setHistorySortOrder('newest');
         setMode('history');
         trackEvent('打开见面记录');
-        } catch { if (request === historyRequestRef.current) addToast('见面记录读取失败，请重试', 'error'); }
-        finally { if (request === historyRequestRef.current) setHistoryBusy(false); }
+        } catch { if (request === historyRequestRef.current && isCurrent()) addToast('见面记录读取失败，请重试', 'error'); }
+        finally { if (request === historyRequestRef.current && isCurrent()) setHistoryBusy(false); }
     };
 
     useAppShortcut(ShortcutAppID.Date, (intent, isCurrent) => {
@@ -824,7 +824,7 @@ const DateApp: React.FC = () => {
         setActiveCharacterId(target.id);
         setPreviousMode('select');
         if (intent.entryId === 'history') {
-            void openHistory(target);
+            void openHistory(target, isCurrent);
         } else if (intent.entryId === 'settings') setMode('settings');
         else {
             // Opening a shortcut must not discard savedDateState or generate an opening.

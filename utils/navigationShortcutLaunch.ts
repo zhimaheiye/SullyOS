@@ -3,6 +3,17 @@ import { characterLaunch } from './characterLaunch';
 import { roomLaunch } from './roomLaunch';
 import { hasShortcutChildren, type NavigationShortcut, type ShortcutCharacter } from './navigationShortcuts';
 import { appShortcutLaunch } from './appShortcutLaunch';
+import { acceptSettingsNavigation, cancelSettingsFocus } from './settingsNavigation';
+import { acceptPersonalSpaceDoorLaunch, cancelPersonalSpaceDoorLaunch } from './personalSpace/lifeLaunch';
+
+/** Retain a newly requested destination only for the navigation that opens it. */
+export function cancelNavigationShortcuts(exceptApp?: AppID) {
+  appShortcutLaunch.cancelExcept(exceptApp);
+  if (exceptApp === AppID.Character) characterLaunch.acceptNavigation(); else characterLaunch.cancel();
+  if (exceptApp === AppID.Room) roomLaunch.acceptNavigation(); else roomLaunch.cancel();
+  if (exceptApp === AppID.Settings) acceptSettingsNavigation(); else cancelSettingsFocus();
+  if (exceptApp === AppID.PERSONAL_SPACE) acceptPersonalSpaceDoorLaunch(); else cancelPersonalSpaceDoorLaunch();
+}
 
 export function launchNavigationShortcut(shortcut: NavigationShortcut, actions: {
   characters: readonly ShortcutCharacter[];
@@ -11,7 +22,7 @@ export function launchNavigationShortcut(shortcut: NavigationShortcut, actions: 
   onMissingTarget: () => void;
 }) {
   if (shortcut.characterId && !actions.characters.some(character => character.id === shortcut.characterId)) {
-    actions.onMissingTarget(); return;
+    cancelNavigationShortcuts(); actions.onMissingTarget(); return;
   }
   if (shortcut.appId === AppID.Room) roomLaunch.request({ tab: shortcut.roomTab || 'room', charId: shortcut.characterId, worldId: shortcut.worldId });
   if (shortcut.appId === AppID.Chat && shortcut.characterId) actions.setActiveCharacterId(shortcut.characterId);

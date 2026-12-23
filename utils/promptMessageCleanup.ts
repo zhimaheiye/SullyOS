@@ -4,8 +4,10 @@
  */
 export function cleanApiMessages(
     apiMessages: Array<{ role: string; content: any }>,
+    preserveQuotedText?: (index: number) => boolean,
 ): Array<{ role: string; content: any }> {
-    return apiMessages.map((msg: any) => {
+    return apiMessages.map((msg: any, index) => {
+        if (preserveQuotedText?.(index)) return msg;
         if (typeof msg.content !== 'string') return msg;
         let c: string = msg.content;
         if (c.toLowerCase().includes('%%bilingual%%')) {

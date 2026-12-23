@@ -19,6 +19,7 @@ import AmsgOwnerConflictNotice from './components/AmsgOwnerConflictNotice';
 import AmsgRescueAlert from './components/AmsgRescueAlert';
 import { isIOSStandaloneWebApp } from './utils/iosStandalone';
 import { installDevDebugLifecycleCapture } from './utils/devDebug';
+import PersonalSpaceLifeScheduler from './apps/personalSpace/LifeScheduler';
 
 const App: React.FC = () => {
   React.useEffect(() => {
@@ -51,6 +52,7 @@ const App: React.FC = () => {
             {/* 挂在 Provider 里面才能直接读 characters（省掉轮询 IndexedDB），
                 面板自身用 portal 渲染到 body，绕开上面那层 transform 对 fixed 定位的影响。 */}
             <Amsg2DebugPanel />
+            <PersonalSpaceLifeScheduler />
             <WebUpdateNotice />
             <AmsgOwnerConflictNotice />
             <UserSpaceNotice />

@@ -13,6 +13,7 @@ import { createLocalId } from './localId';
 import { MEME_CHAT_KEY } from './memeChat';
 import { portableLocalSettingEntries } from './portableLocalSettings';
 import { restoreSystemModelFiles } from './systemModelFiles';
+import { assertPersonalSpaceRecord, PERSONAL_SPACE_STORE, portablePersonalSpaceRecord } from './personalSpaceTypes';
 
 // Legacy v1/v2/v3 names → the same stores used by DB.importFullData.
 const tableFields: Partial<Record<keyof FullBackupData, string>> = {
@@ -41,6 +42,7 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     characterCardWorkbenches: 'character_card_workbench', newYearCourtyardSessions: 'new_year_courtyard',
     mindStationRecords: 'mind_station_records',
     wishVaultRecords: 'wish_vault_records',
+    personalSpaceRecords: PERSONAL_SPACE_STORE,
     readingRoomRecords: 'reading_room',
     goodsWorks: 'goods_works',
     podcastRecords: 'podcast_records', timeCapsuleRecords: 'time_capsule', myScheduleRecords: 'my_schedule',
@@ -109,7 +111,10 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         const rows = (data as any)[field];
         if (rows === undefined) continue;
         if (!Array.isArray(rows)) throw new Error(`备份数据表无效：${field}`);
-        tables[store] = rows;
+        if (store === PERSONAL_SPACE_STORE) {
+            for (const row of rows) assertPersonalSpaceRecord(row);
+            tables[store] = rows.map(portablePersonalSpaceRecord);
+        } else tables[store] = rows;
     }
     if (data.mediaAssets) tables.characters = tables.characters.map(char => {
         const media = data.mediaAssets!.find(item => item.charId === char.id);
@@ -195,7 +200,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     const stores: Record<string, string[]> = Object.create(null);
     for (const [store, rows] of Object.entries(tables)) {
         const path = `spaces/default/${store}.0.json`;
-        files.set(path, JSON.stringify(await encode(rows))); stores[store] = [path];
+        files.set(path, JSON.stringify(store === PERSONAL_SPACE_STORE ? rows : await encode(rows))); stores[store] = [path];
     }
     const blobs: Array<{ id: string; path: string; type: string; size: number }> = [];
     if (zip) for (const entry of await readBlobsIndex(zip)) {

@@ -2,6 +2,26 @@
 
 本仓库是基于 [qegj567-cloud/SullyOS](https://github.com/qegj567-cloud/SullyOS) 的个人二改。维护者已确认取得分享仓库链接和公开在线实例的授权；根目录 LICENSE、原作署名与第三方许可继续有效。
 
+## 2026-12-23 公开仓库迁入与存档盘点
+
+基于公开 `master` 的 `be05f879`，按功能迁入，[公开范围](../public-release.md#2026-12-23-公开仓库更新)与[玩家日志](../../public/changelogs/personal-2026-12-23.html)同步。新增个人空间，应用版本 v3.25，主库从 v101 升至 v102。本批不部署站点或 Worker。
+
+下表记录本批涉及的保存与恢复路径。覆盖情况来自源码阅读。未运行测试、类型检查、构建、浏览器操作、模型调用或实际导入恢复。
+
+| 功能 | 用户需要带走的数据 | 本地存储位置 | 导出和恢复入口 | 覆盖情况或保留原因 |
+| --- | --- | --- | --- | --- |
+| 个人空间 | 布局、房间、物件、访问权限、活动与提问箱读答进度 | IndexedDB 的 `personal_space` | 单用户 `personalSpaceRecords`，多用户空间分片，独立迁入按角色映射 | 整合和文字包收录记录。旧包缺字段时保留本机空间。私聊共享是按角色的本机授权，换设备后需重新开启 |
+| 空间素材 | 物件图片与字体 | `assets` 中的 `personal_space_media_*` | 单用户 ZIP 的 `assets/personal-space`，多用户素材分片 | 整合包带文件，文字包保留引用，媒体包仅补匹配的素材 |
+| 桌面搜索 | 最近打开的应用顺序 | 当前用户的 `sully_launcher_recent_apps_v1` | 单用户 `portableLocalSettings` 及多用户本机设置 | 整合和文字包保留。搜索词、临时选人和跳转请求不持久化 |
+| 人生重映 | 重映存档与主动分享的结局卡 | `life_replay`、`messages` 中的 `metadata.lifeReplay` | `lifeReplayRecords` 和聊天消息备份 | 整合和文字包保留。卡片只含标题、结局、改变的轨迹和最后一幕 |
+| 角色卡工坊 | 采纳的回答、来源与已保存材料 | `character_card_workbench` | `characterCardWorkbenches` 和多用户同名表 | 跟随工坊文字和整合备份。生成中的请求、未采纳的临时预览不恢复 |
+| 居委会（入口隐藏） | 发言、邀请与试说、练习结束位置、中途小结、散会小结和写回进度 | `community_committee` | 单用户 `communityCommitteeSessions`，多用户沿用原表 | 文字和整合备份保留 `turn.invitation`、`turn.practice`、`notes` 和 `report`。兼容旧会话与已发卡片，独立迁入时重映射参与人、练习角色及写回记录键 |
+| 私聊与心象 | 心象译文、自动翻译偏好 | `messages.metadata.thinkingTranslation` 与 `sully-thinking-auto-translate-v1` | 消息和本机设置的文字、整合备份 | 沿用原文指纹，旧包可直接显示原文。区间勾选只在当前会话生效 |
+| 记忆宫殿 | 用户提交后产生的记忆和向量 | 原有记忆节点、向量与关系表 | 原有记忆备份与向量分片 | 页码和端点仅用于当次选择，不保存聊天副本 |
+| 模型配置 | 保存后的主副轮询模型顺序 | 本机 `sully_api_rotation_v1`、`sully_secondary_api_rotation_v1` | 主副轮询设置随整合、文字包恢复 | 搜索结果不持久化。系统决策配置 `sully_system_decision_profile` 及旧决策密钥继续留在本机 |
+
+文件备份由 `OSContext.exportSystem` 组织。多用户的当前用户和全部用户走 `userSpaceBackup`，个人云备份复用全部用户的导出路径。后台连接由文件导出选项控制，个人云备份沿用原有连接策略。迁入独立用户时沿用目的地连接。媒体补包不能单独创建用户。后续实测需分别关注旧包缺字段、文字后补媒体、角色改号和多用户隔离。
+
 ## 2026-12-11 公开仓库整理
 
 本批以公开提交 `b162fba3e` 为起点。迁入项目、源码链接和第三方声明见[本期公开范围](../public-release.md#2026-12-11-公开仓库更新)。时间胶囊分享由芝麻开发。本次授权仅推送公开 Fork，跳过站点和 Worker 部署。

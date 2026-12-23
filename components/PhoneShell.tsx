@@ -80,6 +80,7 @@ const GoodsStudioApp = lazyApp(() => import('../apps/GoodsStudioApp'));
 const TeahouseApp = lazyApp(() => import('../apps/TeahouseApp'));
 const CharacterCardWorkbench = lazyApp(() => import('../apps/CharacterCardWorkbench'));
 const TimeCapsuleApp = lazyApp(() => import('../apps/TimeCapsuleApp'));
+const PersonalSpaceApp = lazyApp(() => import('../apps/PersonalSpaceApp'));
 const XiaoyuzhouApp = lazyApp(() => import('../apps/XiaoyuzhouApp'));
 const CreationBatchApp = lazyApp(() => import('../apps/CreationBatchApp'));
 const MyScheduleApp = lazyApp(() => import('../apps/MyScheduleApp'));
@@ -96,6 +97,7 @@ const APP_IDLE_PRELOAD_ORDER: PreloadableLazy[] = [
   VRWorldApp, WorldHomeApp, LifeSimApp, SongwritingApp, GuidebookApp, FAQApp, HotNewsApp,
   XhsStockApp, XhsFreeRoamApp, VoiceDesignerApp, ThemeMaker,
   SpecialMomentsApp, HeartSyncApp, DebateApp, LifeReplayApp, HealingApp, OneChangeApp, TaskWorkshopApp, TimeCapsuleApp, MyScheduleApp, MetaExperienceApp,
+  PersonalSpaceApp,
 ];
 
 const IDLE_PRELOAD_START_MS = 600;
@@ -133,6 +135,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Teahouse]: TeahouseApp,
   [AppID.CharacterCardWorkbench]: CharacterCardWorkbench,
   [AppID.TimeCapsule]: TimeCapsuleApp,
+  [AppID.PERSONAL_SPACE]: PersonalSpaceApp,
   [AppID.MySchedule]: MyScheduleApp,
   [AppID.Xiaoyuzhou]: XiaoyuzhouApp,
   [AppID.SideStoryBatch]: CreationBatchApp,
@@ -171,6 +174,15 @@ import { setAppPayloadWarmer, shouldUseIdleAppPreload } from './os/appPreload';
 import TaskWorkshopRuntime from './taskWorkshop/TaskWorkshopRuntime';
 import TimeCapsuleRuntime from './timeCapsule/TimeCapsuleRuntime';
 import { isBrowserBackGuardState, makeBrowserBackGuardState } from '../utils/browserBackGuard';
+import { recordRecentLauncherApp } from '../utils/launcherRecentApps';
+
+// Mount inside the foreground Suspense boundary. Preloading and a cancelled loading screen do not count as use.
+function RecentLauncherAppVisit({ appId }: { appId: AppID | null }) {
+  useEffect(() => {
+    if (appId) recordRecentLauncherApp(appId);
+  }, [appId]);
+  return null;
+}
 
 /*
 // Internal Error Boundary Component
@@ -1097,6 +1109,7 @@ const PhoneShell: React.FC = () => {
       case AppID.Teahouse: return <TeahouseApp />;
       case AppID.CharacterCardWorkbench: return null;
       case AppID.TimeCapsule: return <TimeCapsuleApp />;
+      case AppID.PERSONAL_SPACE: return <PersonalSpaceApp />;
       case AppID.Xiaoyuzhou: return <XiaoyuzhouApp />;
       case AppID.SideStoryBatch: return <CreationBatchApp kind="story" />;
       case AppID.HtmlCreationBatch: return <CreationBatchApp kind="html" />;
@@ -1110,6 +1123,9 @@ const PhoneShell: React.FC = () => {
       default: return <Launcher />;
     }
   };
+
+  const foregroundContent = renderApp();
+  const recentAppId = foregroundContent && foregroundContent.type !== Launcher && activeApp !== AppID.Launcher ? activeApp : null;
 
   // 安全区策略（方案 B）：自理名单里的 App 已全屏铺底、自己给控件让位，外壳不再加 padding；
   // 其余尚未迁移、靠外壳兜底的 App，仍由外壳用单一来源变量 --safe-* 统一让出安全区，避免顶栏怼进状态栏。
@@ -1185,7 +1201,8 @@ const PhoneShell: React.FC = () => {
                     App 子树栅格化进 transform 图层，角色列表类 App 首帧会卡顿一下（停顿一秒）。
                     时长也压短，进重 App 时不至于多等。 */}
                 <AppEnterStage key={activeApp} appId={activeApp} onSettled={setSettledApp}>
-                  {renderApp()}
+                  {foregroundContent}
+                  <RecentLauncherAppVisit appId={recentAppId} />
                 </AppEnterStage>
               </Suspense>
             </AppErrorBoundary>
@@ -1200,6 +1217,7 @@ const PhoneShell: React.FC = () => {
             <AppErrorBoundary onCloseApp={closeApp} resetKey={activeApp}>
               <Suspense fallback={activeApp === AppID.CharacterCardWorkbench ? <AppLoadingFallback onReturn={closeApp} /> : null}>
                 <CharacterCardWorkbench />
+                <RecentLauncherAppVisit appId={activeApp === AppID.CharacterCardWorkbench ? activeApp : null} />
               </Suspense>
             </AppErrorBoundary>
           )}

@@ -1,0 +1,141 @@
+.ps-presence {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 490px);
+    max-height: min(100%, 42rem);
+    overflow: hidden;
+    border: 1px solid #d2cab3;
+    border-radius: 22px;
+    color: #2d362c;
+    background: #fffbef;
+    box-shadow: 0 18px 60px #221a164d;
+}
+
+.ps-presence > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: #efe8d4;
+    border-bottom: 1px solid #dbd2ba;
+}
+
+.ps-presence > header div { display: flex; align-items: center; gap: 8px; color: #354e38; }
+.ps-presence > header h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.ps-presence > header button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    color: #354535;
+    background: #fffaf0;
+    border: 1px solid #c7bfa9;
+    border-radius: 50%;
+}
+
+.ps-presence-context { padding: 12px 14px 10px; min-width: 0; }
+.ps-presence-context strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-presence-context p { margin: 3px 0 0; color: #525b48; font-size: 12px; }
+.ps-presence-search {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    margin: 0 14px 8px;
+    padding: 0 10px;
+    border: 1px solid #b9b39c;
+    border-radius: 12px;
+    background: #fffdf6;
+    color: #42513e;
+}
+
+.ps-presence-search:focus-within { border-color: #587451; box-shadow: 0 0 0 2px #d2dbc5; }
+.ps-presence-search svg { flex: none; }
+.ps-presence-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #2d362c; background: transparent; font-size: 16px; }
+.ps-presence-list {
+    min-height: 0;
+    margin: 0;
+    padding: 0 14px 12px;
+    list-style: none;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.ps-presence-row {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 61px;
+    padding: 7px 0;
+    border-bottom: 1px solid #ded7c1;
+}
+
+.ps-presence-row:last-child { border-bottom: 0; }
+.ps-presence-avatar {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    overflow: hidden;
+    border-radius: 50%;
+    color: #304c34;
+    background: #e4ead8;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.ps-presence-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ps-presence-role { min-width: 0; }
+.ps-presence-role > div { display: flex; align-items: center; gap: 5px; }
+.ps-presence-role strong, .ps-presence-role small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-presence-role strong { font-size: 14px; }
+.ps-presence-role > div span { flex: none; border-radius: 6px; padding: 1px 5px; background: #e9dcc0; color: #624827; font-size: 11px; }
+.ps-presence-role small { display: block; color: #515945; font-size: 12px; }
+.ps-presence-role .ps-presence-commands { flex-wrap: wrap; gap: 0 9px; }
+.ps-presence-commands > button { min-height: 30px; color: #365a3c; text-decoration: underline; text-underline-offset: 2px; font-size: 12px; }
+.ps-presence-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 83px;
+    min-height: 42px;
+    padding: 4px 8px;
+    border: 1px solid #bcb39a;
+    border-radius: 22px;
+    background: #eee8d8;
+    color: #3f4538;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.ps-presence-switch > span {
+    position: relative;
+    width: 25px;
+    height: 15px;
+    flex: none;
+    border-radius: 10px;
+    background: #687061;
+}
+
+.ps-presence-switch > span::after {
+    content: '';
+    position: absolute;
+    inset: 2px auto 2px 2px;
+    width: 11px;
+    border-radius: 50%;
+    background: #fffdf0;
+}
+
+.ps-presence-switch[aria-checked=true] { border-color: #365842; color: #fffaf0; background: #365842; }
+.ps-presence-switch[aria-checked=true] > span { background: #d2e1c6; }
+.ps-presence-switch[aria-checked=true] > span::after { inset-inline: auto 2px; background: #365842; }
+.ps-presence button:disabled, .ps-presence button[aria-disabled=true] { opacity: .64; }
+.ps-presence-error { grid-column: 2 / -1; margin: 0; color: #8b342a; font-size: 12px; overflow-wrap: anywhere; }
+.ps-presence-message, .ps-presence-empty { margin: 0; padding: 14px; color: #515945; font-size: 14px; }
+.ps-presence-message button { margin-left: 8px; color: #35553b; text-decoration: underline; }

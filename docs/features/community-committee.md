@@ -1,14 +1,26 @@
 # 居委会
 
-本文是“居委会”的长期开发档案。修改现实两难开题、多人倾听、情绪剥笋提示词、议事总结、聊天卡或记忆写回前，同时阅读根目录 [`PRODUCT.md`](../../PRODUCT.md)、[`docs/memory-system-overview.md`](../memory-system-overview.md)、[`docs/features/debate.md`](./debate.md) 与 [`docs/features/life-replay.md`](./life-replay.md)。
+本文是“居委会”的长期开发档案。修改调解会、换位试说、假设、议事小结、聊天卡或记忆写回前，同时阅读根目录 [`PRODUCT.md`](../../PRODUCT.md)、[`docs/memory-system-overview.md`](../memory-system-overview.md)、[`docs/features/debate.md`](./debate.md) 与 [`docs/features/life-replay.md`](./life-replay.md)。
 
 ## 档案信息
 
 - 类型：独立 App。2026-10-16 起桌面入口暂时注释，功能、存储和写回都保留，优化后再放回桌面。
-- 当前状态：第一版业务完成，等待真实 API 使用验收。
+- 当前状态：围桌调解升级已迁入代码和存档，公开版桌面入口继续隐藏，等待真实 API 使用验收。
 - 首版日期：2026-08-15。
 - 首版提交：`9e0daff3 feat: add community committee app`。
-- 最近迭代：2026-08-16，改为自由倾诉开题、AI 张力整理与原文直接召回。
+- 最近迭代：2026-12-23，现行流程见下节。8 月的分色和层级规则用于回顾历史版本。
+
+## 2026-12-23 围桌调解
+
+- 用户写下原话后选择一至三位参与角色。开场直接在本机创建会话，将原话保存为第一条发言，再依顺序请求角色接话。允许当事人继续倾诉、改变看法或仅希望有人听见。
+- 角色可以随发言提出换位试说或改变一个条件的邀请，用户决定是否接受、选择在场角色和调整情境。每轮练习仅由所选的一位角色接话。练习记录保留明确的情境和临时身份，退出后恢复普通议事。
+- 「我想到这里了」生成中途小结，并可定位回本人的普通议事原话。只有练习追加时继续复用已有小结，出现新的普通发言后才需要再整理。未完的角色回应可继续，退出练习也能回到普通议事。
+- 记录员以当事人普通议事中表达的内容为依据梳理思路与疑问。紧迫危险优先寻求现实帮助。散会并写回由用户明确触发，只将已保存的小结和安全的主题、参与者信息写入各参与角色的主聊天及普通记忆。既有旧卡片沿用兼容读取。
+- `community_committee` 继续使用原表，新增可选的 `turn.practice`、`turn.invitation`、`notes` 和 `practiceEndedAtTurnId`。旧档的开题双方字段、段落标记与原文保留可读性。每次成功发言/练习立即保存，普通记忆稳定 ID 和该角色的写回 marker 在同一事务提交。失败可按已提交进度补写。
+- 文字与整合备份沿用 `communityCommitteeSessions` 及用户空间同名表，角色 ID 按现有独立用户迁入规则映射。没有新增表或全局设置。公开入口保持隐藏，本次只迁入代码和兼容存档。
+- 参考 [coach-skill](https://github.com/pronovahq/coach-skill)（MIT）的对话试说与回看思路，未采用其代码或外部存储。
+
+未运行实际模型、浏览器、测试或构建，旧档恢复、练习中断、写回重试和真实阅读体验待使用确认。
 
 ## 最初开发需求
 
@@ -21,7 +33,7 @@
 - 不同于“辩论赛”：没有正反阵营、主持人评分、胜负或攻防；两边的合理性是需要同时保留的事实。
 - 不同于“人生重映”：不进入过去场景，不演 NPC、过去的我或导演，不试图改变模拟历史；讨论对象是用户当前现实生活中的矛盾。
 
-## 初版实现
+## 初版实现（2026 年 8 月历史记录）
 
 ### 用户流程
 
@@ -122,7 +134,7 @@
 
 ## 关键文件与接手入口
 
-- 业务界面：[`apps/CommunityCommitteeApp.tsx`](../../apps/CommunityCommitteeApp.tsx)
+- 业务界面：[`apps/CommunityCommitteeApp.tsx`](../../apps/CommunityCommitteeApp.tsx)、[样式](../../apps/CommunityCommitteeApp.css)、[围桌与饺子插图](../../components/communityCommittee/CommitteeSceneArt.tsx)
 - 状态编排：[`hooks/useCommunityCommittee.ts`](../../hooks/useCommunityCommittee.ts)
 - 纯逻辑：[`utils/communityCommittee.ts`](../../utils/communityCommittee.ts)
 - 上下文/API/写回：[`utils/communityCommitteeService.ts`](../../utils/communityCommitteeService.ts)

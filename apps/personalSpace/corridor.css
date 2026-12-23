@@ -1,0 +1,184 @@
+.ps-corridor {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 0 0 18px 18px;
+    background: #c6ac86;
+    touch-action: pan-y;
+    user-select: none;
+}
+
+.ps-hall-stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: top left;
+    pointer-events: none;
+}
+
+.ps-hall-art,
+.ps-hall-door > svg,
+.ps-door-card > svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.ps-hall-foreground { z-index: 1; }
+
+.ps-hall-door {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+    transform-origin: top left;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ps-door-plaque {
+    --ps-plaque-tilt: 8deg;
+    position: absolute;
+    display: grid;
+    place-items: center;
+    min-width: 36px;
+    max-width: 96%;
+    padding: 4px 11px 5px;
+    border-radius: 5px;
+    border: 1px solid #a6804b;
+    color: #432d20;
+    background: linear-gradient(154deg, #f6deb0, #d2ae74);
+    box-shadow: inset 0 0 0 1px rgb(255 248 213 / 49%), 1px 4px 6px rgb(50 34 18 / 33%);
+    font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+    font-size: clamp(10px, 3.5vw, 17px);
+    font-weight: 700;
+    line-height: 1.35;
+    text-shadow: 0 1px rgb(255 243 206 / 55%);
+    transform: translate(-50%, -50%) skewY(var(--ps-plaque-tilt));
+    transition: filter 200ms ease, box-shadow 200ms ease;
+}
+
+.ps-door-plaque > span {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.ps-door-plaque::before,
+.ps-door-plaque::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 1.5px);
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, #ffe8ad 0, #b1834b 55%, #855a35);
+    box-shadow: 0 .5px 1px rgb(90 56 27 / 55%);
+}
+
+.ps-door-plaque::before { left: 3px; }
+.ps-door-plaque::after { right: 3px; }
+.ps-hall-door .ps-door-plaque {
+    left: 50%;
+    top: 28px;
+    width: max-content;
+    max-width: calc(100% - 22px);
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2px 7px 3px;
+    font-size: 17px;
+    line-height: 1.12;
+    transform: translate(-50%, -50%) scaleY(var(--ps-hall-plaque-height, 1));
+}
+
+.ps-hall-door .ps-door-plaque > span { min-width: 0; }
+.ps-hall-door[data-door-position='1'] .ps-door-plaque,
+.ps-hall-door[data-door-position='2'] .ps-door-plaque { font-size: 22px; }
+
+.ps-hall-door:focus-visible .ps-door-plaque,
+.ps-hall-door:hover .ps-door-plaque,
+.ps-door-card:hover .ps-door-plaque,
+.ps-door-card:focus-visible .ps-door-plaque {
+    filter: brightness(1.12);
+    box-shadow: inset 0 0 0 1px rgb(255 248 213 / 67%), 1px 4px 7px rgb(50 34 18 / 38%);
+}
+
+.ps-hall-door:focus-visible,
+.ps-door-card:focus-visible { outline: 2px solid #f9efd2; outline-offset: 1px; }
+.ps-hall-door:focus-visible .ps-door-plaque,
+.ps-door-card:focus-visible .ps-door-plaque { outline: 2px solid #465942; outline-offset: 2px; }
+
+.ps-hall-pagination {
+    position: absolute;
+    inset-inline: 12px;
+    bottom: 56px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #483629;
+    pointer-events: none;
+}
+
+.ps-hall-pagination button,
+.ps-hall-pagination span {
+    min-width: 37px;
+    min-height: 37px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgb(255 247 222 / 63%);
+    border-radius: 999px;
+    color: inherit;
+    background: rgb(250 233 200 / 92%);
+    box-shadow: 0 4px 13px rgb(54 34 17 / 25%);
+}
+
+.ps-hall-pagination button { pointer-events: auto; cursor: pointer; }
+.ps-hall-pagination button:disabled { opacity: .42; cursor: default; }
+.ps-hall-pagination button:focus-visible { outline: 2px solid #495f41; outline-offset: 2px; }
+.ps-hall-pagination span { min-height: 24px; padding-inline: 8px; font-size: 11px; font-variant-numeric: tabular-nums; }
+
+.ps-door-card {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    width: 100%;
+    min-height: 130px;
+    aspect-ratio: 2.02;
+    flex: 0 0 auto;
+    padding: 0;
+    overflow: hidden;
+    text-align: left;
+    border: 1px solid rgb(117 88 59 / 18%);
+    border-radius: 15px;
+    background: var(--ps-door-tone, #d7bc94);
+    box-shadow: 0 4px 13px rgb(72 46 27 / 11%);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ps-door-card > .ps-door-plaque {
+    --ps-plaque-tilt: 0deg;
+    left: 24%;
+    top: 55%;
+    width: max-content;
+    max-width: 44%;
+    min-width: 58px;
+    padding: 6px 13px 7px;
+    font-size: clamp(12px, 4vw, 19px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ps-door-plaque { transition: none; }
+}

@@ -10,7 +10,7 @@
 
 想了解芝麻的实现，可以直接从[二改源码入口](#芝麻二改的源码入口)查看公开代码。其余项目功能与原作素材来自上游，个人非商业学习和参考适用原版许可。需要二改原版功能时，请通过官方 Discord（DC）社区向上游原作者申请授权。对外发布、再分发和使用官方在线服务各自需要相应授权，第三方内容遵循各自的许可。详见 [LICENSE](LICENSE) 和[上游社区授权说明](docs/community-authorization.md)。
 
-公开体验：[GitHub Pages](https://zhimaheiye.github.io/SullyOS/) · [Netlify](https://zhima-sullyos.netlify.app/)（本次仅更新 GitHub Pages）。功能范围见[公开版范围](docs/public-release.md)。
+公开体验：[GitHub Pages](https://zhimaheiye.github.io/SullyOS/) · [Netlify](https://zhima-sullyos.netlify.app/)。站点与仓库分开更新，12 月 23 日这批改动仅更新仓库。功能范围见[公开版范围](docs/public-release.md)。
 
 不是那种只有一个输入框的聊天页。里面有桌面、App、通知、相册和电话。你可以创建角色，再像使用手机一样和他们互动。
 
@@ -23,7 +23,8 @@
 | 功能 | 说明 |
 |------|------|
 | 🧠 **神经链接**（原版＋二改） | 角色管理中枢：创建 / 导入 / 编辑角色，分组归档，捏人上装 |
-| 🏛️ **记忆宫殿** | 向量化长期记忆 + Russell 情感空间 + 熟悉度加成，角色真·记得住你说过的每件事。一键清空、全自动巩固、独立 API 通道 |
+| 🏛️ **记忆宫殿**（原版＋二改） | 向量化长期记忆、情感空间与熟悉度，手动总结可按页选取聊天记录 |
+| 🚪 **个人空间**（[芝麻二改](apps/PersonalSpaceApp.tsx)） | 从走廊进入自己的房间或拜访角色，摆放物件、阅读留言、使用提问箱 |
 | 💬 **Message**（原版＋二改） | 跟角色聊天，支持文字 / 图片 / 表情包 |
 | 📞 **电话** | 语音通话 + TTS（MiniMax / Fish Audio / ElevenLabs 音色），听得到角色的声音 |
 | 👥 **群聊**（原版＋二改） | 拉一群角色互相唠嗑，看它们修罗场 |
@@ -34,7 +35,7 @@
 | 🗓️ **见面**（原版＋二改） | 和角色线下见面，支持剧情与立绘阅读 |
 | 💗 **心心相印**（[芝麻二改](apps/HeartSyncApp.tsx)） | 心理测试和问卷填写 |
 | ⚖️ **辩论赛**（[芝麻二改](apps/DebateApp.tsx)） | 一对一或八人正式赛，确认后才写回聊天和记忆 |
-| 🎬 **人生重映**（[芝麻二改](apps/LifeReplayApp.tsx)） | 把过去事件整理成可编辑预设，和角色一起进入，支持小说、视觉小说和见面立绘三种读法 |
+| 🎬 **人生重映**（[芝麻二改](apps/LifeReplayApp.tsx)） | 把过去事件整理成可编辑预设，和角色一起进入。可用小说长篇或带立绘的视觉小说阅读，结束后可分享结局 |
 | 🧰 **任务工坊**（[芝麻二改](apps/TaskWorkshopApp.tsx)） | 任务盒、工具箱、角色来访便签和手动提醒 |
 | ⏳ **时间胶囊**（[芝麻二改](apps/TimeCapsuleApp.tsx)） | 把话封到一年以内的未来，可以依次邀请多位角色写入 |
 | 📅 **我的日程**（[芝麻二改](apps/MyScheduleApp.tsx)） | 用自然语言或手动记录现实时间轴，并同步给选中的角色 |
@@ -70,6 +71,25 @@
 ## 芝麻二改的源码入口
 
 独立 App 的入口在上面的功能表。完整的时间顺序见小手机「更新日志 → 个人二改」和[仓库中的个人日志原文](public/changelogs)（`personal-*.html`）。
+
+### 12 月 12 日至 12 月 23 日的芝麻二改
+
+本期新增个人空间。下表列出芝麻开发的新功能和对原版应用的扩展。[本期个人日志](public/changelogs/personal-2026-12-23.html)
+
+| 功能 | 这次可以做什么 | 源码 |
+| --- | --- | --- |
+| 个人空间 | 设计空间和子房间，导入制作包，安排物件、访问权限、提问箱和空间内的活动 | [入口](apps/PersonalSpaceApp.tsx) · [场景与编辑](apps/personalSpace) · [存档](utils/personalSpaceBackup.ts) |
+| 原版桌面的搜索和最近使用 | 在第三页查找应用或功能，点最近使用的图标重新打开。需要指定角色时可直接换人 | [搜索框](components/os/LauncherAppSearch.tsx) · [直达入口](utils/launcherSearchFeatures.ts) |
+| 人生重映 | 查看入场进度，用小说长篇或视觉小说阅读。完成后预览结局，选一位角色分享结局卡 | [阅读](components/lifeReplay/LifeReplayScene.tsx) · [分享](components/lifeReplay/ReplayOutcomeShare.tsx) · [结局卡](utils/lifeReplayShare.ts) |
+| 角色卡创作工坊 | 在问卷中选择本人作答或内心作答，预览和编辑后再采纳。单题作答只提供角色名、正式卡设定与世界观、当前问题和作答形式 | [问卷](apps/CharacterCardWorkbench.tsx) · [单题作答](utils/characterCardWorkbenchAnswer.ts) |
+| 居委会（开发中，入口隐藏） | 围桌调解、换位试说、改变一个假设和中途回看，保留旧会话与旧卡片 | [调解会](apps/CommunityCommitteeApp.tsx) · [记录与写回](utils/communityCommitteeService.ts) |
+| 原版私聊的区间多选和心象翻译 | 勾选两条消息后，点「选择到这里」补选中间正文。已有心象译文可以手动重译 | [多选](utils/chatMessageRange.ts) · [心象](utils/thinkingTranslation.ts) |
+| 原版记忆宫殿的选页功能 | 手动总结可选一页或连续多页，预览后提交同一区间 | [选页](apps/MemoryPalaceApp.tsx) · [页边界](utils/memoryPalace/rangeMessagePage.ts) |
+| 设置里的轮询与决策模型 | 主、副 API 轮询支持全选或全不选当前搜索结果。OpenAI 决策接口提示留空时所用的模型 | [模型选择](components/settings/ApiRotationModelPicker.tsx) · [决策配置](components/settings/DecisionConnectionFields.tsx) |
+
+个人空间沿用 [Three.js](https://github.com/mrdoob/three.js/blob/dev/LICENSE) 搭建场景。重映结局卡的行内展开参考 [Microsoft Adaptive Cards](https://learn.microsoft.com/en-us/adaptive-cards/rendering-cards/implement-a-renderer)，问卷单题生成参考 [SillyTavern 独立提示调用](https://docs.sillytavern.app/for-contributors/writing-extensions/#within-a-chat-context)的思路。两项交互由本项目自行实现。
+
+居委会参考 [coach-skill](https://github.com/pronovahq/coach-skill)（MIT）的对话试说和回看思路，沿用本项目的角色接话和记录员实现，未引入该工具的代码。
 
 ### 11 月 28 日至 12 月 11 日的芝麻二改
 
