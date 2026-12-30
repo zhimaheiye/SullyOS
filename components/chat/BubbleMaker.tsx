@@ -1205,7 +1205,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     </button>
                     <div className="flex flex-col">
                         <h1 className="text-xl font-medium text-slate-700">气泡制作器</h1>
-                        <div className="text-[10px] flex items-center gap-1.5 text-slate-500">
+                        <div className="text-xs flex items-center gap-1.5 text-slate-500">
                             <span className={`inline-flex w-2 h-2 rounded-full ${isAppliedToPreview && !isDirty ? 'bg-emerald-500' : 'bg-amber-400'}`}></span>
                             {isAppliedToPreview && !isDirty ? '已保存到气泡库' : '有未保存的改动'}
                         </div>
@@ -1224,10 +1224,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 <button type="button" onClick={() => { setIsThemeLibraryOpen(prev => !prev); if (!isThemeLibraryOpen) trackEvent('展开我的气泡作品库'); }} aria-expanded={isThemeLibraryOpen} className="w-full flex items-center justify-between text-left">
                     <div>
                         <h2 className="text-xs font-bold text-slate-600">我的自定义气泡</h2>
-                        <p className="text-[10px] text-slate-400 mt-0.5">点击{isThemeLibraryOpen ? '收起' : '展开并选择'} · 可搜索、导入、修改或导出</p>
+                        <p className="text-xs text-slate-400 mt-0.5">点击{isThemeLibraryOpen ? '收起' : '展开并选择'} · 可搜索、导入、修改或导出</p>
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="text-[10px] text-slate-400">{customThemes.length} 套</span>
+                        <span className="text-[11px] text-slate-400">{customThemes.length} 套</span>
                         <span className={`text-slate-400 transition-transform ${isThemeLibraryOpen ? 'rotate-180' : ''}`} aria-hidden>⌄</span>
                     </div>
                 </button>
@@ -1242,7 +1242,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         />
                         <button
                             onClick={() => themeImportInputRef.current?.click()}
-                            className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold active:scale-95 transition-transform"
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold active:scale-95 transition-transform"
                         >
                             ⬆ 导入气泡文件
                         </button>
@@ -1264,8 +1264,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                     <span className="text-xs font-bold text-slate-700 truncate">{theme.name}</span>
                                 </div>
                                 <div className="grid grid-cols-3 gap-1.5 mt-2.5">
-                                    <button onClick={() => editSavedTheme(theme)} className="py-1.5 rounded-xl bg-indigo-50 text-indigo-600 text-[11px] font-bold">选择载入</button>
-                                    <button onClick={() => void exportSavedTheme(theme)} className="py-1.5 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">导出</button>
+                                    <button onClick={() => editSavedTheme(theme)} className="py-1.5 rounded-xl bg-indigo-50 text-indigo-600 text-xs font-bold">选择载入</button>
+                                    <button onClick={() => void exportSavedTheme(theme)} className="py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">导出</button>
                                     <button onClick={() => setPendingDeleteTheme(theme)} className="py-1.5 rounded-xl bg-red-50 text-red-500 text-[11px] font-bold">删除</button>
                                 </div>
                             </div>
@@ -1274,7 +1274,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         {visibleSavedThemes.length === 0 && <div className="py-4 text-center text-[10px] text-slate-400">没有找到「{themeLibrarySearch.trim()}」</div>}
                     </div>
                 ) : (
-                    <div className="mt-3 rounded-2xl border border-dashed border-slate-200 px-3 py-2.5 text-[11px] text-slate-400">
+                    <div className="mt-3 rounded-2xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400">
                         还没有作品。完成设计并保存后，会陈列在这里。
                     </div>
                 ))}
@@ -1324,7 +1324,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     <div className="flex items-center justify-end">
                         <button
                             onClick={() => setIsPreviewFullscreen(prev => !prev)}
-                            className="px-2.5 py-1 rounded-full text-[11px] bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+                            className="px-2.5 py-1 rounded-full text-xs bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
                         >
                             {isPreviewFullscreen ? '退出全屏预览' : '全屏预览'}
                         </button>
@@ -1368,7 +1368,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     </div>
                 )}
                 
-                <div className={`text-[10px] absolute bottom-2 ${isPreviewDark ? 'text-slate-400' : 'text-slate-500'}`}>A 为当前编辑，B 为上次保存版本</div>
+                <div className={`text-xs absolute bottom-2 ${isPreviewDark ? 'text-slate-400' : 'text-slate-500'}`}>A 为当前编辑，B 为上次保存版本</div>
             </div>
 
             {/* 与外观 App 相同的悬浮设置钮：点按开关面板，拖动避开想观察的气泡。 */}
@@ -1420,8 +1420,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 </div>
 
                 <div className="px-8 pb-2 flex items-center gap-2">
-                    <button onClick={handleUndo} disabled={undoStack.length === 0} className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 disabled:opacity-40">撤销</button>
-                    <button onClick={handleRedo} disabled={redoStack.length === 0} className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 disabled:opacity-40">重做</button>
+                    <button onClick={handleUndo} disabled={undoStack.length === 0} className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 disabled:opacity-40">撤销</button>
+                    <button onClick={handleRedo} disabled={redoStack.length === 0} className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 disabled:opacity-40">重做</button>
                 </div>
 
                 {/* Conditional Sub-Tool Tabs */}
@@ -1438,12 +1438,12 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     {/* --- CSS EDITOR --- */}
                     {activeTab === 'css' && (
                         <div className="space-y-6 animate-fade-in h-full flex flex-col">
-                            <div className="text-[10px] text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed space-y-2">
+                            <div className="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed space-y-2">
                                 <span className="font-bold block mb-1 text-slate-500">CSS 增强模式</span>
                                 可使用 <code className="bg-slate-200 px-1 rounded">.sully-bubble-user</code>、<code className="bg-slate-200 px-1 rounded">.sully-bubble-ai</code> 定制气泡，使用 <code className="bg-slate-200 px-1 rounded">.sully-voice-bar</code>、<code className="bg-slate-200 px-1 rounded">.sully-voice-bar-button</code>、<code className="bg-slate-200 px-1 rounded">.sully-voice-bar-wave-segment</code> 单独定制语音条。
                                 <br/>连续消息可用 <code className="bg-slate-200 px-1 rounded">.sully-bubble-group-last</code> 命中组末气泡；基础样式里的“尾巴出现位置”也会自动隐藏中间气泡的伪元素尾巴。
                                 <br/>支持使用 <code className="text-red-400">!important</code> 覆盖可视化编辑器的设置。
-                                <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-2 text-[10px] text-indigo-700">
+                                <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-2 text-xs text-indigo-700">
                                     <div className="font-semibold">优先级说明：可视化参数 vs CSS 覆盖</div>
                                     <div>1) 可视化滑杆/颜色面板先生成基础样式；2) 自定义 CSS 后应用；3) <code>!important</code> 仅对命中的属性强制生效，会压过同属性的可视化参数。</div>
                                 </div>
@@ -1452,7 +1452,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                         <div className={`text-[10px] font-semibold ${cssValidation.isValid ? 'text-emerald-600' : 'text-rose-600'}`}>
                                             {cssValidation.isValid ? '语法检查通过' : '语法检查未通过'}
                                         </div>
-                                        <div className="text-[10px] text-slate-500">检测到 <code className="text-red-500">!important</code> {cssValidation.importantCount} 处</div>
+                                        <div className="text-xs text-slate-500">检测到 <code className="text-red-500">!important</code> {cssValidation.importantCount} 处</div>
                                     </div>
                                     <button
                                         onClick={restoreLastUsableCss}
@@ -1474,7 +1474,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             />
 
                             {!cssValidation.isValid && (
-                                <div className="text-[11px] rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                                <div className="text-xs rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
                                     <div className="font-semibold mb-1">CSS 错误提示（实时）</div>
                                     <ul className="space-y-1 list-disc pl-4">
                                         {cssValidation.errors.map((error, idx) => (
@@ -1487,7 +1487,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             )}
 
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">限定作用域插入器（气泡 / 语音条）</label>
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block mb-2">限定作用域插入器（气泡 / 语音条）</label>
                                 <div className="grid grid-cols-2 gap-2">
                                     {CSS_SCOPE_SNIPPETS.map(snippet => (
                                         <button
@@ -1496,14 +1496,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                             className="text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-indigo-300 hover:bg-indigo-50 transition-all"
                                         >
                                             <div className="text-xs font-semibold text-slate-700">{snippet.name}</div>
-                                            <div className="text-[10px] text-slate-500 mt-1">{snippet.description}</div>
+                                            <div className="text-xs text-slate-500 mt-1">{snippet.description}</div>
                                         </button>
                                     ))}
                                 </div>
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">快速模板 (Templates)</label>
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block mb-2">快速模板 (Templates)</label>
                                 <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
                                     {CSS_EXAMPLES.map((ex, i) => (
                                         <button 
@@ -1524,14 +1524,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <div className="space-y-6 animate-fade-in"> 
                             {/* Name Input (Only on Base) */}
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">主题名称 (Theme Name)</label>
+                                <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block mb-2">主题名称 (Theme Name)</label>
                                 <input value={editingTheme.name} onChange={(e) => updateTheme(prev => ({ ...prev, name: e.target.value }), { trackHistory: false })} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-primary/50 transition-all outline-none" placeholder="我的个性主题" />
                             </div>
 
                             <div>
                                 <div className="flex items-center justify-between mb-2">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">风格模板卡片</label>
-                                    <button onClick={randomizeMonochrome} className="text-[10px] px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100 hover:bg-indigo-100">随机生成（同色系）</button>
+                                    <label className="text-xs font-bold text-slate-400 uppercase tracking-widest">风格模板卡片</label>
+                                    <button onClick={randomizeMonochrome} className="text-xs px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100 hover:bg-indigo-100">随机生成（同色系）</button>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     {STYLE_TEMPLATES.map(template => (
@@ -1541,20 +1541,20 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                             className="text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-primary/30 hover:bg-primary/5 transition-all"
                                         >
                                             <div className="text-xs font-semibold text-slate-700">{template.name}</div>
-                                            <div className="text-[10px] text-slate-500 mt-1">{template.description}</div>
+                                            <div className="text-xs text-slate-500 mt-1">{template.description}</div>
                                         </button>
                                     ))}
                                 </div>
                             </div>
 
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <div className="text-[10px] font-bold text-slate-400 uppercase mb-2">快速联动</div>
+                                <div className="text-xs font-bold text-slate-400 uppercase mb-2">快速联动</div>
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <label className="text-xs text-slate-600 flex items-center gap-2">
                                         <input type="checkbox" checked={userFollowAi} onChange={(e) => setUserFollowAi(e.target.checked)} className="accent-primary" />
                                         用户气泡跟随角色气泡
                                     </label>
-                                    <button onClick={mirrorToOtherBubble} className="text-[10px] px-2.5 py-1 rounded-full bg-white text-slate-700 border border-slate-200 hover:border-primary/30">镜像参数到另一个气泡</button>
+                                    <button onClick={mirrorToOtherBubble} className="text-xs px-2.5 py-1 rounded-full bg-white text-slate-700 border border-slate-200 hover:border-primary/30">镜像参数到另一个气泡</button>
                                 </div>
                             </div>
 
@@ -1562,8 +1562,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 <div className={`rounded-xl border p-3 ${showLowContrastWarning ? 'border-amber-200 bg-amber-50/80' : 'border-emerald-200 bg-emerald-50/70'}`}>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
-                                            <div className="text-[11px] font-semibold text-slate-700">实时可读性评分：{activeContrastScore.grade}（{activeContrastScore.ratio.toFixed(2)}:1）</div>
-                                            <div className={`text-[10px] mt-1 ${showLowContrastWarning ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                            <div className="text-xs font-semibold text-slate-700">实时可读性评分：{activeContrastScore.grade}（{activeContrastScore.ratio.toFixed(2)}:1）</div>
+                                            <div className={`text-xs mt-1 ${showLowContrastWarning ? 'text-amber-700' : 'text-emerald-700'}`}>
                                                 {showLowContrastWarning ? '文字可读性偏低，建议提升文字与背景对比。' : '当前文字与背景对比良好。'}
                                             </div>
                                         </div>
@@ -1574,7 +1574,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                         )}
                                     </div>
                                     {showCombinedRisk && (
-                                        <div className="mt-2 text-[10px] text-rose-600 font-medium">
+                                        <div className="mt-2 text-xs text-rose-600 font-medium">
                                             组合风险：背景图透明层较强 + 对比度不足，可能在复杂壁纸上难以阅读。
                                         </div>
                                     )}
@@ -1584,7 +1584,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             {/* Colors & Opacity */}
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <div className="flex items-center justify-between mb-2"><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">文字颜色</label><span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：自动对比</span></div>
+                                    <div className="flex items-center justify-between mb-2"><label className="text-xs font-bold text-slate-400 uppercase tracking-widest">文字颜色</label><span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：自动对比</span></div>
                                     <div className="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-100"><input type="color" value={activeStyle.textColor} onChange={(e) => updateStyle('textColor', e.target.value)} className="w-8 h-8 rounded-lg border-none cursor-pointer bg-transparent" /></div>
                                 </div>
                                 <div>
@@ -1603,8 +1603,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             {/* Background Alpha (Transparency) */}
                             <div>
                                 <div className="flex justify-between mb-2">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase">背景透明度 (Background Alpha)</label>
-                                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：85%</span>
+                                    <label className="text-xs font-bold text-slate-400 uppercase">背景透明度 (Background Alpha)</label>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：85%</span>
                                 </div>
                                 <input 
                                     type="range" min="0" max="1" step="0.05" 
@@ -1617,18 +1617,18 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             {/* Padding (Compactness) */}
                             <div>
                                 <div className="flex justify-between mb-2">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase">气泡大小/紧凑度 (Size/Padding)</label>
-                                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：12</span>
+                                    <label className="text-xs font-bold text-slate-400 uppercase">气泡大小/紧凑度 (Size/Padding)</label>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：12</span>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[10px] text-slate-400">紧凑</span>
+                                    <span className="text-[11px] text-slate-400">紧凑</span>
                                     <input 
                                         type="range" min="4" max="24" step="1" 
                                         value={paddingVal} 
                                         onChange={(e) => updatePadding(parseInt(e.target.value))} 
                                         className="flex-1 h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-primary" 
                                     />
-                                    <span className="text-[10px] text-slate-400">宽敞</span>
+                                    <span className="text-[11px] text-slate-400">宽敞</span>
                                 </div>
                             </div>
 
@@ -1653,17 +1653,17 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                                 : key === 'borderBottomLeftRadius' ? corners.bottomLeft
                                                 : corners.bottomRight;
                                             return (
-                                                <label key={key} className="rounded-lg bg-white p-2 text-[10px] text-slate-500">
+                                                <label key={key} className="rounded-lg bg-white p-2 text-xs text-slate-500">
                                                     <span className="mb-1 flex justify-between"><span>{label}</span><b>{value}px</b></span>
                                                     <input type="range" min="0" max="36" value={value} onChange={(e) => updateStyle(key, parseInt(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-primary" />
                                                 </label>
                                             );
                                         })}
                                     </div>
-                                    <button type="button" onClick={() => updateAllCornerRadii(activeStyle.borderRadius)} className="mt-3 w-full rounded-lg bg-white py-2 text-[10px] font-semibold text-slate-500">重新统一四角</button>
+                                    <button type="button" onClick={() => updateAllCornerRadii(activeStyle.borderRadius)} className="mt-3 w-full rounded-lg bg-white py-2 text-xs font-semibold text-slate-500">重新统一四角</button>
                                 </details>
                                 <div>
-                                    <div className="mb-2 text-[10px] font-bold uppercase text-slate-400">小尾巴出现位置</div>
+                                    <div className="mb-2 text-xs font-bold uppercase text-slate-400">小尾巴出现位置</div>
                                     <div className="grid grid-cols-3 gap-2">
                                         {([
                                             ['last', '仅组末'],
@@ -1704,7 +1704,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             {/* Background Image Opacity */}
                             {activeStyle.backgroundImage && (
                                 <div>
-                                    <div className="flex justify-between mb-2"><label className="text-[10px] font-bold text-slate-400 uppercase">底纹透明度</label><span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：35%~55%</span></div>
+                                    <div className="flex justify-between mb-2"><label className="text-xs font-bold text-slate-400 uppercase">底纹透明度</label><span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">推荐：35%~55%</span></div>
                                     <input type="range" min="0" max="1" step="0.05" value={activeStyle.backgroundImageOpacity ?? 0.5} onChange={(e) => updateStyle('backgroundImageOpacity', parseFloat(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-primary" />
                                 </div>
                             )}
@@ -1763,42 +1763,42 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 </div>
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="text-[10px] text-slate-400 block mb-1">背景色</label>
+                                        <label className="text-xs text-slate-400 block mb-1">背景色</label>
                                         <div className="flex items-center gap-2">
                                             <input type="color" value={voiceBarStyle.voiceBarBg || '#f1f5f9'} onChange={(e) => updateVoiceBarStyle('voiceBarBg', e.target.value)} className="w-7 h-7 rounded-lg border-0 cursor-pointer" />
-                                            <span className="text-[10px] text-slate-400 font-mono">{voiceBarStyle.voiceBarBg || '默认'}</span>
+                                            <span className="text-[11px] text-slate-400 font-mono">{voiceBarStyle.voiceBarBg || '默认'}</span>
                                             {voiceBarStyle.voiceBarBg && <button onClick={() => updateVoiceBarStyle('voiceBarBg', undefined)} className="text-[9px] text-red-400">重置</button>}
                                         </div>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] text-slate-400 block mb-1">播放时背景</label>
+                                        <label className="text-xs text-slate-400 block mb-1">播放时背景</label>
                                         <div className="flex items-center gap-2">
                                             <input type="color" value={voiceBarStyle.voiceBarActiveBg || '#d1fae5'} onChange={(e) => updateVoiceBarStyle('voiceBarActiveBg', e.target.value)} className="w-7 h-7 rounded-lg border-0 cursor-pointer" />
-                                            <span className="text-[10px] text-slate-400 font-mono">{voiceBarStyle.voiceBarActiveBg || '默认'}</span>
+                                            <span className="text-[11px] text-slate-400 font-mono">{voiceBarStyle.voiceBarActiveBg || '默认'}</span>
                                             {voiceBarStyle.voiceBarActiveBg && <button onClick={() => updateVoiceBarStyle('voiceBarActiveBg', undefined)} className="text-[9px] text-red-400">重置</button>}
                                         </div>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] text-slate-400 block mb-1">按钮颜色</label>
+                                        <label className="text-xs text-slate-400 block mb-1">按钮颜色</label>
                                         <div className="flex items-center gap-2">
                                             <input type="color" value={voiceBarStyle.voiceBarBtnColor || '#10b981'} onChange={(e) => updateVoiceBarStyle('voiceBarBtnColor', e.target.value)} className="w-7 h-7 rounded-lg border-0 cursor-pointer" />
-                                            <span className="text-[10px] text-slate-400 font-mono">{voiceBarStyle.voiceBarBtnColor || '默认'}</span>
+                                            <span className="text-[11px] text-slate-400 font-mono">{voiceBarStyle.voiceBarBtnColor || '默认'}</span>
                                             {voiceBarStyle.voiceBarBtnColor && <button onClick={() => updateVoiceBarStyle('voiceBarBtnColor', undefined)} className="text-[9px] text-red-400">重置</button>}
                                         </div>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] text-slate-400 block mb-1">波形颜色</label>
+                                        <label className="text-xs text-slate-400 block mb-1">波形颜色</label>
                                         <div className="flex items-center gap-2">
                                             <input type="color" value={voiceBarStyle.voiceBarWaveColor || '#10b981'} onChange={(e) => updateVoiceBarStyle('voiceBarWaveColor', e.target.value)} className="w-7 h-7 rounded-lg border-0 cursor-pointer" />
-                                            <span className="text-[10px] text-slate-400 font-mono">{voiceBarStyle.voiceBarWaveColor || '默认'}</span>
+                                            <span className="text-[11px] text-slate-400 font-mono">{voiceBarStyle.voiceBarWaveColor || '默认'}</span>
                                             {voiceBarStyle.voiceBarWaveColor && <button onClick={() => updateVoiceBarStyle('voiceBarWaveColor', undefined)} className="text-[9px] text-red-400">重置</button>}
                                         </div>
                                     </div>
                                     <div className="col-span-2">
-                                        <label className="text-[10px] text-slate-400 block mb-1">文字颜色</label>
+                                        <label className="text-xs text-slate-400 block mb-1">文字颜色</label>
                                         <div className="flex items-center gap-2">
                                             <input type="color" value={voiceBarStyle.voiceBarTextColor || '#475569'} onChange={(e) => updateVoiceBarStyle('voiceBarTextColor', e.target.value)} className="w-7 h-7 rounded-lg border-0 cursor-pointer" />
-                                            <span className="text-[10px] text-slate-400 font-mono">{voiceBarStyle.voiceBarTextColor || '默认'}</span>
+                                            <span className="text-[11px] text-slate-400 font-mono">{voiceBarStyle.voiceBarTextColor || '默认'}</span>
                                             {voiceBarStyle.voiceBarTextColor && <button onClick={() => updateVoiceBarStyle('voiceBarTextColor', undefined)} className="text-[9px] text-red-400">重置</button>}
                                         </div>
                                     </div>
@@ -1831,16 +1831,16 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                     <summary onClick={(e) => { e.preventDefault(); setShowAdvancedSettings(prev => !prev); }} className="text-xs font-semibold text-slate-600 cursor-pointer">高级设置 · 贴纸坐标与旋转</summary>
                                     {showAdvancedSettings && (
                                         <div className="grid grid-cols-2 gap-x-6 gap-y-6 pt-4">
-                                            <div className="col-span-2"><label className="text-[10px] text-slate-400 uppercase block mb-2">位置坐标 (X / Y)</label>
+                                            <div className="col-span-2"><label className="text-xs text-slate-400 uppercase block mb-2">位置坐标 (X / Y)</label>
                                                 <div className="flex gap-3">
                                                     <input type="range" min="-50" max="150" value={activeStyle.decorationX ?? 90} onChange={(e) => updateStyle('decorationX', parseInt(e.target.value))} className="flex-1 h-1.5 bg-slate-200 rounded-full accent-primary" />
                                                     <input type="range" min="-50" max="150" value={activeStyle.decorationY ?? -10} onChange={(e) => updateStyle('decorationY', parseInt(e.target.value))} className="flex-1 h-1.5 bg-slate-200 rounded-full accent-primary" />
                                                 </div>
                                             </div>
-                                            <div><label className="text-[10px] text-slate-400 uppercase block mb-2">缩放 ({activeStyle.decorationScale ?? 1}x)</label>
+                                            <div><label className="text-xs text-slate-400 uppercase block mb-2">缩放 ({activeStyle.decorationScale ?? 1}x)</label>
                                                 <input type="range" min="0.2" max="3" step="0.1" value={activeStyle.decorationScale ?? 1} onChange={(e) => updateStyle('decorationScale', parseFloat(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full accent-primary" />
                                             </div>
-                                            <div><label className="text-[10px] text-slate-400 uppercase block mb-2">旋转 ({activeStyle.decorationRotate ?? 0}°)</label>
+                                            <div><label className="text-xs text-slate-400 uppercase block mb-2">旋转 ({activeStyle.decorationRotate ?? 0}°)</label>
                                                 <input type="range" min="-180" max="180" value={activeStyle.decorationRotate ?? 0} onChange={(e) => updateStyle('decorationRotate', parseInt(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full accent-primary" />
                                             </div>
                                         </div>
@@ -1874,16 +1874,16 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                     <summary onClick={(e) => { e.preventDefault(); setShowAdvancedSettings(prev => !prev); }} className="text-xs font-semibold text-slate-600 cursor-pointer">高级设置 · 挂件偏移与旋转</summary>
                                     {showAdvancedSettings && (
                                         <div className="grid grid-cols-2 gap-x-6 gap-y-6 pt-4">
-                                            <div className="col-span-2"><label className="text-[10px] text-slate-400 uppercase block mb-2">中心偏移 (Offset X / Y)</label>
+                                            <div className="col-span-2"><label className="text-xs text-slate-400 uppercase block mb-2">中心偏移 (Offset X / Y)</label>
                                                 <div className="flex gap-3">
                                                     <input type="range" min="-50" max="150" value={activeStyle.avatarDecorationX ?? 50} onChange={(e) => updateStyle('avatarDecorationX', parseInt(e.target.value))} className="flex-1 h-1.5 bg-slate-200 rounded-full accent-primary" />
                                                     <input type="range" min="-50" max="150" value={activeStyle.avatarDecorationY ?? 50} onChange={(e) => updateStyle('avatarDecorationY', parseInt(e.target.value))} className="flex-1 h-1.5 bg-slate-200 rounded-full accent-primary" />
                                                 </div>
                                             </div>
-                                            <div><label className="text-[10px] text-slate-400 uppercase block mb-2">缩放 ({activeStyle.avatarDecorationScale ?? 1}x)</label>
+                                            <div><label className="text-xs text-slate-400 uppercase block mb-2">缩放 ({activeStyle.avatarDecorationScale ?? 1}x)</label>
                                                 <input type="range" min="0.5" max="3" step="0.1" value={activeStyle.avatarDecorationScale ?? 1} onChange={(e) => updateStyle('avatarDecorationScale', parseFloat(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full accent-primary" />
                                             </div>
-                                            <div><label className="text-[10px] text-slate-400 uppercase block mb-2">旋转 ({activeStyle.avatarDecorationRotate ?? 0}°)</label>
+                                            <div><label className="text-xs text-slate-400 uppercase block mb-2">旋转 ({activeStyle.avatarDecorationRotate ?? 0}°)</label>
                                                 <input type="range" min="-180" max="180" value={activeStyle.avatarDecorationRotate ?? 0} onChange={(e) => updateStyle('avatarDecorationRotate', parseInt(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full accent-primary" />
                                             </div>
                                         </div>
@@ -1948,27 +1948,27 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     >
                         <div className="px-5 pt-5 pb-3 border-b border-slate-100 shrink-0">
                             <div className="text-base font-bold text-slate-700">✅ 已存进气泡库 · 给谁穿上？</div>
-                            <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
+                            <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
                                 勾选角色，「{editingTheme.name}」就会用在 ta 的聊天里；取消勾选则换回默认气泡。
                                 想全局生效就点「全选」。之后也能随时在 <b>聊天 → 顶栏会话面板 → 气泡样式</b> 里切换。
                             </p>
-                            <p className="mt-1 text-[10px] text-slate-400 leading-relaxed">
+                            <p className="mt-1 text-xs text-slate-400 leading-relaxed">
                                 气泡主题会盖过「外观 → 聊天界面」的可视化设置；但角色手写的「白框」自定义 CSS 优先级更高，撞上时以 CSS 为准。
                             </p>
                             <div className="mt-2.5 flex items-center gap-2">
                                 <button
                                     onClick={() => setApplySelection(new Set(characters.map(c => c.id)))}
-                                    className="text-[10px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-bold active:scale-95 transition"
+                                    className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-bold active:scale-95 transition"
                                 >
                                     全选
                                 </button>
                                 <button
                                     onClick={() => setApplySelection(new Set())}
-                                    className="text-[10px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-bold active:scale-95 transition"
+                                    className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-bold active:scale-95 transition"
                                 >
                                     全不选
                                 </button>
-                                <span className="text-[10px] text-slate-400 ml-auto">已选 {applySelection.size}/{characters.length}</span>
+                                <span className="text-[11px] text-slate-400 ml-auto">已选 {applySelection.size}/{characters.length}</span>
                             </div>
                         </div>
                         <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-3 space-y-2">
@@ -1989,7 +1989,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                         <TokenImg value={c.avatar} className="w-10 h-10 rounded-xl object-cover shrink-0" alt="" />
                                         <div className="flex-1 min-w-0">
                                             <div className="text-[13px] font-bold text-slate-700 truncate">{c.name}</div>
-                                            <div className="text-[10px] text-slate-400 truncate">
+                                            <div className="text-[11px] text-slate-400 truncate">
                                                 {usingThis ? '正在用这套气泡' : (currentBubble && currentBubble !== 'default' ? '在用其他气泡' : '默认气泡')}
                                             </div>
                                         </div>

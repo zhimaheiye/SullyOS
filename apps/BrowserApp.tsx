@@ -59,7 +59,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                             </div>
                             <div className="flex-1 flex flex-col justify-between py-1">
                                 <div className="text-sm text-slate-800 line-clamp-2 leading-tight">{videoMatch[1]}</div>
-                                <div className="text-[10px] text-slate-400 flex flex-col gap-0.5">
+                                <div className="text-[11px] text-slate-400 flex flex-col gap-0.5">
                                     <span className="flex items-center gap-1">UP <span className="text-slate-500">{videoMatch[2]}</span></span>
                                     <span>▶ {videoMatch[3]}</span>
                                 </div>
@@ -76,7 +76,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                         return (
                             <div key={i} className="py-3 px-3 bg-white rounded-lg border border-slate-100 shadow-sm mb-2 hover:shadow-md transition-shadow">
                                 <div className="text-blue-600 font-medium cursor-pointer hover:underline text-sm mb-1">{match[1]}</div>
-                                <div className="text-green-700 text-[10px] truncate opacity-60 mb-1">{match[2]}</div>
+                                <div className="text-green-700 text-[11px] truncate opacity-60 mb-1">{match[2]}</div>
                                 <div className="text-slate-500 text-xs line-clamp-2 leading-normal">{trimmed.replace(match[0], '').replace(/^[-*]\s*/, '')}</div>
                             </div>
                         );
@@ -353,7 +353,7 @@ Generate realistic results linking to hypothetical URLs.`;
                             onClick={() => navigate(item.url)} 
                             className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 cursor-pointer active:scale-[0.98] transition-all hover:shadow-md"
                         >
-                            <div className="flex items-center gap-2 text-[10px] text-slate-500 mb-1.5">
+                            <div className="flex items-center gap-2 text-[11px] text-slate-500 mb-1.5">
                                 {item.profile?.img ? (
                                     <img src={item.profile.img} className="w-4 h-4 rounded-full object-cover"/>
                                 ) : (
@@ -382,7 +382,7 @@ Generate realistic results linking to hypothetical URLs.`;
                         </div>
                     );
                 })}
-                <div className="text-center text-[10px] text-slate-300 pt-4 pb-8">
+                <div className="text-center text-[11px] text-slate-300 pt-4 pb-8">
                     Results provided by Brave Search
                 </div>
             </div>
@@ -429,7 +429,7 @@ Generate realistic results linking to hypothetical URLs.`;
                         <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center shadow-sm border border-slate-100 group-hover:scale-110 transition-transform group-active:scale-95">
                             <img src={site.icon} alt={site.name} className="w-6 h-6" />
                         </div>
-                        <span className="text-[10px] text-slate-500 font-medium">{site.name}</span>
+                        <span className="text-[11px] text-slate-500 font-medium">{site.name}</span>
                     </button>
                 ))}
             </div>
@@ -541,7 +541,7 @@ Generate realistic results linking to hypothetical URLs.`;
                             placeholder="BSA-..." 
                             className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-blue-500 font-mono" 
                         />
-                        <p className="text-[10px] text-slate-400 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
+                        <p className="text-xs text-slate-400 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
                             <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站、小红书）。<br/>
                             但页面由 AI 重新排版呈现，可能和原网站不一样。
                         </p>

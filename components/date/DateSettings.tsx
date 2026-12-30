@@ -89,7 +89,7 @@ const LeaveReminderSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
                             />
                         </div>
                         {cloud !== null && (
-                            <p className="text-[11px] text-slate-400 leading-relaxed">
+                            <p className="text-xs text-slate-400 leading-relaxed">
                                 {cloud
                                     ? `${char.name} 开着主动消息 2.0：切出 SullyOS 也会推送给你，不受主动频率里的上限拦。`
                                     : `只在 SullyOS 开着时提醒，切出 SullyOS 或锁屏就不发了。开启主动消息 2.0 后切出去也能收到。`}
@@ -416,7 +416,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack }) => {
                     <div className="flex items-center justify-between gap-4 p-4">
                         <div className="min-w-0">
                             <h3 className="text-xs font-bold text-slate-400 uppercase">浅色阅读模式</h3>
-                            <p className="text-[11px] text-slate-400 mt-1">小说视图使用浅色背景，减少眼睛疲劳</p>
+                            <p className="text-xs text-slate-400 mt-1">小说视图使用浅色背景，减少眼睛疲劳</p>
                         </div>
                         <button
                             onClick={() => updateCharacter(char.id, { dateLightReading: !char.dateLightReading })}
@@ -432,7 +432,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack }) => {
                     <div className="flex items-center justify-between gap-4 p-4">
                         <div className="min-w-0">
                             <h3 className="text-xs font-bold text-slate-400 uppercase">阅读模式显示头像</h3>
-                            <p className="text-[11px] text-slate-400 mt-1">在双方的见面记录旁显示对应头像</p>
+                            <p className="text-xs text-slate-400 mt-1">在双方的见面记录旁显示对应头像</p>
                         </div>
                         <button
                             onClick={() => updateCharacter(char.id, { dateReadingShowAvatars: !char.dateReadingShowAvatars })}
@@ -499,8 +499,8 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack }) => {
                     {/* 细节深挖引导 */}
                     <div className="mb-5 flex items-center justify-between">
                         <div className="pr-4">
-                            <label className="text-[11px] text-slate-500 font-bold block">细节深挖引导</label>
-                            <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">从已有对话和现场细节中寻找可选线索，减少空话；不相关时可以跳过，也允许简短回应。</p>
+                            <label className="text-xs text-slate-500 font-bold block">细节深挖引导</label>
+                            <p className="text-xs text-slate-400 mt-1 leading-relaxed">从已有对话和现场细节中寻找可选线索，减少空话；不相关时可以跳过，也允许简短回应。</p>
                         </div>
                         <button
                             onClick={() => patchStyleConfig({ digDeeper: styleConfig.digDeeper === false ? undefined : false })}

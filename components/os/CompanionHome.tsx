@@ -2405,7 +2405,7 @@ const CompanionHome: React.FC = () => {
 
       {wardrobeDiscoveryActive && !editing && !touchSettingsOpen && !appStarOpen && !wardrobeOpen && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[6.9rem] z-[47] flex justify-center px-5" data-testid="companion-wardrobe-discovery-nudge">
-          <div className="rounded-full border border-white/20 bg-black/60 px-4 py-2 text-[10px] font-medium text-white/90 shadow-[0_10px_34px_rgba(0,0,0,.35)] backdrop-blur-xl">
+          <div className="rounded-full border border-white/20 bg-black/60 px-4 py-2 text-xs font-medium text-white/90 shadow-[0_10px_34px_rgba(0,0,0,.35)] backdrop-blur-xl">
             想换场景？衣橱入口正在发光 ✦
           </div>
         </div>
@@ -2729,16 +2729,16 @@ const CompanionHome: React.FC = () => {
             </header>
             <div className="companion-hud-grid grid grid-cols-3 border-t border-white/10">
               <button onClick={() => openApp(AppID.CheckPhone)} className="min-w-0 border-r border-white/10 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-thought">
-                <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Sparkle size={11} weight="fill" />当前心声</span>
-                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.thought || '尚未记录心声'}</span>
+                <span className="flex items-center gap-1 text-[10px] font-semibold tracking-[0.14em] sm:text-[11px]" style={{ color: uiTint }}><Sparkle size={11} weight="fill" />当前心声</span>
+                <span className="mt-1 block h-8 overflow-hidden text-[11px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.thought || '尚未记录心声'}</span>
               </button>
               <button onClick={() => openApp(AppID.Chat)} className="min-w-0 border-r border-white/10 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-chat">
-                <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Icons.Chat className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />最近聊天</span>
+                <span className="flex items-center gap-1 text-[10px] font-semibold tracking-[0.14em] sm:text-[11px]" style={{ color: uiTint }}><Icons.Chat className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />最近聊天</span>
                 <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.recentChat || '还没有聊天记录'}</span>
               </button>
               <button onClick={() => openApp(AppID.Schedule)} className="min-w-0 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-schedule">
-                <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Icons.Schedule className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />此刻日程</span>
-                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                <span className="flex items-center gap-1 text-[10px] font-semibold tracking-[0.14em] sm:text-[11px]" style={{ color: uiTint }}><Icons.Schedule className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />此刻日程</span>
+                <span className="mt-1 block h-8 overflow-hidden text-[11px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                   {currentScheduleSlot ? `${currentScheduleSlot.emoji || '◌'} ${currentScheduleSlot.startTime} ${currentScheduleSlot.activity}` : '今天还没有日程'}
                 </span>
               </button>
@@ -2771,7 +2771,7 @@ const CompanionHome: React.FC = () => {
               <span className="companion-rail-shape-inner absolute inset-[3px] rounded-[0.55rem] border" style={{ borderColor: `${uiTint}78` }} />
               <HandTap className="companion-rail-icon relative h-[18px] w-[18px] -rotate-45 text-white sm:h-[21px] sm:w-[21px]" weight="bold" />
             </span>
-            <span className="text-[8px] tracking-[0.08em] text-white/95 sm:text-[9px]">触摸</span>
+            <span className="text-[10px] tracking-[0.08em] text-white/95 sm:text-[11px]">触摸</span>
           </button>
 
           <button
@@ -2791,7 +2791,7 @@ const CompanionHome: React.FC = () => {
               <span className="companion-rail-shape-inner absolute inset-[3px] rounded-[0.55rem] border" style={{ borderColor: `${uiTint}2f` }} />
               <TShirt className="companion-rail-icon relative h-[17px] w-[17px] -rotate-45 text-white/95 sm:h-5 sm:w-5" weight="bold" />
             </span>
-            <span className="text-[8px] tracking-[0.08em] text-white/90 sm:text-[9px]">衣橱</span>
+            <span className="text-[10px] tracking-[0.08em] text-white/90 sm:text-[11px]">衣橱</span>
           </button>
 
           {[
@@ -2903,7 +2903,7 @@ const CompanionHome: React.FC = () => {
                   onChange={event => selectStartupPreset(event.target.value)}
                   data-testid="companion-startup-preset-select"
                   aria-label="选择开场预设"
-                  className="min-w-0 border border-white/12 bg-[#151021] px-3 py-2 text-[10px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
+                  className="min-w-0 border border-white/12 bg-[#151021] px-3 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
                 >
                   <option value="">{startupPresets.length ? `选择已保存预设（${startupPresets.length}）` : '还没有开场预设'}</option>
                   {startupPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
@@ -2949,7 +2949,7 @@ const CompanionHome: React.FC = () => {
                   setStartupVoiceLanguage(event.target.value);
                   trackEvent('设置桌面陪伴语音语种', { 用途: '开机', 语种: voiceLanguageAnalyticsValue(event.target.value) });
                 }}
-                className="mt-1 w-full border border-white/12 bg-[#151021] px-3 py-2 text-[10px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
+                className="mt-1 w-full border border-white/12 bg-[#151021] px-3 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
               >
                 {VOICE_LANGUAGE_OPTIONS.map(option => (
                   <option key={option.value} value={option.value}>{option.value ? option.label : '中文原文（不翻译）'}</option>
@@ -2978,7 +2978,7 @@ const CompanionHome: React.FC = () => {
                 data-testid="companion-preview-startup"
                 disabled={settingsGenerating || !startupLine.trim() || Boolean(startupVoiceLanguage && !startupTranslation.trim())}
                 onClick={previewStartup}
-                className="mt-2 w-full border border-white/14 bg-white/[0.025] py-2 text-[9px] font-medium text-white/76 transition active:scale-[.98] disabled:opacity-35"
+                className="mt-2 w-full border border-white/14 bg-white/[0.025] py-2 text-xs font-medium text-white/76 transition active:scale-[.98] disabled:opacity-35"
               >
                 预演一次
               </button>
@@ -2988,7 +2988,7 @@ const CompanionHome: React.FC = () => {
                 data-testid="companion-generate-startup-performance"
                 disabled={settingsGenerating || !startupLine.trim() || Boolean(startupVoiceLanguage && !startupTranslation.trim())}
                 onClick={() => { void generateStartupPerformancePack(); }}
-                className="mt-2 flex w-full items-center justify-center gap-1.5 border border-white/14 bg-white/[0.035] py-2 text-[9px] font-medium text-white/78 transition active:scale-[.98] disabled:opacity-35"
+                className="mt-2 flex w-full items-center justify-center gap-1.5 border border-white/14 bg-white/[0.035] py-2 text-xs font-medium text-white/78 transition active:scale-[.98] disabled:opacity-35"
               >
                 <Sparkle size={12} style={{ color: uiTint }} />
                 {startupActionGenerating
@@ -3023,9 +3023,9 @@ const CompanionHome: React.FC = () => {
                             color: selected ? uiTint : 'rgba(255,255,255,.58)',
                           }}
                         >
-                          <span className="block text-[8px] font-semibold">第 {index + 1} 句 · {Math.round(cue.at * 100)}%</span>
-                          <span className="mt-0.5 block truncate text-[7px] opacity-70">{sentence}</span>
-                          <span className="mt-1 block text-[7px] opacity-55">起始 → {cue.holdMs || 900}ms → {cue.endDirection ? '收尾' : '未设收尾'}</span>
+                          <span className="block text-xs font-semibold">第 {index + 1} 句 · {Math.round(cue.at * 100)}%</span>
+                          <span className="mt-0.5 block truncate text-[11px] opacity-70">{sentence}</span>
+                          <span className="mt-1 block text-[11px] opacity-55">起始 → {cue.holdMs || 900}ms → {cue.endDirection ? '收尾' : '未设收尾'}</span>
                         </button>
                       );
                     })}
@@ -3035,14 +3035,14 @@ const CompanionHome: React.FC = () => {
                       type="button"
                       aria-pressed={startupPerformanceCuePhase === 'start'}
                       onClick={() => setStartupPerformanceCuePhase('start')}
-                      className="border px-2 py-1.5 text-[8px]"
+                      className="border px-2 py-1.5 text-xs"
                       style={{ borderColor: startupPerformanceCuePhase === 'start' ? `${uiTint}aa` : 'rgba(255,255,255,.12)', color: startupPerformanceCuePhase === 'start' ? uiTint : 'rgba(255,255,255,.5)' }}
                     >1 · 起始动作</button>
                     <button
                       type="button"
                       aria-pressed={startupPerformanceCuePhase === 'end'}
                       onClick={() => setStartupPerformanceCuePhase('end')}
-                      className="border px-2 py-1.5 text-[8px]"
+                      className="border px-2 py-1.5 text-xs"
                       style={{ borderColor: startupPerformanceCuePhase === 'end' ? `${uiTint}aa` : 'rgba(255,255,255,.12)', color: startupPerformanceCuePhase === 'end' ? uiTint : 'rgba(255,255,255,.5)' }}
                     >2 · 收尾动作</button>
                   </div>
@@ -3089,7 +3089,7 @@ const CompanionHome: React.FC = () => {
                 data-testid="companion-generate-startup-voice"
                 disabled={settingsGenerating || !startupLine.trim() || Boolean(startupVoiceLanguage && !startupTranslation.trim()) || !touchVoiceAvailable}
                 onClick={() => { void generateStartupVoicePack(); }}
-                className="mt-2 flex w-full items-center justify-center gap-1.5 border border-white/14 bg-white/[0.035] py-2 text-[9px] font-medium text-white/78 transition active:scale-[.98] disabled:opacity-35"
+                className="mt-2 flex w-full items-center justify-center gap-1.5 border border-white/14 bg-white/[0.035] py-2 text-xs font-medium text-white/78 transition active:scale-[.98] disabled:opacity-35"
               >
                 <SpeakerHigh size={12} style={{ color: uiTint }} />
                 {startupVoiceGenerating
@@ -3117,7 +3117,7 @@ const CompanionHome: React.FC = () => {
                       value={startupEditorPerformance.emotion}
                       disabled={settingsGenerating}
                       onChange={event => patchStartupPerformance({ emotion: event.target.value as AvatarPerformanceDirection['emotion'] })}
-                      className="mt-1 w-full border border-white/12 bg-[#151021] px-2 py-2 text-[9px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none"
+                      className="mt-1 w-full border border-white/12 bg-[#151021] px-2 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none"
                     >
                       {AVATAR_EMOTIONS.map(emotion => <option key={emotion} value={emotion}>{STARTUP_EMOTION_LABELS[emotion]}</option>)}
                     </select>
@@ -3128,7 +3128,7 @@ const CompanionHome: React.FC = () => {
                       value={startupEditorPerformance.gesture}
                       disabled={settingsGenerating}
                       onChange={event => patchStartupPerformance({ gesture: event.target.value as AvatarPerformanceDirection['gesture'] })}
-                      className="mt-1 w-full border border-white/12 bg-[#151021] px-2 py-2 text-[9px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none"
+                      className="mt-1 w-full border border-white/12 bg-[#151021] px-2 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none"
                     >
                       {AVATAR_GESTURES.map(gesture => <option key={gesture} value={gesture}>{STARTUP_GESTURE_LABELS[gesture]}</option>)}
                     </select>
@@ -3151,7 +3151,7 @@ const CompanionHome: React.FC = () => {
                               ? (startupEditorPerformance.faces || []).filter(item => item !== face)
                               : [...(startupEditorPerformance.faces || []), face].slice(0, 4),
                           })}
-                          className="border px-2 py-1 text-[8px] transition disabled:opacity-45"
+                          className="border px-2 py-1 text-xs transition disabled:opacity-45"
                           style={{
                             borderColor: selected ? `${uiTint}aa` : 'rgba(255,255,255,.12)',
                             background: selected ? `${uiTint}1e` : 'rgba(255,255,255,.025)',
@@ -3175,7 +3175,7 @@ const CompanionHome: React.FC = () => {
                         modelAction: event.target.value || undefined,
                         modelActions: event.target.value ? [event.target.value] : [],
                       })}
-                      className="mt-1 w-full border border-white/12 bg-[#151021] px-2 py-2 text-[9px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none"
+                      className="mt-1 w-full border border-white/12 bg-[#151021] px-2 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none"
                     >
                       <option value="">不指定</option>
                       {modelActions.map(action => <option key={action.id} value={action.id}>{action.name}</option>)}
@@ -3250,7 +3250,7 @@ const CompanionHome: React.FC = () => {
                 data-testid="companion-save-startup"
                 disabled={settingsGenerating}
                 onClick={saveStartupSettings}
-                className="mt-3 w-full border py-2.5 text-[10px] font-semibold tracking-wide transition active:scale-[.99] disabled:opacity-45"
+                className="mt-3 w-full border py-2.5 text-xs font-semibold tracking-wide transition active:scale-[.99] disabled:opacity-45"
                 style={{ borderColor: `${uiTint}9c`, background: `${uiTint}18`, color: uiTint }}
               >
                 保存为新预设
@@ -3271,7 +3271,7 @@ const CompanionHome: React.FC = () => {
                 onChange={event => selectTouchPreset(event.target.value)}
                 data-testid="companion-touch-preset-select"
                 aria-label="选择触摸预设"
-                className="min-w-0 border border-white/12 bg-[#151021] px-3 py-2 text-[10px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
+                className="min-w-0 border border-white/12 bg-[#151021] px-3 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
               >
                 <option value="">{touchPresets.length ? `选择已保存预设（${touchPresets.length}）` : '还没有触摸预设'}</option>
                 {touchPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
@@ -3303,7 +3303,7 @@ const CompanionHome: React.FC = () => {
                     }}
                   >
                     <span>
-                      <span className="block text-[11px] font-medium text-white/90">{avatarTouchZoneLabel(zone)}</span>
+                      <span className="block text-xs font-medium text-white/90">{avatarTouchZoneLabel(zone)}</span>
                       <span className="mt-0.5 block text-[8px] text-white/40">{count ? `已有 ${count} 条` : '尚未生成'}</span>
                     </span>
                     <span
@@ -3328,7 +3328,7 @@ const CompanionHome: React.FC = () => {
                 setTouchVoiceLanguage(event.target.value);
                 trackEvent('设置桌面陪伴语音语种', { 用途: '触摸', 语种: voiceLanguageAnalyticsValue(event.target.value) });
               }}
-              className="mt-1 w-full border border-white/12 bg-[#151021] px-3 py-2 text-[10px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
+              className="mt-1 w-full border border-white/12 bg-[#151021] px-3 py-2 text-xs text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
             >
               {VOICE_LANGUAGE_OPTIONS.map(option => (
                 <option key={option.value} value={option.value}>{option.value ? option.label : '中文原文（不翻译）'}</option>
@@ -3357,7 +3357,7 @@ const CompanionHome: React.FC = () => {
             >
               <SpeakerHigh size={17} style={{ color: touchGenerateVoice ? uiTint : 'rgba(255,255,255,.55)' }} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-medium text-white/90">同时生成语音</span>
+                <span className="block text-xs font-medium text-white/90">同时生成语音</span>
                 <span className="mt-0.5 block text-[8px] leading-relaxed text-white/42">
                   {touchVoiceAvailable
                     ? '勾选后预先合成并保存在本地；触摸时不会临时调用 TTS'
@@ -3439,7 +3439,7 @@ const CompanionHome: React.FC = () => {
               ))}
             </div>
             <div
-              className="companion-dialogue-label absolute -top-3 left-4 flex items-center gap-1.5 border border-white/20 px-3 py-1 text-[10px] font-semibold tracking-wide text-white shadow-lg"
+              className="companion-dialogue-label absolute -top-3 left-4 flex items-center gap-1.5 border border-white/20 px-3 py-1 text-[11px] font-semibold tracking-wide text-white shadow-lg"
               style={{ background: `linear-gradient(120deg, ${palette.panelTop}, ${uiTint}c9)`, boxShadow: `0 5px 16px ${palette.shadow}66`, clipPath: 'polygon(0 6px, 7px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 7px) 100%, 0 100%)' }}
             >
               {character.name}
@@ -3530,13 +3530,13 @@ const CompanionHome: React.FC = () => {
                       >
                         <Icon className="h-[19px] w-[19px]" />
                       </span>
-                      <span className="max-w-full truncate text-[9px] tracking-wide">{item.label}</span>
+                      <span className="max-w-full truncate text-[10px] tracking-wide">{item.label}</span>
                     </button>
                   );
                 })}
                 <button onClick={openTouchSettings} className="flex min-w-0 flex-col items-center gap-1.5 text-white/70 active:scale-90">
                   <span className="flex h-10 w-10 items-center justify-center border border-white/15 bg-white/[0.055]" style={{ color: uiTint }}><HandTap size={19} weight="bold" /></span>
-                  <span className="text-[9px] tracking-wide">触摸设置</span>
+                  <span className="text-[10px] tracking-wide">触摸设置</span>
                 </button>
               </div>
             </div>
@@ -3590,7 +3590,7 @@ const CompanionHome: React.FC = () => {
                   <span className="companion-dock-primary-mark absolute right-0.5 top-0.5 text-[6px] text-white/90">✦</span>
                 </span>
               </span>
-              <span className="companion-dock-primary-label text-[9px] font-semibold tracking-[0.18em] sm:text-[10px]" style={{ color: uiTint }}>功能</span>
+              <span className="companion-dock-primary-label text-[10px] font-semibold tracking-[0.18em] sm:text-[11px]" style={{ color: uiTint }}>功能</span>
             </button>
             {[
               { id: AppID.VRWorld, icon: Icons.VRWorld, label: '彼方' },
@@ -3614,7 +3614,7 @@ const CompanionHome: React.FC = () => {
               className="pointer-events-none absolute left-4 z-40 border-l px-3 py-2 text-left backdrop-blur-md"
               style={{ top: 'max(2.4rem, calc(var(--safe-top, 0px) + .8rem))', right: compositionEditorCollapsed ? '3rem' : 'min(84vw, 22rem)', borderColor: `${uiTint}90`, background: `${palette.panelBottom}a8`, transition: 'right 200ms ease' }}
             >
-              <span className="text-[9px] leading-relaxed text-white/78">拖动角色 · 双指缩放 · 虚线框为可视区</span>
+              <span className="text-xs leading-relaxed text-white/78">拖动角色 · 双指缩放 · 虚线框为可视区</span>
             </div>
           )}
           <div
@@ -3641,10 +3641,10 @@ const CompanionHome: React.FC = () => {
                     title="暂时折叠"
                     data-testid="companion-collapse-composition"
                   ><CaretRight size={12} weight="bold" /></button>
-                  <button onClick={cancelCompositionEditor} className="rounded-full border border-white/15 px-3 py-1.5 text-[10px] text-white/60 active:scale-95">取消</button>
+                  <button onClick={cancelCompositionEditor} className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-white/60 active:scale-95">取消</button>
                   <button
                     onClick={saveCompositionEditor}
-                    className="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[10px] font-semibold text-[#171126] shadow active:scale-95"
+                    className="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#171126] shadow active:scale-95"
                     style={{ background: `linear-gradient(120deg, ${uiTint}, #fff)` }}
                     data-testid="companion-save-composition"
                   >
@@ -3949,7 +3949,7 @@ const CompanionHome: React.FC = () => {
                               <span className={`absolute bottom-2 right-2 h-4 w-4 border border-white/55 bg-white/10 ${style.id === 'tech' ? 'rotate-45' : style.id === 'otome' ? 'rounded-full bg-[#df82a8]' : style.id === 'cat' ? 'rounded-[45%] border-[#b9f36a]/70 bg-[#7137a6]' : style.id === 'archive' ? '[clip-path:polygon(50%_0,100%_30%,82%_100%,18%_100%,0_30%)]' : style.id === 'idol' ? 'rounded-full' : ''}`} />
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block text-[11px] font-semibold text-white/88">{style.name}</span>
+                              <span className="block text-xs font-semibold text-white/88">{style.name}</span>
                               <span className="mt-0.5 block text-[8px] leading-relaxed text-white/38">{style.description}</span>
                             </span>
                             <span className="flex h-5 w-5 shrink-0 items-center justify-center border border-white/10 text-white/18" style={active ? { borderColor: `${uiTint}88`, color: uiTint, background: `${uiTint}12` } : undefined}>

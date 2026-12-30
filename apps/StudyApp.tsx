@@ -1529,7 +1529,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                                 ) : (
                                                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-600">答题中</span>
                                                 )}
-                                                <span className="text-[10px] text-slate-400">{new Date(quiz.createdAt).toLocaleDateString()}</span>
+                                                <span className="text-[11px] text-slate-400">{new Date(quiz.createdAt).toLocaleDateString()}</span>
                                             </div>
                                         </div>
                                         <button onClick={(e) => { e.stopPropagation(); setDeleteQuizTarget(quiz); }} className="p-2 text-slate-300 hover:text-red-400 transition-colors">
@@ -1623,7 +1623,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                     <div className="ml-6 mt-3 space-y-2">
                                         {q.notes.map((note, ni) => (
                                             <div key={ni} className="bg-white/5 rounded-xl p-3 border border-white/5">
-                                                <div className="text-[10px] text-amber-400 font-bold mb-1">Q: {note.question}</div>
+                                                <div className="text-xs text-amber-400 font-bold mb-1">Q: {note.question}</div>
                                                 <div className="text-xs text-white/70 leading-relaxed">
                                                     <BlackboardRenderer text={note.answer} katexRenderer={katexRenderer} />
                                                 </div>
@@ -1862,7 +1862,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                     <div className={`w-14 h-14 rounded-full p-[2px] ${selectedChar?.id === c.id ? 'border-2 border-emerald-500' : 'border border-slate-200'}`}>
                                         <TokenImg value={c.avatar} className="w-full h-full rounded-full object-cover" />
                                     </div>
-                                    <span className="text-[10px] font-bold text-slate-600">{c.name}</span>
+                                    <span className="text-[11px] font-bold text-slate-600">{c.name}</span>
                                 </div>
                             ))}
                         </div>
@@ -1907,7 +1907,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                         <div className="p-4 flex flex-col h-full text-white relative z-10">
                                             <div className="flex-1 font-serif font-bold text-lg leading-tight line-clamp-3 drop-shadow-md">{course.title}</div>
                                             <div className="mt-2">
-                                                <div className="text-[10px] font-bold opacity-80 mb-1">进度 {course.totalProgress}%</div>
+                                                <div className="text-[11px] font-bold opacity-80 mb-1">进度 {course.totalProgress}%</div>
                                                 <div className="h-1 bg-white/30 rounded-full overflow-hidden">
                                                     <div className="h-full bg-white transition-all duration-500" style={{ width: `${course.totalProgress}%` }}></div>
                                                 </div>
@@ -1942,7 +1942,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         </div>
                         {tutorPresets.length > 0 && (
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">选择预设提示词</label>
+                                <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">选择预设提示词</label>
                                 <div className="flex flex-wrap gap-2">
                                     {tutorPresets.map(p => (
                                         <button key={p.id} onClick={() => setImportPreference(p.prompt)} className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${importPreference === p.prompt ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
@@ -1953,7 +1953,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                             </div>
                         )}
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">AI 助教偏好 (Preferences)</label>
+                            <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">AI 助教偏好 (Preferences)</label>
                             <textarea
                                 value={importPreference}
                                 onChange={e => setImportPreference(e.target.value)}
@@ -2167,7 +2167,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     </div>
 
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">题型选择</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">题型选择</label>
                         <div className="flex flex-wrap gap-2">
                             {([['choice', '选择题'], ['true_false', '判断题'], ['fill_blank', '填空题']] as const).map(([val, label]) => {
                                 const isOn = quizTypes.includes(val);
@@ -2181,9 +2181,9 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     </div>
 
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">题目数量: {quizCount}</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">题目数量: {quizCount}</label>
                         <input type="range" min={3} max={15} value={quizCount} onChange={e => setQuizCount(Number(e.target.value))} className="w-full accent-amber-500" />
-                        <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                        <div className="flex justify-between text-[11px] text-slate-400 mt-1">
                             <span>3题</span><span>15题</span>
                         </div>
                     </div>

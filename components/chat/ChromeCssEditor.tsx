@@ -220,7 +220,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             {/* 我的预设：全角色通用，存 IndexedDB（随备份走），可导入导出 */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-500">我的预设 <span className="font-normal text-slate-400">· 全角色通用</span></span>
+                    <span className="text-xs font-bold text-slate-500">我的预设 <span className="font-normal text-slate-400">· 全角色通用</span></span>
                     <div className="flex items-center gap-1">
                         <input ref={presetImageRef} type="file" accept=".png,.txt,image/png,text/plain" hidden onChange={async event => {
                             const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
@@ -273,10 +273,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     rows={8}
                     className="w-full resize-y rounded-2xl border border-slate-700 bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-200 outline-none focus:border-primary/50 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 />
-                <div className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
+                <div className="mt-1.5 text-xs leading-relaxed text-slate-400">
                     可用选择器：<code className="rounded bg-slate-100 px-1 text-slate-500">.sully-chat-header / -avatar / -name / -buffs / -token / -trigger / -back / -status / -time-divider / -timestamp / -inputbar / -panel / -root</code>
                 </div>
-                <div className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                <div className="mt-1 text-xs leading-relaxed text-slate-400">
                     日程修改动效：<code className="rounded bg-slate-100 px-1 text-slate-500">.sully-schedule-change / -head / -mark / -kicker / -list / -row / -time / -before / -arrow / -after / -shine</code>
                 </div>
             </div>

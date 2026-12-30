@@ -31,7 +31,7 @@
     <link rel="stylesheet" href="https://unpkg.com/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous" media="print" onload="this.media='all'">
 
     <script src="%BASE_URL%vendor/tailwind-3.4.17.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600&family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Ma+Shan+Zheng&family=Long+Cang&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Ma+Shan+Zheng&family=Long+Cang&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
     <script>
       // 紫罗兰 / 靛蓝 / 紫色三套写死的配色，每一档先读 --sully-system-tint-*，没有就用原色。
       // canary 里系统界面容器（.sully-system-ui）设了这些变量，整片换成版本主题金色；别处不受影响。
@@ -146,7 +146,7 @@
         --chrome-top: calc(var(--safe-top) + 1.5rem);
         --app-height: 100lvh;
         --keyboard-inset: 0px;
-        --app-font: 'Quicksand', sans-serif;
+        --app-font: 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
       }
       /* canary 金黄主题：系统界面里的紫色系换成金色（500 往上压白字，取深一些的蜂蜜金）。 */
       html[data-release-channel='canary'] .sully-system-ui {

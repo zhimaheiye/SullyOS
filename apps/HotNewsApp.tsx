@@ -114,7 +114,7 @@ const HotNewsApp: React.FC = () => {
                 </div>
 
                 {/* 可视化声明 */}
-                <div className="my-3 bg-stone-800 text-stone-100 rounded-lg px-3 py-2.5 text-[11px] leading-relaxed flex gap-2">
+                <div className="my-3 bg-stone-800 text-stone-100 rounded-lg px-3 py-2.5 text-xs leading-relaxed flex gap-2">
                     <WarningCircle size={16} weight="fill" className="shrink-0 mt-0.5 text-amber-300" />
                     <span>
                         这只是<b>热点可视化</b>。聊天时角色会知道<b>这些热点</b>，但不一定会主动提。
@@ -175,7 +175,7 @@ const HotNewsApp: React.FC = () => {
                 )}
 
                 {snapshot && (
-                    <p className="text-center text-[10px] text-stone-400 mt-6 tracking-wide">
+                    <p className="text-center text-[11px] text-stone-400 mt-6 tracking-wide">
                         — 数据来自 hot_news（news.orz.ai）多平台热榜 · 每天 6 个时段自动更新 · 点右上角可手动真·刷新 —
                     </p>
                 )}

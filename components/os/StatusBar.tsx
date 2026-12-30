@@ -223,7 +223,7 @@ const StatusBar: React.FC = () => {
                   <div className="mt-2 opacity-80">日志里的「初判」和「连通性复检」两行已经替你缩小了范围，先看那两行再动手。</div>
               </details>
           )}
-          <div className="h-64 bg-slate-900 rounded-xl p-3 overflow-y-auto font-mono text-[10px] space-y-2 no-scrollbar shadow-inner">
+          <div className="h-64 bg-slate-900 rounded-xl p-3 overflow-y-auto font-mono text-xs space-y-2 no-scrollbar shadow-inner">
               {systemLogs.length === 0 ? (
                   <div className="text-slate-500 text-center mt-20">系统运行正常，暂无错误日志。</div>
               ) : (

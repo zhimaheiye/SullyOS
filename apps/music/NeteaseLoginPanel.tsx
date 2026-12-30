@@ -160,7 +160,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
           { k: 'manual' as const, label: 'Cookie' },
         ]).map(t => (
           <button key={t.k} onClick={() => { setMode(t.k); setShowManualCookie(false); }}
-            className="flex-1 py-1.5 rounded-full text-[11px] tracking-wider transition-all"
+            className="flex-1 py-1.5 rounded-full text-xs tracking-wider transition-all"
             style={{
               background: mode === t.k ? `linear-gradient(135deg, ${C.primary}, ${C.accent})` : 'transparent',
               color: mode === t.k ? 'white' : C.muted,
@@ -189,12 +189,12 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               <div className="absolute -bottom-1 -left-1"><Sparkle size={10} color={C.sakura} delay={0.7} /></div>
             </div>
             <div className="mt-4 text-center">
-              <div className="text-[11px] tracking-wide" style={{ color: C.primary }}>
+              <div className="text-xs tracking-wide" style={{ color: C.primary }}>
                 {statusText[qrStatus]}
               </div>
               {qrStatus === 'expired' && (
                 <button onClick={startQr}
-                  className="mt-3 px-4 py-1.5 rounded-full text-[10px] text-white"
+                  className="mt-3 px-4 py-1.5 rounded-full text-xs text-white"
                   style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})` }}>
                   刷新二维码
                 </button>
@@ -210,7 +210,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
         {mode === 'phone' && (
           <div className="space-y-3 max-w-[320px] mx-auto">
             <div className="rounded-2xl p-3 shizuku-glass">
-              <div className="text-[10px] mb-1.5 tracking-wider" style={{ color: C.muted }}>手机号 (仅中国)</div>
+              <div className="text-xs mb-1.5 tracking-wider" style={{ color: C.muted }}>手机号 (仅中国)</div>
               <input
                 className="w-full rounded-xl px-3 py-2 outline-none text-sm shizuku-glass"
                 style={{ color: C.text }}
@@ -220,7 +220,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               />
             </div>
             <div className="rounded-2xl p-3 shizuku-glass">
-              <div className="text-[10px] mb-1.5 tracking-wider flex justify-between" style={{ color: C.muted }}>
+              <div className="text-xs mb-1.5 tracking-wider flex justify-between" style={{ color: C.muted }}>
                 <span>验证码</span>
                 <button
                   onClick={sendCaptcha}
@@ -258,7 +258,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
           <div className="space-y-3 max-w-[320px] mx-auto">
             <div className="rounded-2xl p-3 shizuku-glass">
               <div className="flex items-center justify-between mb-1.5">
-                <div className="text-[10px] tracking-wider" style={{ color: C.muted }}>MUSIC_U Cookie</div>
+                <div className="text-xs tracking-wider" style={{ color: C.muted }}>MUSIC_U Cookie</div>
                 {manualCookie ? (
                   <button type="button" onClick={() => setShowManualCookie(v => !v)} className="text-[10px] underline" style={{ color: C.primary }}>
                     {showManualCookie ? '隐藏' : '显示'}
@@ -270,7 +270,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
                 name="netease-music-cookie"
                 autoComplete="new-password"
                 spellCheck={false}
-                className="w-full rounded-xl px-3 py-2.5 outline-none text-[10px] shizuku-glass"
+                className="w-full rounded-xl px-3 py-2.5 outline-none text-xs shizuku-glass"
                 style={{ color: C.text, fontFamily: 'monospace' }}
                 placeholder="MUSIC_U=xxx... 或直接粘贴 cookie 值"
                 value={manualCookie}

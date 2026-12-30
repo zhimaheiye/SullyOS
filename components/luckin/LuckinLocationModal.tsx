@@ -105,7 +105,7 @@ const LuckinLocationModal: React.FC<{
                         </div>
                     </div>
 
-                    <details className="text-[11px] text-slate-500">
+                    <details className="text-xs text-slate-500">
                         <summary className="cursor-pointer text-[#16386F]">手动输入经纬度</summary>
                         <div className="flex gap-2 mt-2">
                             <input value={lng} onChange={e => setLng(e.target.value)} placeholder="经度 lng" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400" />

@@ -310,7 +310,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                                     <NPCAvatar name={npc.name} size={20} className="rounded" />
                                                 </div>
                                                 <div style={{ minWidth: 0 }}>
-                                                    <p style={{ fontSize: 10, fontWeight: 700, color: '#444' }} className="truncate">{npc.name}</p>
+                                                    <p style={{ fontSize: 11, fontWeight: 700, color: '#444' }} className="truncate">{npc.name}</p>
                                                     <p style={{ color: profInfo.color, fontSize: 8, fontWeight: 600 }}>{profInfo.zh}</p>
                                                 </div>
                                             </div>

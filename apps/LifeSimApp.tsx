@@ -1053,7 +1053,7 @@ const LifeSimApp: React.FC = () => {
             {(todayFestival || festivalAnnounce) && (
                 <div className="flex-shrink-0 text-center py-1 px-2" style={{
                     background: `linear-gradient(90deg, ${pal.titlebar}cc, ${pal.accent}cc)`,
-                    fontSize: 10, fontWeight: 700, color: 'white', letterSpacing: '0.05em',
+                    fontSize: 11, fontWeight: 700, color: 'white', letterSpacing: '0.05em',
                 }}>
                     {todayFestival ? <><TwemojiImg emoji={todayFestival.emoji} size={11} /> {todayFestival.name}</> : festivalAnnounce}
                 </div>
@@ -1089,7 +1089,7 @@ const LifeSimApp: React.FC = () => {
             {/* ── Turn status (compact) ── */}
             {(gameState.isProcessingCharTurn || isUserTurn) && (
                 <div className="mx-2 mt-1 px-2 py-1 flex items-center gap-1.5" style={{
-                    fontSize: 10, fontWeight: 600,
+                    fontSize: 12, fontWeight: 600,
                     color: gameState.isProcessingCharTurn ? '#8b6bb8' : '#5b8b6b',
                     background: gameState.isProcessingCharTurn ? 'rgba(139,107,184,0.1)' : 'rgba(91,139,107,0.1)',
                     borderRadius: 4,
@@ -1192,7 +1192,7 @@ const LifeSimApp: React.FC = () => {
                         <button key={tab} onClick={() => { trackEvent('切换城市面板标签', { tab }); setActiveTab(tab as any); }}
                             className="flex items-center gap-1 px-3 py-1"
                             style={{
-                                fontSize: 10, fontWeight: 700,
+                                fontSize: 12, fontWeight: 700,
                                 color: activeTab === tab ? pal.accent : 'rgba(255,255,255,0.8)',
                                 background: activeTab === tab ? pal.windowBg : 'transparent',
                                 borderRight: `1px solid ${pal.accent}40`,

@@ -200,7 +200,7 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
                 </button>
                 <div className="flex-1 text-center px-2">
                     <div className="text-[15px] font-semibold text-white tracking-wide truncate">{title}</div>
-                    {sub && <div className="text-[10px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
+                    {sub && <div className="text-[11px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
                 </div>
                 <div className="w-9 flex justify-end">{right}</div>
             </div>
@@ -2416,7 +2416,7 @@ ${olderText}
                 <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {hiddenCount > 0 && (
                         <button onClick={() => setTranscriptExpanded(true)}
-                            className="w-full py-2 mb-1 rounded-xl text-[11.5px] font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
+                            className="w-full py-2 mb-1 rounded-xl text-xs font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
                             ▲ 展开更早的 {hiddenCount} 条消息
                         </button>
                     )}
@@ -2529,7 +2529,7 @@ ${olderText}
                             </div>
 
                             <section className="py-6 border-b border-white/[0.07]">
-                                <div className="text-[10px] tracking-[0.22em] uppercase mb-3" style={{ color: accent }}>
+                                <div className="text-[11px] tracking-[0.22em] uppercase mb-3" style={{ color: accent }}>
                                     {isCall ? '通话备注' : isCommerce ? '完整订单信息' : isNovel ? '完整正文' : '完整内容'}
                                 </div>
                                 <div className="text-[14px] leading-7 text-white/75 whitespace-pre-wrap break-words" style={isNovel ? { fontFamily: "'Shippori Mincho','Noto Sans SC',serif" } : undefined}>
@@ -2633,7 +2633,7 @@ ${olderText}
                         <Storefront size={26} weight="fill" style={{ color: accent }} />
                         <div className="min-w-0">
                             <div className="text-[13px] font-semibold text-white">{charName} 的购物车</div>
-                            <div className="text-[10.5px] text-white/50">{list.length} 件商品 · 待付款 / 待收货</div>
+                            <div className="text-[11px] text-white/50">{list.length} 件商品 · 待付款 / 待收货</div>
                         </div>
                     </div>
                 </div>
@@ -2651,7 +2651,7 @@ ${olderText}
                                 <div className="text-[10.5px] text-white/40 mt-0.5 line-clamp-1">{r.detail}</div>
                                 <div className="mt-auto flex items-center justify-between pt-1.5">
                                     <span className="text-[14px] font-bold" style={{ color: accent }}>{r.value || '¥ --'}</span>
-                                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider flex items-center gap-0.5">已下单 <CaretRight size={10} /></span>
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider flex items-center gap-0.5">已下单 <CaretRight size={10} /></span>
                                 </div>
                             </div>
                             <DelBtn onDelete={() => confirmDeleteRecord(r)} />
@@ -2723,7 +2723,7 @@ ${olderText}
                             <div className="flex items-center gap-5 mt-3 pt-2.5 border-t border-white/[0.06] text-white/40">
                                 <span className="flex items-center gap-1.5 text-[11px]"><Heart size={14} weight="fill" style={{ color: accent }} /> {3 + (r.id.length % 30)}</span>
                                 <span className="flex items-center gap-1.5 text-[11px]"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
-                                <span className="ml-auto flex items-center gap-0.5 text-[10px]" style={{ color: accent }}>查看详情 <CaretRight size={10} /></span>
+                                <span className="ml-auto flex items-center gap-0.5 text-[11px]" style={{ color: accent }}>查看详情 <CaretRight size={10} /></span>
                             </div>
                             <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                         </div>
@@ -2779,7 +2779,7 @@ ${olderText}
                     <button onClick={openChat}
                         className="w-full flex items-center gap-2 mt-1.5 px-3 py-1.5 text-white/35 active:text-white/60 transition">
                         <ChatCircleDots size={13} weight="light" className="shrink-0" />
-                        <span className="text-[10.5px] flex-1 text-left">旧版聊天归档{chatRecords.length ? ` · ${chatRecords.length}` : ''}</span>
+                        <span className="text-xs flex-1 text-left">旧版聊天归档{chatRecords.length ? ` · ${chatRecords.length}` : ''}</span>
                         <CaretRight size={11} weight="bold" className="shrink-0" />
                     </button>
                 </div>
@@ -2814,16 +2814,16 @@ ${olderText}
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
                                         <span className="font-semibold text-[13.5px] text-white/95 truncate">{contactDisplayName(c)}</span>
-                                        <span className="flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-full shrink-0" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
-                                        {c.status === 'deleted' && <span className="text-[9px] text-rose-300/80 shrink-0">已删</span>}
-                                        {c.status === 'blocked' && <span className="text-[9px] text-rose-300/80 shrink-0">已拉黑</span>}
+                                        <span className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full shrink-0" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
+                                        {c.status === 'deleted' && <span className="text-[11px] text-rose-300/80 shrink-0">已删</span>}
+                                        {c.status === 'blocked' && <span className="text-[11px] text-rose-300/80 shrink-0">已拉黑</span>}
                                     </div>
                                     <div className="text-[11px] text-white/40 truncate mt-0.5">{c.note || c.identity || '—'}</div>
                                     <div className="flex items-center gap-2 mt-1.5">
                                         <div className="h-1 flex-1 rounded-full bg-white/[0.08] overflow-hidden">
                                             <div className="h-full rounded-full" style={{ width: `${(c.affinity + 100) / 2}%`, background: affColor(c.affinity) }} />
                                         </div>
-                                        <span className="text-[9px] tabular-nums shrink-0" style={{ color: affColor(c.affinity) }}>{c.affinity > 0 ? '+' : ''}{c.affinity}</span>
+                                        <span className="text-[11px] tabular-nums shrink-0" style={{ color: affColor(c.affinity) }}>{c.affinity > 0 ? '+' : ''}{c.affinity}</span>
                                     </div>
                                 </div>
                             </div>
@@ -2873,7 +2873,7 @@ ${olderText}
                                 className={`flex-1 rounded-2xl px-2 py-2.5 border transition active:scale-[0.97] ${active ? 'text-white' : 'border-white/[0.07] bg-white/[0.03] text-white/55'}`}
                                 style={active ? { background: `linear-gradient(135deg, ${s.accent}33, ${s.accent}0d)`, borderColor: `${s.accent}66` } : undefined}>
                                 <Icon size={18} weight={active ? 'fill' : 'light'} style={{ color: active ? s.accent : undefined }} className="mx-auto" />
-                                <div className="text-[10.5px] font-semibold mt-1">{s.name}</div>
+                                <div className="text-xs font-semibold mt-1">{s.name}</div>
                             </button>
                         );
                     })}
@@ -2889,11 +2889,11 @@ ${olderText}
                                     className="shrink-0 w-36 rounded-2xl p-3 border border-white/[0.07] bg-white/[0.035] cursor-pointer active:scale-[0.98] transition select-none">
                                     <div className="flex items-center justify-between">
                                         <div className="text-2xl">{c.emoji}</div>
-                                        <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-rose-400/20 text-rose-200/90">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-400/20 text-rose-200/90">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
                                     </div>
                                     <div className="text-[12.5px] font-semibold text-white mt-1.5 truncate">{c.name}</div>
-                                    {c.basedOnUser ? <div className="text-[9px] text-rose-300/90 mt-0.5">⚑ 照着你捏的</div>
-                                        : c.basedOn ? <div className="text-[9px] text-rose-300/90 mt-0.5 truncate">⚑ 照着「{c.basedOn}」</div> : null}
+                                    {c.basedOnUser ? <div className="text-[11px] text-rose-300/90 mt-0.5">⚑ 照着你捏的</div>
+                                        : c.basedOn ? <div className="text-[11px] text-rose-300/90 mt-0.5 truncate">⚑ 照着「{c.basedOn}」</div> : null}
                                     <div className="text-[10px] text-white/45 mt-1 line-clamp-2 leading-snug">{c.persona}</div>
                                     {c.scenario && <div className="text-[9.5px] text-white/35 mt-1 line-clamp-2 italic leading-snug">场景：{c.scenario}</div>}
                                 </div>
@@ -3002,7 +3002,7 @@ ${olderText}
                         )}
                         <div className="min-w-0 text-center">
                             <div className="text-[15px] font-semibold tracking-wide truncate">{isTavern ? s.title : t.label}</div>
-                            <div className="text-[10px] tracking-[0.15em] uppercase truncate" style={{ color: t.accent }}>
+                            <div className="text-[11px] tracking-[0.15em] uppercase truncate" style={{ color: t.accent }}>
                                 {isTavern ? `${partnerName} · 潜入对戏` : `${s.title} · 你来当 AI`}
                             </div>
                         </div>
@@ -3030,7 +3030,7 @@ ${olderText}
                                         className={`rounded-xl p-3 text-left border transition ${tavernStyle === st.key ? 'border-white/40' : 'border-white/10'}`}
                                         style={{ background: st.bg }}>
                                         <div className="text-[13px] font-semibold" style={{ color: st.text, fontFamily: st.font }}>{st.label}</div>
-                                        <div className="text-[10px] mt-1" style={{ color: st.sub }}>{st.layout === 'card' ? '楼层卡片' : st.indent ? '书页排版' : '素文排版'}</div>
+                                        <div className="text-[11px] mt-1" style={{ color: st.sub }}>{st.layout === 'card' ? '楼层卡片' : st.indent ? '书页排版' : '素文排版'}</div>
                                         <div className="mt-1.5 h-1 w-10 rounded-full" style={{ background: st.accent }} />
                                     </button>
                                 ))}
@@ -3045,9 +3045,9 @@ ${olderText}
                             <div className="min-w-0 flex-1">
                                 <div className="text-[12.5px] font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: t.text }}>
                                     {card.name}
-                                    <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>{card.kind === 'world' ? '世界卡 · 跑团' : '角色卡'}</span>
-                                    {card.basedOnUser ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
-                                        : card.basedOn ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>{card.kind === 'world' ? '世界卡 · 跑团' : '角色卡'}</span>
+                                    {card.basedOnUser ? <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
+                                        : card.basedOn ? <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
                                 </div>
                                 <div className="text-[10px] mt-0.5 line-clamp-2" style={{ color: t.sub }}>{card.persona}</div>
                                 {card.scenario && <div className="text-[10px] mt-1 line-clamp-2 italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
@@ -3059,7 +3059,7 @@ ${olderText}
                     {/* 前情提要：长会话自动总结出的小说梗概（可展开被折叠的早期原文） */}
                     {!!s.summaries?.length && (
                         <div className="rounded-2xl p-3.5 space-y-2" style={{ background: `${t.accent}10`, border: `1px dashed ${t.accent}55` }}>
-                            <div className="text-[10px] tracking-[0.25em] uppercase font-bold" style={{ color: t.accent }}>前情提要 · {s.summaries.length} 段</div>
+                            <div className="text-[11px] tracking-[0.25em] uppercase font-bold" style={{ color: t.accent }}>前情提要 · {s.summaries.length} 段</div>
                             {s.summaries.map((sm, i) => (
                                 <p key={sm.id} className="text-[12px] leading-[1.85] whitespace-pre-wrap" style={{ color: t.sub }}>
                                     {s.summaries!.length > 1 && <span className="font-semibold" style={{ color: t.accent }}>{i + 1}. </span>}{sm.content}
@@ -3088,7 +3088,7 @@ ${olderText}
                                 <div key={i} {...longPress(() => setAiTurnMenu(i))} className="px-1 py-1.5 select-none">
                                     <div className="flex items-center gap-1.5 mb-1">
                                         <span className="text-[12px] font-semibold" style={{ color: f.isMe ? t.accent : t.text }}>{who}</span>
-                                        {f.isMe && <span className="text-[9px]" style={{ color: t.sub }}>· 玩家</span>}
+                                        {f.isMe && <span className="text-[10px]" style={{ color: t.sub }}>· 玩家</span>}
                                     </div>
                                     <div className="text-[14px] whitespace-pre-wrap" style={{ color: t.text, lineHeight: 1.95, textIndent: tStyle.indent ? '2em' : undefined }}>{renderProse(f.text)}</div>
                                 </div>
@@ -3103,7 +3103,7 @@ ${olderText}
                                         {f.isMe ? <TokenImg value={targetChar.avatar} className="w-7 h-7 object-cover" /> : <span className="text-base">{partnerEmoji}</span>}
                                     </div>
                                     <span className="text-[12.5px] font-semibold" style={{ color: f.isMe ? t.accent : t.text }}>{who}</span>
-                                    {f.isMe && <span className="text-[9px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>玩家</span>}
+                                    {f.isMe && <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>玩家</span>}
                                 </div>
                                 <div className="text-[13px] leading-[1.95] whitespace-pre-wrap" style={{ color: t.text }}>{renderProse(f.text)}</div>
                             </div>
@@ -3235,7 +3235,7 @@ ${olderText}
                     )}
                     {hidden > 0 && (
                         <button onClick={() => setConvExpanded(true)}
-                            className="w-full py-2 rounded-xl text-[11.5px] font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
+                            className="w-full py-2 rounded-xl text-xs font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
                             ▲ 展开更早的 {hidden} 条消息
                         </button>
                     )}
@@ -3335,9 +3335,9 @@ ${olderText}
                                 {avatarNode('w-20 h-20', 'text-2xl')}
                                 <div className="text-[17px] font-semibold text-white text-center">{contactDisplayName(c)}</div>
                                 <div className="flex items-center gap-2 flex-wrap justify-center">
-                                    <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
+                                    <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
                                     {c.identity && <span className="text-[11px] text-white/55">{c.identity}</span>}
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/55">{statusLabel}</span>
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/55">{statusLabel}</span>
                                 </div>
                             </div>
 
@@ -3404,7 +3404,7 @@ ${olderText}
                                             <div key={t.id} {...longPress(() => setTopicEdit({ contactId: c.id, topicId: t.id, text: t.text }))}
                                                 onClick={() => { if (lpFired.current) { lpFired.current = false; } }}
                                                 className="rounded-xl px-3 py-2 bg-white/[0.03] border border-white/[0.05] active:bg-white/[0.06] transition select-none cursor-pointer">
-                                                <p className="text-[11.5px] text-white/60 leading-relaxed whitespace-pre-wrap">{t.text}</p>
+                                                <p className="text-xs text-white/60 leading-relaxed whitespace-pre-wrap">{t.text}</p>
                                             </div>
                                         ))}
                                     </div>
@@ -3504,7 +3504,7 @@ ${olderText}
                             <div className="text-[10.5px] text-white/40 mt-0.5 line-clamp-1">{r.detail}</div>
                             <div className="mt-auto flex items-center justify-between pt-1.5">
                                 <span className="text-[14px] font-bold" style={{ color: accent }}>{r.value || '¥ --'}</span>
-                                <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider">已下单</span>
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider">已下单</span>
                             </div>
                         </div>
                         <DelBtn onDelete={() => confirmDeleteRecord(r)} />
@@ -3535,7 +3535,7 @@ ${olderText}
                         className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                         <div className="flex items-start justify-between gap-2 mb-1.5">
                             <span className="text-[14px] font-semibold text-white/95 leading-snug line-clamp-2 flex-1">{r.title}</span>
-                            {r.value && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0" style={{ color: accent, background: `${accent}1f` }}>{r.value}</span>}
+                            {r.value && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0" style={{ color: accent, background: `${accent}1f` }}>{r.value}</span>}
                         </div>
                         <div className="text-[12px] text-white/55 leading-relaxed line-clamp-3 whitespace-pre-wrap">{r.detail}</div>
                         <div className="flex items-center gap-3 mt-2.5 text-[10px] text-white/35">
@@ -3550,7 +3550,7 @@ ${olderText}
                 return (
                     <div key={r.id} {...evidenceEntryProps(r, app.id)}
                         className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40" style={{ boxShadow: `inset 0 0 30px ${accent}10` }}>
-                        <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: accent }}>Chapter {total - idx}</div>
+                        <div className="text-[11px] tracking-[0.2em] uppercase mb-1" style={{ color: accent }}>Chapter {total - idx}</div>
                         <div className="text-[15px] font-semibold text-white/95 mb-2" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{r.title}</div>
                         <div className="text-[12.5px] text-white/60 leading-loose line-clamp-4 whitespace-pre-wrap" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{r.detail}</div>
                         <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/[0.06] text-[10px] text-white/30">
@@ -3641,7 +3641,7 @@ ${olderText}
                         <span className="text-[11px] text-white/45 flex items-center gap-1.5">
                             <ClockCounterClockwise size={13} /> 生活记录 · {simLogCount}
                         </span>
-                        <span className="text-[11px] font-semibold flex items-center gap-1" style={{ color: '#c9b6ff' }}>进入演出 <CaretRight size={11} weight="bold" /></span>
+                        <span className="text-xs font-semibold flex items-center gap-1" style={{ color: '#c9b6ff' }}>进入演出 <CaretRight size={11} weight="bold" /></span>
                     </div>
                 </div>
             </button>
@@ -4140,7 +4140,7 @@ ${olderText}
                 footer={<button onClick={handleSaveAiEdit} className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl">{aiEdit?.id === '__new__' ? '创建' : '保存'}</button>}>
                 {aiEdit && (aiEdit.kind === 'session' ? (
                     <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block">标题</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase block">标题</label>
                         <input value={aiEdit.title || ''} onChange={e => setAiEdit({ ...aiEdit, title: e.target.value })} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
                     </div>
                 ) : (
@@ -4160,11 +4160,11 @@ ${olderText}
                             <input value={aiEdit.name || ''} onChange={e => setAiEdit({ ...aiEdit, name: e.target.value })} placeholder="卡片名" className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">人设 / 设定</label>
+                            <label className="text-xs font-bold text-slate-400 uppercase block mb-1">人设 / 设定</label>
                             <textarea value={aiEdit.persona || ''} onChange={e => setAiEdit({ ...aiEdit, persona: e.target.value })} className="w-full h-20 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">场景</label>
+                            <label className="text-xs font-bold text-slate-400 uppercase block mb-1">场景</label>
                             <textarea value={aiEdit.scenario || ''} onChange={e => setAiEdit({ ...aiEdit, scenario: e.target.value })} className="w-full h-16 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none" />
                         </div>
                     </div>
@@ -4185,7 +4185,7 @@ ${olderText}
                                 <div className="text-3xl shrink-0">{c.emoji}</div>
                                 <div className="min-w-0">
                                     <div className="text-base font-bold text-slate-800 flex items-center gap-2 flex-wrap">{c.name}
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-500">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
+                                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-500">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
                                     </div>
                                     {(c.basedOnUser || c.basedOn) && <div className="text-[11px] text-rose-400 mt-0.5">⚑ 照着{c.basedOnUser ? '你' : `「${c.basedOn}」`}捏的</div>}
                                 </div>
@@ -4193,14 +4193,14 @@ ${olderText}
                             {c.persona && <div className="text-[12px] text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3 whitespace-pre-wrap">{c.persona}</div>}
                             {c.scenario && <div className="text-[12px] text-slate-500 leading-relaxed bg-slate-50 rounded-xl p-3 italic whitespace-pre-wrap">场景：{c.scenario}</div>}
                             <div>
-                                <div className="text-[10px] font-bold text-slate-400 uppercase mb-1.5">TA 用这张卡玩过 · {plays.length}</div>
+                                <div className="text-[11px] font-bold text-slate-400 uppercase mb-1.5">TA 用这张卡玩过 · {plays.length}</div>
                                 {plays.length === 0 && <div className="text-[12px] text-slate-400">还没有对戏记录——点下面「用这张卡开一局」让 TA 玩起来。</div>}
                                 <div className="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
                                     {plays.map(s => (
                                         <button key={s.id} onClick={() => { setAiCardView(null); selectAiSession(s.id); setActiveAppId('ai_session'); }}
                                             className="w-full text-left rounded-xl p-2.5 bg-slate-50 active:bg-slate-100 transition">
                                             <div className="text-[13px] font-semibold text-slate-700 truncate">{s.title}</div>
-                                            <div className="text-[10px] text-slate-400">{parseTranscript(s.transcript).length} 条 · {fmtClock(s.updatedAt)}</div>
+                                            <div className="text-[11px] text-slate-400">{parseTranscript(s.transcript).length} 条 · {fmtClock(s.updatedAt)}</div>
                                         </button>
                                     ))}
                                 </div>
@@ -4230,7 +4230,7 @@ ${olderText}
                         </div>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">功能指令 (AI Prompt)</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase block mb-1">功能指令 (AI Prompt)</label>
                         <textarea
                             value={newAppPrompt}
                             onChange={e => setNewAppPrompt(e.target.value)}
@@ -4240,7 +4240,7 @@ ${olderText}
                         <p className="text-[9px] text-slate-400 mt-1">AI 将根据此指令生成该 App 内部的数据。</p>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-2">界面样板 (UI Style)</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase block mb-2">界面样板 (UI Style)</label>
                         <div className="grid grid-cols-2 gap-2">
                             {APP_LAYOUTS.map(l => {
                                 const active = newAppLayout === l.id;
@@ -4335,7 +4335,7 @@ ${olderText}
             <Modal isOpen={showRebindModal} title="改绑定" onClose={() => setShowRebindModal(false)}>
                 {selectedContact && (
                     <div className="space-y-3">
-                        <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                        <p className="text-xs text-slate-500 leading-relaxed">
                             甄别/绑定错了在这改。会保留这段对话、备注、了解和好感；改成真人会把对话同步进对方手机，原来错绑的角色那边会清掉。
                         </p>
                         {/* 转为虚构 */}
@@ -4351,7 +4351,7 @@ ${olderText}
                         </button>
                         {/* 绑定到真实角色 */}
                         <div>
-                            <div className="text-[10px] font-bold text-slate-400 uppercase mb-1.5">绑定到真实角色</div>
+                            <div className="text-xs font-bold text-slate-400 uppercase mb-1.5">绑定到真实角色</div>
                             <div className="max-h-64 overflow-y-auto space-y-1.5 no-scrollbar">
                                 {characters.filter(c => c.id !== targetChar?.id).length === 0 && (
                                     <p className="text-[11px] text-slate-400 px-1 py-2">神经链接里没有其它角色可绑。</p>
@@ -4365,7 +4365,7 @@ ${olderText}
                                             className={`w-full flex items-center gap-2.5 rounded-xl p-2.5 border text-left transition ${current ? 'border-pink-300 bg-pink-50' : 'border-slate-200 bg-slate-50 active:scale-[0.99]'}`}>
                                             <TokenImg value={rc.avatar} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" />
                                             <span className="text-[13px] font-semibold text-slate-700 flex-1 truncate">{rc.name}</span>
-                                            {current && <span className="text-[10px] font-bold text-pink-500 shrink-0">当前绑定</span>}
+                                            {current && <span className="text-xs font-bold text-pink-500 shrink-0">当前绑定</span>}
                                         </button>
                                     );
                                 })}

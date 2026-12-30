@@ -1954,7 +1954,7 @@ ${activeGroup ? buildGroupTopicContext(activeGroup, member.id) : ''}
                                 {filterCharactersByGroup(characters, characterGroups, memberGroupId).map(c => (
                                     <div key={c.id} onClick={() => toggleMemberSelection(c.id)} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${selectedMembers.has(c.id) ? 'border-violet-500 bg-violet-50 ring-1 ring-violet-500' : 'border-slate-100 bg-white hover:border-slate-300'}`}>
                                         <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover" />
-                                        <span className="text-[9px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
+                                        <span className="text-[10px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
                                     </div>
                                 ))}
                             </div>
@@ -2696,7 +2696,7 @@ ${activeGroup ? buildGroupTopicContext(activeGroup, member.id) : ''}
                                     return (
                                         <div key={mid} onClick={() => setPacketTargetId(mid)} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${packetTargetId === mid ? 'border-orange-500 bg-orange-50 ring-1 ring-orange-500' : 'border-slate-100 bg-white hover:border-slate-300'}`}>
                                             <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover" />
-                                            <span className="text-[9px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
+                                            <span className="text-[10px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
                                         </div>
                                     );
                                 })}

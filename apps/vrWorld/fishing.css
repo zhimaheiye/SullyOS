@@ -27,7 +27,7 @@
 .fishing-shell button:disabled{opacity:.35;cursor:not-allowed;}
 .fishing-shell .fish-input{width:100%;min-width:0;padding:10px 12px;border:1px solid #c8e0ea26;border-radius:9px;background:#0d1923;color:#e3edf0;outline:none;}
 .fish-action{display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:38px;padding:8px 13px;border-radius:9px;border:1px solid #c8e0ea2c;color:#e3edf0;background:#adcaca0c;}.fish-action.primary{background:#9bcec0;color:#132b2c;border-color:transparent;font-weight:600;}
-.fish-note{font-size:11px;color:#a8bcc6;line-height:1.7;}.fish-divider{border-top:1px solid #c8e0ea21;}.fish-reveal{animation:fishing-reveal .3s ease-out both;}
+.fish-note{font-size:12px;color:#a8bcc6;line-height:1.7;}.fish-divider{border-top:1px solid #c8e0ea21;}.fish-reveal{animation:fishing-reveal .3s ease-out both;}
 .fish-board-paper{background:#ded7c6;color:#343b3b;border-radius:3px 3px 12px 3px;box-shadow:0 3px 5px #0002;position:relative;padding:17px;}.fish-board-paper::before{content:'';position:absolute;top:7px;left:50%;width:4px;height:4px;border-radius:50%;background:#7e7766;box-shadow:0 1px 2px #0005;}.fish-board-paper button{color:#455c57;border-color:#657f7336;}.fish-board-paper .fish-note{color:#6c746d;}.fish-board-paper .fish-input{background:#ebe7dc;color:#353e3d;border-color:#7d8d7833;}
 @media(prefers-reduced-motion:reduce){.fish-art,.fish-art .fish-tail,.fish-reveal{animation:none!important;}}
 .fish-clay svg{width:90%;height:90%;filter:drop-shadow(0 3px 1px #0002)}

@@ -1218,12 +1218,12 @@ ${charPart}
                 <div className="space-y-3 text-sm text-slate-700 leading-relaxed max-h-[60vh] overflow-y-auto no-scrollbar pr-1">
                     {/* 顶部一行: 数据流向示意 */}
                     {archiveResult.summaryOrigin === 'palace_bullets' ? (
-                        <div className="rounded-xl bg-gradient-to-r from-emerald-50 to-purple-50 border border-emerald-200/60 px-3 py-2 text-[11px] text-slate-600">
+                        <div className="rounded-xl bg-gradient-to-r from-emerald-50 to-purple-50 border border-emerald-200/60 px-3 py-2 text-xs text-slate-600">
                             ✓ 这次归档同时进了 <b className="text-emerald-700">神经链接</b> 和 <b className="text-purple-700">记忆宫殿</b>,
                             两边拿的是 <b>同一组提取出来的内容</b> —— 这次提取出的几条记忆会一并存进神经链接。
                         </div>
                     ) : (
-                        <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 text-[11px] text-slate-600">
+                        <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 text-xs text-slate-600">
                             这次归档只进了 <b className="text-emerald-700">神经链接</b>, 用主 API 生成的散文式总结。原因看下面"记忆宫殿"那块。
                         </div>
                     )}
@@ -1231,7 +1231,7 @@ ${charPart}
                     {/* 神经链接 */}
                     <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 space-y-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-bold tracking-widest uppercase text-emerald-700">● 神经链接</span>
+                            <span className="text-xs font-bold tracking-widest uppercase text-emerald-700">● 神经链接</span>
                             <span className="text-[10px] text-emerald-600/70">写入 1 条 · 日期 {archiveResult.date}</span>
                             <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">mood={archiveResult.summaryOrigin === 'palace_bullets' ? 'diary_palace' : 'diary'}</span>
                         </div>
@@ -1253,7 +1253,7 @@ ${charPart}
                         : palaceStatus.tone === 'warn' ? 'border-amber-100 bg-amber-50/70'
                         : 'border-red-100 bg-red-50/70'
                     }`}>
-                        <div className={`text-[10px] font-bold tracking-widest uppercase ${
+                        <div className={`text-xs font-bold tracking-widest uppercase ${
                             palaceStatus.tone === 'on' ? 'text-purple-700'
                             : palaceStatus.tone === 'off' ? 'text-slate-500'
                             : palaceStatus.tone === 'warn' ? 'text-amber-700'
@@ -1267,15 +1267,15 @@ ${charPart}
                                 {palaceNodes.map((n, i) => (
                                     <div key={i} className="rounded-xl bg-white/80 border border-purple-100 px-3 py-2">
                                         <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">{getRoomLabel(n.room, userName)}</span>
+                                            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">{getRoomLabel(n.room, userName)}</span>
                                             <span className="text-[9px] font-mono text-purple-500/70">重要度 {n.importance}/10</span>
-                                            {n.mood && <span className="text-[9px] text-slate-400">· {n.mood}</span>}
+                                            {n.mood && <span className="text-[11px] text-slate-400">· {n.mood}</span>}
                                         </div>
                                         <p className="text-[12px] text-slate-700 leading-snug">{n.content}</p>
                                         {n.tags?.length > 0 && (
                                             <div className="flex flex-wrap gap-1 mt-1.5">
                                                 {n.tags.slice(0, 6).map((t, ti) => (
-                                                    <span key={ti} className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">#{t}</span>
+                                                    <span key={ti} className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">#{t}</span>
                                                 ))}
                                             </div>
                                         )}

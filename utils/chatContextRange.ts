@@ -1,6 +1,6 @@
 import type { CharacterProfile, Message } from '../types';
 import { DB } from './db';
-import { getReliableMemoryPalaceHighWaterMark } from './memoryPalace/highWaterMark';
+import { getReliableMemoryPalaceHighWaterMark, readMemoryPalaceHighWaterMark } from './memoryPalace/highWaterMark';
 
 export const CONTEXT_RANGE_POLICY_VERSION = 1;
 export const DEFAULT_MANUAL_CONTEXT_LIMIT = 500;
@@ -196,10 +196,18 @@ export const countMessagesFrom = (messages: Message[], messageId: number): numbe
 /** 所有 AI 入口共用的原文范围。UI 浏览、导出、记忆整理仍直接使用 DB。 */
 export const loadCharacterContextMessages = async (
     character: CharacterProfile | string,
+    { readOnly = false }: { readOnly?: boolean } = {},
 ): Promise<Message[]> => {
     const char = typeof character === 'string' ? await DB.getCharacter(character) : character;
     if (!char) return [];
-    return (await loadCharacterContextRange(char)).messages;
+    if (!readOnly) return (await loadCharacterContextRange(char)).messages;
+
+    const adaptive = resolveContextRangeMode(char) === 'adaptive';
+    const hwm = adaptive ? await readMemoryPalaceHighWaterMark(char.id) : 0;
+    const messages = adaptive
+        ? (await DB.getMessagesFromId(char.id, hwm + 1)).messages
+        : await DB.getRecentMessagesByCharId(char.id, clampManualContextLimit(char.contextLimit), true);
+    return computeContextRangeSnapshot(messages, char, hwm).messages;
 };
 
 /** 浏览界面只判断可见性，不加载聊天正文；沿用同一断点失效与范围规则。 */

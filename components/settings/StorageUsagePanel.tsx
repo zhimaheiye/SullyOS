@@ -238,7 +238,7 @@ const StorageUsagePanel: React.FC = () => {
                 </div>
             )}
 
-            <p className="text-[10px] text-slate-400 mb-3">
+            <p className="text-xs text-slate-400 mb-3">
                 {overview == null
                     ? '正在读取浏览器给出的用量…'
                     : !overview.supported
@@ -255,8 +255,8 @@ const StorageUsagePanel: React.FC = () => {
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                             persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
                         }`} />
-                        <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
-                        <span className={`text-[11px] font-bold ${
+                        <span className="text-xs font-bold text-slate-600">持久化许可</span>
+                        <span className={`text-xs font-bold ${
                             persisted === true ? 'text-emerald-600' : persisted === false ? 'text-amber-600' : 'text-slate-400'
                         }`}>
                             {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
@@ -273,7 +273,7 @@ const StorageUsagePanel: React.FC = () => {
                         </button>
                     )}
                 </div>
-                <p className="mt-1.5 text-[10px] text-slate-400 leading-relaxed">
+                <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
                     {persisted === true
                         ? '系统清理存储空间时不会动你的数据。'
                         : attempt === 'denied'
@@ -285,7 +285,7 @@ const StorageUsagePanel: React.FC = () => {
             {/* ── 优化资源存储（一次性迁移，幂等可重跑） ── */}
             <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-600">优化资源存储</span>
+                    <span className="text-xs font-bold text-slate-600">优化资源存储</span>
                     <button
                         type="button"
                         onClick={handleOptimize}
@@ -333,7 +333,7 @@ const StorageUsagePanel: React.FC = () => {
             <button
                 type="button"
                 onClick={handleToggle}
-                className="w-full flex items-center gap-1.5 text-[11px] font-bold text-slate-500 py-1 active:scale-[0.99] transition-all"
+                className="w-full flex items-center gap-1.5 text-xs font-bold text-slate-500 py-1 active:scale-[0.99] transition-all"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className={`w-3 h-3 text-slate-300 transition-transform ${expanded ? 'rotate-180' : ''}`}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
@@ -346,7 +346,7 @@ const StorageUsagePanel: React.FC = () => {
                     {computing ? (
                         <div className="flex items-center gap-2 px-1 py-3">
                             <span className="w-3 h-3 rounded-full border-2 border-slate-200 border-t-violet-400 animate-spin shrink-0" />
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-xs text-slate-400">
                                 {progress && progress.total > 0
                                     ? `计算中…（${progress.done}/${progress.total}）`
                                     : '计算中…'}
@@ -382,7 +382,7 @@ const StorageUsagePanel: React.FC = () => {
                             </div>
 
                             <div className="flex items-center justify-between gap-2">
-                                <p className="text-[10px] text-slate-300 leading-relaxed">
+                                <p className="text-xs text-slate-300 leading-relaxed">
                                     {[
                                         breakdown.categories.some(c => c.estimated) ? '标「约」的项目是抽样估算' : '',
                                         // 数据的原始大小比它实际占的地方大——浏览器落盘时会压一道。

@@ -1,4 +1,5 @@
 import { openDB } from './db';
+import type { EveChoices, EvePhase, EveStory } from './newYearEveStory';
 
 export const COURTYARD_STORE = 'new_year_courtyard';
 export const AREAS = ['门口', '厨房', '堂屋', '院子'] as const;
@@ -36,6 +37,109 @@ export interface CourtyardSession {
   dumplingRecords?: CourtyardDumpling[]; actions?: CourtyardAction[];
   peopleRevisions?: Record<string, Partial<Record<PersonField, number>>>;
   peopleUndo?: { actionId: string; changes: PersonChange[] };
+  /** Present only on the new, two-person story. Older courtyard sessions remain readable. */
+  eve?: EveProgress;
+}
+
+export interface EveProgress {
+  version: 1;
+  guestName: string;
+  step: number;
+  choices: EveChoices;
+  story: EveStory;
+  writeToken: string;
+  pending?: EvePhase;
+}
+export type EveSession = CourtyardSession & { eve: EveProgress };
+export const isEveSession = (session: CourtyardSession): session is EveSession => session.eve?.version === 1;
+
+export function newEveSession(id: string, guestId: string, guestName: string): EveSession {
+  return {
+    ...newCourtyardSession([guestId]), id, revision: 0,
+    eve: { version: 1, guestName, step: 0, choices: {}, story: { scopeKey: 'normal' }, writeToken: crypto.randomUUID() },
+  };
+}
+
+export async function readCourtyardSession(id: string): Promise<CourtyardSession | undefined> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(COURTYARD_STORE, 'readonly').objectStore(COURTYARD_STORE).get(id);
+    req.onsuccess = () => resolve(req.result as CourtyardSession | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export class EveSessionConflict extends Error {
+  constructor() { super('这场除夕的存档已在别处改变，请重新打开最新记录。'); }
+}
+
+/** Compare-and-save against the actual same-space row. A deleted guest cannot receive a new scene. */
+export async function saveEveSession(next: EveSession, expected: EveSession | undefined, signal?: AbortSignal): Promise<EveSession> {
+  if (next.eve.story.scopeKey !== 'normal' || (expected && next.eve.story.scopeKey !== expected.eve.story.scopeKey))
+    throw new Error('这场记录仅可重温。');
+  const db = await openDB();
+  if (signal?.aborted) throw new DOMException('已停止', 'AbortError');
+  const saved: EveSession = { ...next, revision: expected ? (expected.revision ?? 0) + 1 : 0, updatedAt: Date.now(),
+    eve: { ...next.eve, writeToken: crypto.randomUUID() } };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([COURTYARD_STORE, 'characters'], 'readwrite');
+    const store = tx.objectStore(COURTYARD_STORE);
+    let failure: unknown;
+    const abort = (error: unknown) => {
+      failure = error;
+      try { tx.abort(); } catch { /* The transaction may have already settled. */ }
+    };
+    const cancel = () => abort(new DOMException('已停止', 'AbortError'));
+    signal?.addEventListener('abort', cancel, { once: true });
+    tx.oncomplete = () => { signal?.removeEventListener('abort', cancel); resolve(saved); };
+    tx.onabort = () => { signal?.removeEventListener('abort', cancel); reject(failure || tx.error || new Error('活动存档失败')); };
+    tx.onerror = () => { failure ||= tx.error; };
+    if (signal?.aborted) { cancel(); return; }
+    const read = store.get(saved.id);
+    read.onsuccess = () => {
+      const actual = read.result as CourtyardSession | undefined;
+      if (expected ? !actual || !isEveSession(actual) || actual.eve.writeToken !== expected.eve.writeToken
+        || actual.revision !== expected.revision || actual.participants[0] !== expected.participants[0] : !!actual) {
+        abort(new EveSessionConflict()); return;
+      }
+      if (saved.participants.length !== 1 || (expected && saved.participants[0] !== expected.participants[0])) {
+        abort(new Error('本场参加者已经改变')); return;
+      }
+      const guest = tx.objectStore('characters').get(saved.participants[0]);
+      guest.onsuccess = () => {
+        if (!guest.result) { abort(new Error('原来的来宾已不可用，已保存的场景仍可重温。')); return; }
+if (signal?.aborted) { cancel(); return; }
+const request = store.put(saved);
+request.onerror = () => { failure = request.error; };
+      };
+      guest.onerror = () => { failure = guest.error; };
+    };
+    read.onerror = () => { failure = read.error; };
+  });
+}
+
+/** Deleting from the lobby also confirms that the displayed record has not changed in another window. */
+export async function deleteDisplayedCourtyardSession(expected: CourtyardSession): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(COURTYARD_STORE, 'readwrite'), store = tx.objectStore(COURTYARD_STORE);
+    let failure: unknown;
+    const req = store.get(expected.id);
+    req.onsuccess = () => {
+      const actual = req.result as CourtyardSession | undefined;
+      if (!actual) return;
+      if (actual.revision !== expected.revision || actual.updatedAt !== expected.updatedAt
+        || actual.eve?.writeToken !== expected.eve?.writeToken) {
+        failure = new EveSessionConflict(); tx.abort(); return;
+      }
+      const remove = store.delete(expected.id);
+      remove.onerror = () => { failure = remove.error; };
+    };
+    req.onerror = () => { failure = req.error; };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(failure || tx.error || new Error('活动记录删除失败'));
+    tx.onerror = () => { failure ||= tx.error; };
+  });
 }
 
 export function personRevision(session: CourtyardSession, id: string, field: PersonField): number {

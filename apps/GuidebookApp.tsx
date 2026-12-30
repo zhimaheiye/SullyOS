@@ -284,7 +284,7 @@ const RoundDisplay: React.FC<{
             <Card className="p-3 space-y-2.5">
                 {/* Round header — tap to toggle expand */}
                 <button className="w-full flex items-center gap-2" onClick={() => setExpanded(e => !e)}>
-                    <div className="w-6 h-6 rounded-lg flex items-center justify-center text-[10px] text-white font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
+                    <div className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] text-white font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
                         {round.roundNumber}
                     </div>
                     <div className="h-px flex-1" style={{ background: 'rgba(200,185,190,0.25)' }} />
@@ -299,7 +299,7 @@ const RoundDisplay: React.FC<{
                 {/* GM Narration — always visible */}
                 <div className="rounded-lg px-2.5 py-1.5" style={{ background: 'rgba(235,232,238,0.6)', border: '1px solid rgba(180,175,195,0.2)' }}>
                     <span className="text-[9px] font-bold mr-1" style={{ color: '#7a7590' }}>GM</span>
-                    <span className="text-[11px]" style={{ color: '#5a5570' }}>{round.gmNarration}</span>
+                    <span className="text-xs" style={{ color: '#5a5570' }}>{round.gmNarration}</span>
                 </div>
 
                 {/* Collapsed summary: chosen option + reaction */}
@@ -319,7 +319,7 @@ const RoundDisplay: React.FC<{
                             <span className="text-[9px] text-white px-1.5 py-0.5 rounded-full font-bold shrink-0" style={{ background: '#b8909a' }}>
                                 <ArrowLeft size={10} className="inline" /> {charName}
                             </span>
-                            <span className={`text-[10px] font-mono font-bold shrink-0 ${(chosen?.affinity || 0) >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>
+                            <span className={`text-[11px] font-mono font-bold shrink-0 ${(chosen?.affinity || 0) >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>
                                 {(chosen?.affinity || 0) >= 0 ? '+' : ''}{chosen?.affinity}
                             </span>
                         </div>
@@ -356,7 +356,7 @@ const RoundDisplay: React.FC<{
                                             <ArrowLeft size={10} className="inline" /> {charName}
                                         </span>
                                     )}
-                                    <span className={`text-[10px] font-mono font-bold shrink-0 ${opt.affinity >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>
+                                    <span className={`text-[11px] font-mono font-bold shrink-0 ${opt.affinity >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>
                                         {opt.affinity >= 0 ? '+' : ''}{opt.affinity}
                                     </span>
                                 </div>
@@ -366,7 +366,7 @@ const RoundDisplay: React.FC<{
                         {/* Inner Thought (now includes prediction) */}
                         <div className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(230,225,238,0.5)', border: '1px solid rgba(185,175,200,0.25)' }}>
                             <div className="text-[9px] font-bold mb-0.5" style={{ color: '#8a80a0' }}>内心 OS &amp; 预判</div>
-                            <div className="text-[11px] italic leading-relaxed" style={{ color: '#6a6080' }}>{round.charInnerThought}</div>
+                            <div className="text-xs italic leading-relaxed" style={{ color: '#6a6080' }}>{round.charInnerThought}</div>
                         </div>
 
                         {/* Score bar */}
@@ -1513,7 +1513,7 @@ const GuidebookApp: React.FC = () => {
                                         { label: '自由想象', icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f52e.png', value: '' },
                                     ].map(preset => (
                                         <button key={preset.label} onClick={() => { trackEvent('选择幻想场景预设', { preset: preset.label }); setScenarioHint(preset.value); }}
-                                            className="py-2 px-1 rounded-xl text-[10px] transition-all active:scale-90 text-center leading-tight"
+                                            className="py-2 px-1 rounded-xl text-xs transition-all active:scale-90 text-center leading-tight"
                                             style={scenarioHint === preset.value && preset.value ? {
                                                 background: 'linear-gradient(135deg, #c9a0a0, #b88a8a)',
                                                 color: 'white',
@@ -1725,7 +1725,7 @@ const GuidebookApp: React.FC = () => {
                                     <span className="flex-1 text-left text-xs leading-relaxed truncate" style={{ color: optionTexts[i] ? '#5a4a50' : 'rgba(160,140,145,0.5)' }}>
                                         {optionTexts[i] || `${charName}的行为${String.fromCharCode(65 + i)}...`}
                                     </span>
-                                    <span className="text-[10px] font-bold shrink-0 px-1.5 py-0.5 rounded-lg" style={{ color: optionScores[i] >= 0 ? '#7a5a5e' : '#5a5a7a', background: optionScores[i] >= 0 ? 'rgba(200,170,175,0.2)' : 'rgba(170,170,200,0.2)' }}>
+                                    <span className="text-[11px] font-bold shrink-0 px-1.5 py-0.5 rounded-lg" style={{ color: optionScores[i] >= 0 ? '#7a5a5e' : '#5a5a7a', background: optionScores[i] >= 0 ? 'rgba(200,170,175,0.2)' : 'rgba(170,170,200,0.2)' }}>
                                         {optionScores[i] >= 0 ? '+' : ''}{optionScores[i]}
                                     </span>
                                     <span className="text-[10px] shrink-0" style={{ color: 'rgba(160,140,145,0.5)' }}><PencilSimple size={12} /></span>
@@ -1735,7 +1735,7 @@ const GuidebookApp: React.FC = () => {
                             {/* Direction hint for GM */}
                             <input type="text" value={nextDirectionHint} onChange={e => setNextDirectionHint(e.target.value)}
                                 placeholder="接下来对GM的剧情方向指导 (选填)"
-                                className="w-full rounded-xl px-3 py-2 text-[11px] focus:outline-none"
+                                className="w-full rounded-xl px-3 py-2 text-xs focus:outline-none"
                                 style={{ background: 'rgba(255,255,255,0.5)', border: '1px dashed rgba(200,185,190,0.3)', color: '#5a4a50' }} />
 
                             <div className="flex gap-2">

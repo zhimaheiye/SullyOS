@@ -25,6 +25,7 @@
 - [`real-places-character-schedule.md`](./real-places-character-schedule.md)：默认关闭、设备地图配置与隐私过滤的角色地点日程。
 
 - [`launcher-folder.md`](./launcher-folder.md)：普通/动森桌面的收纳文件夹、可保留的空位、拖入/拖出、批量整理与主题备份。
+- [来我家过年](./new-year-dumpling-courtyard.md) 记录七段除夕活动、分幕生成和老存档重温。
 - [`html-format-repair.md`](./html-format-repair.md)：私聊历史裸 HTML 的手动本地修复、严格完整性校验、有序复合消息与原子改写。
 
 - [`persona-sim.md`](./persona-sim.md)：查手机 Persona Simulation / 生活记录；演出生成上下文、脚本持久化与回忆写回，以及生活噪音/随机变奏去模板化的产品边界和 fork 专属 Prompt 修复。

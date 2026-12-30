@@ -3463,8 +3463,8 @@ ${sentencePlan}`;
                             className={`rounded-xl border px-2 py-2 text-left transition active:scale-[.98] ${active ? 'bg-white/12 text-white' : 'border-white/8 bg-white/[.025] text-white/42'}`}
                             style={active ? { borderColor: `${accentColor}77` } : undefined}
                           >
-                            <span className="block text-[10px] font-medium">{option.label}</span>
-                            <span className="mt-0.5 block text-[8px] opacity-55">{option.detail}</span>
+                            <span className="block text-xs font-medium">{option.label}</span>
+                            <span className="mt-0.5 block text-[11px] opacity-55">{option.detail}</span>
                           </button>
                         );
                       })}
@@ -3532,7 +3532,7 @@ ${sentencePlan}`;
                             ? { borderColor: `${accentColor}88`, background: `${accentColor}1f`, boxShadow: `inset 0 0 12px ${accentColor}16` }
                             : undefined}
                         >
-                          <span className="block text-[11px] font-medium text-white/80">{option.label}</span>
+                          <span className="block text-xs font-medium text-white/80">{option.label}</span>
                           <span className="mt-0.5 block text-[8px] text-white/30">{option.detail}</span>
                         </button>
                       );
@@ -4015,7 +4015,7 @@ ${sentencePlan}`;
             {latestCallBubble?.role === 'user' ? '你' : selectedChar?.name?.[0] || '角'}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="mb-1 flex items-center gap-1.5 text-[8px] font-semibold tracking-[0.15em]" style={{ color: `${accentColor}dd` }}>
+            <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.15em]" style={{ color: `${accentColor}dd` }}>
               {latestCallBubble?.role === 'user' ? '你刚刚说' : displayCallState === 'thinking' ? '正在想怎么回答' : `${selectedChar?.name || '对方'} · LIVE`}
               {waveActive && <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: accentColor }} />}
             </div>
@@ -4107,7 +4107,7 @@ ${sentencePlan}`;
                 const cleanVoice = stripTtsMarkupForDisplay(voiceText, apiConfig);
                 return <>
                   {bubble.thinkingChain && (
-                    <details className="group mb-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-2 text-[11px] text-white/55">
+                    <details className="group mb-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-2 text-xs text-white/55">
                       <summary className="cursor-pointer list-none select-none text-[10px] tracking-[0.16em] text-white/45 before:mr-1 before:content-['＋'] group-open:before:content-['－']">心象</summary>
                       <div className="mt-2 whitespace-pre-wrap border-t border-white/8 pt-2 leading-relaxed text-white/60">{bubble.thinkingChain}</div>
                     </details>
@@ -4311,7 +4311,7 @@ ${sentencePlan}`;
                 </button>
               ))}
             </div>
-            {voiceLang === 'yue' && <p className="text-[10px] text-amber-300/70">{CANTONESE_VOICE_SUPPORT_NOTE}</p>}
+            {voiceLang === 'yue' && <p className="text-xs text-amber-300/70">{CANTONESE_VOICE_SUPPORT_NOTE}</p>}
           </div>
         </div>
       )}

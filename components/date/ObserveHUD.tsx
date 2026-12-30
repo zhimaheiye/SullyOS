@@ -239,7 +239,7 @@ const ObserveRow: React.FC<{ theme: Theme; glyph: string; en: string; cn: string
         <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
                 <span className={`text-[8px] font-bold tracking-[0.25em] ${theme.enClass}`}>{en}</span>
-                <span className={`text-[9px] ${theme.cnClass}`}>{cn}</span>
+                <span className={`text-[11px] ${theme.cnClass}`}>{cn}</span>
             </div>
             <p className={`text-[12px] leading-snug tracking-wide whitespace-pre-wrap break-words ${theme.valueClass}`}>{value}</p>
         </div>
@@ -361,7 +361,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                                     <div className="flex items-center gap-2 mb-1">
                                         <span className={`text-base leading-none ${theme.glyphClass}`}>{r.glyph}</span>
                                         <span className={`text-[9px] font-bold tracking-[0.3em] ${theme.enClass}`}>{r.en}</span>
-                                        <span className={`text-[10px] ${theme.cnClass}`}>{r.cn}</span>
+                                        <span className={`text-[11px] ${theme.cnClass}`}>{r.cn}</span>
                                     </div>
                                     <p className={`text-[14px] leading-relaxed tracking-wide whitespace-pre-wrap break-words pl-6 ${theme.valueClass}`}>{r.value}</p>
                                 </div>

@@ -273,7 +273,7 @@ const TogetherHeader: React.FC<{
         </div>
         <TinyAvatar avatar={main?.avatar} name={main?.name || ''} size={30} ring={C.sakura} />
         {extraCount > 0 && (
-          <span className="ml-0.5 text-[9px] px-1.5 py-0.5 rounded-full"
+          <span className="ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full"
             style={{ background: `${C.lavender}33`, color: C.primary, border: `1px solid ${C.lavender}55` }}>
             +{extraCount}
           </span>
@@ -363,12 +363,12 @@ export const MiniPlayer: React.FC<{
       <div className="flex-1 min-w-0 text-left">
         <div className="text-xs font-normal truncate" style={{ color: C.text }}>{name}</div>
         {regenStatus ? (
-          <div className="flex items-center gap-1 text-[10px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
+          <div className="flex items-center gap-1 text-[11px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
             <span>● 重录中 ·</span>
             <span className="truncate" style={{ color: C.muted }}>{regenStatus}</span>
           </div>
         ) : (
-          <div className="text-[10px] truncate" style={{ color: C.muted }}>{artists}</div>
+          <div className="text-[11px] truncate" style={{ color: C.muted }}>{artists}</div>
         )}
       </div>
       <div className="flex items-center gap-1">
@@ -383,7 +383,7 @@ export const MiniPlayer: React.FC<{
     </div>
     {/* 同款歌单提示 */}
     {(!companions || companions.length === 0) && charsWithSong && charsWithSong.length > 0 && (
-      <div className="mt-1.5 text-[9px] italic truncate" style={{ color: C.muted }}>
+      <div className="mt-1.5 text-xs italic truncate" style={{ color: C.muted }}>
         🎵 {charsWithSong[0].name} 的《{charsWithSong[0].playlistTitle}》里也有
         {charsWithSong.length > 1 && ` · 还有 ${charsWithSong.length - 1} 位`}
       </div>
@@ -449,7 +449,7 @@ export const VinylDisc: React.FC<{
 
     {/* 比特率徽章 (chip) */}
     {bitrate && (
-      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[9px] tracking-[0.2em] shizuku-glass-strong"
+      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[10px] tracking-[0.2em] shizuku-glass-strong"
         style={{
           color: C.primary,
           fontFamily: `'Space Grotesk', 'SF Mono', monospace`,
@@ -503,7 +503,7 @@ export const SubActions: React.FC<{
       className="flex flex-col items-center gap-1 transition-opacity active:scale-95"
       style={{ opacity: active ? 1 : 0.5 }}>
       <div className="flex items-center justify-center w-8 h-8">{icon}</div>
-      <span className="text-[8px] uppercase tracking-[0.15em]"
+      <span className="text-[10px] uppercase tracking-[0.15em]"
         style={{ color: C.primary, fontFamily: `'Space Grotesk', 'SF Mono', monospace` }}>{label}</span>
     </button>
   );
@@ -604,8 +604,8 @@ export const GlassProgress: React.FC<{
         </div>
       </div>
       <div className="flex justify-between mt-1.5 px-0.5">
-        <span className="text-[9px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(progress)}</span>
-        <span className="text-[9px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(duration)}</span>
+        <span className="text-[11px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(progress)}</span>
+        <span className="text-[11px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(duration)}</span>
       </div>
     </div>
   );

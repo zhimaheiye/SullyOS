@@ -120,7 +120,7 @@ const PerCharAvatarPicker: React.FC = () => {
                 </span>
                 <h2 className="text-sm font-bold text-slate-700">在 TA 面前的我</h2>
             </div>
-            <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">
+            <p className="text-xs text-slate-400 mb-3 leading-relaxed">
                 选择角色，设置在 TA 面前使用的头像、称呼、外貌与补充设定。留空沿用个人档案，经历与记忆继续保留。
             </p>
 
@@ -200,7 +200,7 @@ const PerCharAvatarPicker: React.FC = () => {
                         <div className="flex items-start justify-between mb-3">
                             <div>
                                 <div className="text-sm font-bold text-slate-800">在 {editingChar.name} 面前的我</div>
-                                <div className="mt-0.5 text-[10px] text-slate-400">专属头像用于私聊；群聊头像沿用整体设置。</div>
+                                <div className="mt-0.5 text-xs text-slate-400">专属头像用于私聊；群聊头像沿用整体设置。</div>
                             </div>
                             <button aria-label="关闭在 TA 面前的我" onClick={() => setEditingId(null)} className="px-2 text-xl leading-none text-slate-400 hover:text-slate-600">×</button>
                         </div>
@@ -208,12 +208,12 @@ const PerCharAvatarPicker: React.FC = () => {
                         <div className="flex items-center justify-center gap-5 mb-4">
                             <div className="flex flex-col items-center gap-1">
                                 <TokenImg value={editingChar.avatar} className="w-16 h-16 rounded-full object-cover bg-slate-100" alt="" />
-                                <span className="text-[10px] text-slate-400">{editingChar.name}</span>
+                                <span className="text-[11px] text-slate-400">{editingChar.name}</span>
                             </div>
                             <span className="text-slate-300 text-lg">×</span>
                             <div className="flex flex-col items-center gap-1">
                                 <TokenImg value={editingOverride || userProfile.avatar} className={`w-16 h-16 rounded-full object-cover bg-slate-100 ${editingOverride ? 'ring-2 ring-primary' : 'ring-2 ring-slate-200'}`} alt="" />
-                                <span className="text-[10px] text-slate-400">{editingOverride ? '已单独设置' : '整体头像（默认）'}</span>
+                                <span className="text-[11px] text-slate-400">{editingOverride ? '已单独设置' : '整体头像（默认）'}</span>
                             </div>
                         </div>
 
@@ -228,7 +228,7 @@ const PerCharAvatarPicker: React.FC = () => {
                                 />
                                 <button onClick={applyUrl} className="shrink-0 rounded-xl bg-primary px-3 py-2 text-[11px] font-bold text-white active:scale-95 transition-transform">使用</button>
                             </div>
-                            <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
+                            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
                                 推荐链接：不占本地空间，备份更小更快；「纯文字备份」也只有链接能把图带走（本地上传的图会被剥掉）。
                             </p>
                         </div>

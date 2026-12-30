@@ -186,7 +186,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
               }}>
               <img src={config.customSprite} alt="uploaded" className="w-full h-full object-contain" style={{ imageRendering: 'pixelated' }} draggable={false} />
             </div>
-            <span className="text-[10px] text-emerald-400 font-medium">已导入自定义像素小人</span>
+            <span className="text-xs text-emerald-400 font-medium">已导入自定义像素小人</span>
             <div className="flex gap-2">
               <button onClick={() => uploadRef.current?.click()}
                 className="text-[10px] text-slate-400 hover:text-slate-200 underline">
@@ -214,11 +214,11 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
             />
             <div className="flex items-center gap-2 flex-wrap justify-center">
               <button onClick={() => setIsEraser(false)}
-                className={`px-2 py-1 rounded text-[10px] font-bold ${!isEraser ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
+                className={`px-2 py-1 rounded text-xs font-bold ${!isEraser ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
                 画笔
               </button>
               <button onClick={() => setIsEraser(true)}
-                className={`px-2 py-1 rounded text-[10px] font-bold ${isEraser ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
+                className={`px-2 py-1 rounded text-xs font-bold ${isEraser ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
                 橡皮
               </button>
               <label className="relative w-6 h-6 rounded border border-slate-500 overflow-hidden cursor-pointer"
@@ -242,7 +242,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
               }}>
               {previewUri
                 ? <img src={previewUri} alt="preview" className="w-full h-full object-contain" style={{ imageRendering: 'pixelated' }} draggable={false} />
-                : <span className="text-[10px] text-slate-500">加载中…</span>}
+                : <span className="text-[11px] text-slate-500">加载中…</span>}
               {generating && previewUri && (
                 <span className="absolute top-1 right-1 text-[9px] text-slate-500">…</span>
               )}
@@ -265,7 +265,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
           </div>
         )}
         {uploadError && (
-          <span className="text-[10px] text-red-400">上传失败：{uploadError}</span>
+          <span className="text-xs text-red-400">上传失败：{uploadError}</span>
         )}
         <input ref={uploadRef} type="file" accept="image/png,image/webp,image/jpeg,image/gif" className="hidden"
           onChange={e => { if (e.target.files?.[0]) { handleUploadSprite(e.target.files[0]); e.target.value = ''; } }} />
@@ -327,7 +327,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div>
-    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block">{title}</span>
+    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5 block">{title}</span>
     {children}
   </div>
 );
@@ -340,7 +340,7 @@ const StylePicker: React.FC<{
   <div className="flex gap-1 flex-wrap">
     {items.map(it => (
       <button key={it.value} onClick={() => onSelect(it.value)}
-        className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
+        className={`px-2 py-1 rounded-lg text-xs font-bold transition-all ${
           selected === it.value ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'
         }`}>
         {it.label}

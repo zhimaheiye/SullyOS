@@ -124,12 +124,12 @@ const LifeSimSettingsPanel: React.FC<{
 
                 <div className="overflow-y-auto overflow-x-hidden no-scrollbar flex-1" style={{ padding: 10 }}>
                     <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: 10 }}>
-                        <p style={{ fontSize: 10, color: '#6a6181', lineHeight: 1.6 }}>
+                        <p style={{ fontSize: 12, color: '#6a6181', lineHeight: 1.6 }}>
                             这里可以分别控制这局 LifeSim 允许哪些角色参与，以及是否给 LifeSim 单独指定一套 API。
                         </p>
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#6f6780', marginBottom: 6, letterSpacing: '0.04em' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#6f6780', marginBottom: 6, letterSpacing: '0.04em' }}>
                         参与角色
                     </div>
 
@@ -166,7 +166,7 @@ const LifeSimSettingsPanel: React.FC<{
                                 >
                                     <TokenImg value={char.avatar} alt={char.name} style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#504a61' }}>{char.name}</div>
+                                        <div style={{ fontSize: 12, fontWeight: 700, color: '#504a61' }}>{char.name}</div>
                                         <div style={{ fontSize: 9, color: '#8b8499', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
                                             {char.description || '暂无描述'}
                                         </div>

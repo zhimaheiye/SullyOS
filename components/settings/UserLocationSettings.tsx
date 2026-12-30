@@ -73,7 +73,7 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
                 <details><summary className="cursor-pointer py-2 text-[11px] text-sky-700">查看完整位置提示词</summary><pre className="whitespace-pre-wrap break-words text-xs leading-6 text-slate-600">{previewText.trim()}</pre></details>
             </> : <p className="text-xs leading-6 text-slate-500">{value.enabled ? '点击预览，查看这次会发给角色的位置。' : '开启真实定位后，可以查看位置预览。'}</p>}
             <button disabled={busy || !value.enabled} onClick={() => void preview()} className="min-h-11 w-full rounded-xl bg-sky-700 px-3 text-xs font-bold text-white disabled:opacity-40">{busy ? '正在定位…' : '定位并预览'}</button>
-            <p className="text-[11px] text-slate-500">预览会先保存当前设置。</p>
+            <p className="text-xs text-slate-500">预览会先保存当前设置。</p>
         </div>
         </>}
         {page === 'characters' && <CharacterLocationAudience characters={characters} value={value.characterIds} onChange={characterIds=>onChange({...value,characterIds})}/>}

@@ -533,17 +533,17 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
           </p>
           {model?.format === 'live2d' && modelError && !modelMissing ? (
             <div className={`${companionMode ? 'mt-4' : 'mt-2.5'} flex items-center gap-2`}>
-              <button onClick={retryLive2D} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-[11px] font-medium text-white transition active:scale-95">
+              <button onClick={retryLive2D} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-medium text-white transition active:scale-95">
                 <ArrowClockwise size={15} weight="bold" /> 重新加载模型
               </button>
               <button onClick={onChooseModel} className="px-2 py-2 text-[10px] text-white/40">重新导入</button>
             </div>
           ) : onChooseLive2DFolder ? (
             <div className={`${companionMode ? 'mt-4' : 'mt-2.5'} grid w-full max-w-[18rem] grid-cols-1 gap-2 sm:grid-cols-2`}>
-              <button onClick={onChooseModel} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[11px] font-medium text-white transition active:scale-95">
+              <button onClick={onChooseModel} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-xs font-medium text-white transition active:scale-95">
                 <FileZip size={15} weight="bold" /> VRM / L2D ZIP
               </button>
-              <button onClick={onChooseLive2DFolder} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[11px] font-medium text-white transition active:scale-95">
+              <button onClick={onChooseLive2DFolder} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-xs font-medium text-white transition active:scale-95">
                 <FolderOpen size={15} weight="bold" /> L2D 整个文件夹
               </button>
               <p className="col-span-full text-[9px] leading-relaxed text-white/35">文件夹导入要选择包含 model3.json 的整个文件夹，不要只点 model3.json。</p>
@@ -587,16 +587,16 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
 
       {!companionMode && <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-full border border-white/10 bg-black/35 px-3 py-1.5 backdrop-blur-md">
         <span className={`h-1.5 w-1.5 rounded-full ${motionState === 'speaking' ? 'animate-pulse' : ''}`} style={{ background: accentColor, boxShadow: `0 0 8px ${accentColor}` }} />
-        <span className="text-[10px] tracking-[0.14em] text-white/65">{stateLabel(motionState)}</span>
+        <span className="text-[11px] tracking-[0.14em] text-white/65">{stateLabel(motionState)}</span>
       </div>}
 
       {!companionMode && hasRenderableModel && !modelLoading && calibratingFace && (
         <div className="absolute inset-x-3 top-12 z-40 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 backdrop-blur-md">
-          <div className="text-[10px] leading-relaxed text-amber-100/90">
+          <div className="text-xs leading-relaxed text-amber-100/90">
             锚定脸部：拖动 / 缩放，把<b>脸</b>摆到画面中心的理想特写位置，之后 AI 拉近镜头都会精确落到这里。
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
-            <button onClick={() => endFaceCalibration(true)} className="rounded-full bg-amber-300/25 border border-amber-200/40 px-3 py-1 text-[10px] font-medium text-amber-50 active:scale-95">
+            <button onClick={() => endFaceCalibration(true)} className="rounded-full bg-amber-300/25 border border-amber-200/40 px-3 py-1 text-xs font-medium text-amber-50 active:scale-95">
               保存锚点
             </button>
             <button onClick={() => endFaceCalibration(false)} className="rounded-full border border-white/15 px-3 py-1 text-[10px] text-white/60 active:scale-95">
@@ -626,7 +626,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
             <div className="sully-stage-dark mt-2 w-[13.5rem] overflow-hidden rounded-2xl border border-white/10 bg-[#090a10]/90 px-3 py-2.5 text-white shadow-2xl backdrop-blur-xl">
               <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
                 <div>
-                  <div className="text-[10px] font-medium text-white/75">舞台工具</div>
+                  <div className="text-xs font-medium text-white/75">舞台工具</div>
                   <div className="mt-0.5 max-w-[10rem] truncate text-[8px] text-white/28">{model?.fileName}</div>
                 </div>
                 <span className="text-[8px] text-white/25">直接拖动角色可调构图</span>
@@ -636,7 +636,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                 {onConfigureBackground && (
                   <button
                     onClick={() => { setStageToolsOpen(false); onConfigureBackground(); }}
-                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
+                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-xs text-white/62 active:text-white"
                   >
                     <ImageSquare size={14} weight="fill" className="text-white/35" />
                     <span className="flex-1">更换舞台背景</span>
@@ -645,7 +645,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                 {!staticAvatarActive && (
                   <button
                     onClick={() => { setStageToolsOpen(false); beginFaceCalibration(); }}
-                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
+                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-xs text-white/62 active:text-white"
                   >
                     <span className={`flex w-3.5 justify-center text-xs ${model?.faceFraming ? 'text-amber-200' : 'text-white/35'}`}>◎</span>
                     <span className="flex-1">{model?.faceFraming ? '重新锚定脸部' : '锚定脸部特写'}</span>
@@ -655,7 +655,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                 {!staticAvatarActive && framingAdjusted && (
                   <button
                     onClick={() => { resetFraming(); setStageToolsOpen(false); }}
-                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
+                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-xs text-white/62 active:text-white"
                   >
                     <ArrowsOutCardinal size={14} weight="bold" className="text-white/35" />
                     <span className="flex-1">恢复默认构图</span>
@@ -664,7 +664,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                 {model?.format === 'live2d' && onConfigureActions && (
                   <button
                     onClick={() => { setStageToolsOpen(false); onConfigureActions(); }}
-                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
+                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-xs text-white/62 active:text-white"
                   >
                     <SlidersHorizontal size={14} weight="bold" className="text-white/35" />
                     <span className="flex-1">动作与参数</span>
@@ -675,7 +675,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                   <button
                     onClick={() => { toggleActionChips(); setStageToolsOpen(false); }}
                     data-live2d-chips-toggle
-                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
+                    className="flex w-full items-center gap-2.5 py-2.5 text-left text-xs text-white/62 active:text-white"
                   >
                     <Play size={13} weight="fill" className="text-white/35" />
                     <span className="flex-1">{actionChipsOpen ? '收起手动动作' : '展开手动动作'}</span>
@@ -684,7 +684,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                 )}
                 <button
                   onClick={() => { setStageToolsOpen(false); onChooseModel(); }}
-                  className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
+                  className="flex w-full items-center gap-2.5 py-2.5 text-left text-xs text-white/62 active:text-white"
                 >
                   <UploadSimple size={14} weight="bold" className="text-white/35" />
                   <span className="flex-1">更换角色形象</span>
@@ -710,7 +710,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                 key={action.id}
                 data-live2d-manual-action={action.id}
                 onClick={() => setManualAction({ id: action.id, nonce: Date.now() + Math.random() })}
-                className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[9px] text-white/65 backdrop-blur-md transition active:scale-95"
+                className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-xs text-white/65 backdrop-blur-md transition active:scale-95"
                 title={`${action.permission === 'ai' ? 'AI 可用 / ' : '仅手动 / '}${action.kind === 'motion' ? '动作' : action.kind === 'params' ? '参数动作' : '表情'}`}
               >
                 <Play size={9} weight="fill" /> {action.name}

@@ -17,7 +17,7 @@ const OptionButton: React.FC<{ active: boolean; label: string; desc?: string; on
     <button onClick={onClick}
         className={`px-3 py-2 text-[11px] font-bold rounded-xl border transition-all active:scale-95 ${active ? 'bg-primary/10 text-primary border-primary/30 ring-1 ring-primary/20' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
         <div>{label}</div>
-        {desc && <div className="text-[9px] font-normal mt-0.5 opacity-70">{desc}</div>}
+        {desc && <div className="text-xs font-normal mt-0.5 opacity-70">{desc}</div>}
     </button>
 );
 
@@ -32,7 +32,7 @@ export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => {
                     ))}
                 </div>
                 {(value.chatAvatarVisibility || 'both') !== 'both' && (
-                    <label className="flex items-center gap-2 mt-2 text-[11px] text-slate-500">
+                    <label className="flex items-center gap-2 mt-2 text-xs text-slate-500">
                         <input type="checkbox" checked={!!value.chatSnapToEdge} onChange={(e) => onChange({ chatSnapToEdge: e.target.checked })} className="accent-current" />
                         隐藏的一侧气泡贴边（收回头像空位）
                     </label>

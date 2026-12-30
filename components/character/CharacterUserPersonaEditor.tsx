@@ -7,6 +7,6 @@ export default function CharacterUserPersonaEditor({ value = {}, onChange }: { v
         {([['name', '名字 / 称呼'], ['appearance', '外貌'], ['supplement', '补充设定']] as const).map(([key, label]) => <label key={key} className="block text-xs text-slate-500 my-2">{label}
             <textarea value={value[key] || ''} onChange={e => onChange({ ...value, [key]: e.target.value })} rows={key === 'name' ? 1 : 3} className="block w-full rounded-lg bg-slate-50 mt-1 p-2 text-slate-800" />
         </label>)}
-        <p className="text-[10px] text-slate-400 mt-3">修改自动保存，仅对当前角色生效。</p>
+        <p className="text-xs text-slate-400 mt-3">修改自动保存，仅对当前角色生效。</p>
     </section>;
 }

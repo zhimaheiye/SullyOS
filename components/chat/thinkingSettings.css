@@ -7,7 +7,7 @@
 .thinking-settings-content section { padding: 16px 0; border-bottom: 1px solid #f0eef3; }
 .thinking-setting-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .thinking-settings-panel h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.thinking-settings-panel p { font-size: 11px; line-height: 1.7; margin: 5px 0 0; overflow-wrap: anywhere; }
+.thinking-settings-panel p { font-size: 12px; line-height: 1.7; margin: 5px 0 0; overflow-wrap: anywhere; }
 .thinking-settings-panel .thinking-setting-hint { color: #92909b; font-size: 10.5px; }
 .thinking-settings-panel .thinking-switch { position: relative; flex: none; width: 34px; height: 21px; min-height: 21px; padding: 0; border-radius: 20px; background: #e5e3eb; }
 .thinking-settings-panel .thinking-switch[aria-checked=true] { background: #8c76a5; }
@@ -27,7 +27,7 @@
 .thinking-api-advanced[open] > summary::before, .thinking-help[open] > summary::before { transform: rotate(90deg); }
 .thinking-help { padding: 6px 0; }
 .thinking-help p { color: #85808b; }
-.thinking-help h4 { font-size: 11px; margin: 16px 0 5px; color: #6f647b; }
+.thinking-help h4 { font-size: 12px; margin: 16px 0 5px; color: #6f647b; }
 .thinking-settings-panel .thinking-settings-error { color: #b15353; }
 .thinking-settings-panel :focus-visible { outline: 2px solid #ad9bc2; outline-offset: 3px; }
 @media (min-width: 640px) { .thinking-settings-overlay { align-items: center; } .thinking-settings-panel { border-radius: 20px; } }

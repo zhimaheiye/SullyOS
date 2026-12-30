@@ -143,12 +143,12 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
             </div>
 
             {action.headline && (
-                <p style={{ fontSize: 11, fontWeight: 700, color: '#3f3846', lineHeight: 1.35, marginTop: 4, overflowWrap: 'anywhere' }}>
+                <p style={{ fontSize: 12, fontWeight: 700, color: '#3f3846', lineHeight: 1.35, marginTop: 4, overflowWrap: 'anywhere' }}>
                     {action.headline}
                 </p>
             )}
 
-            <p style={{ fontSize: 10, color: '#555', lineHeight: 1.4, marginTop: 3, overflowWrap: 'anywhere' }}>{displayDescription}</p>
+            <p style={{ fontSize: 12, color: '#555', lineHeight: 1.4, marginTop: 3, overflowWrap: 'anywhere' }}>{displayDescription}</p>
 
             {action.immediateResult && action.immediateResult !== action.description && (
                 <p style={{ fontSize: 9, color: '#888', marginTop: 2, overflowWrap: 'anywhere' }}>→ {action.immediateResult}</p>
@@ -166,7 +166,7 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
                         </div>
                     )}
                     {narrative?.dialogue && (
-                        <p style={{ fontSize: 9, color: '#666', display: 'flex', alignItems: 'center', gap: 3, marginBottom: 3, overflowWrap: 'anywhere' }}>
+                        <p style={{ fontSize: 12, color: '#666', display: 'flex', alignItems: 'center', gap: 3, marginBottom: 3, overflowWrap: 'anywhere' }}>
                             <BookOpen size={9} weight="bold" style={{ flexShrink: 0 }} /> {narrative.dialogue}
                         </p>
                     )}
@@ -226,7 +226,7 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
             {!selectedPlot ? (
                 <div className="flex-1 flex items-center justify-center text-center" style={{ padding: 14 }}>
                     <div>
-                        <p style={{ fontSize: 11, fontWeight: 700, color: '#7f6c5d' }}>主线档案室还是空的</p>
+                        <p style={{ fontSize: 12, fontWeight: 700, color: '#7f6c5d' }}>主线档案室还是空的</p>
                         <p style={{ fontSize: 10, color: '#9a8f84', marginTop: 6, lineHeight: 1.5 }}>
                             多点几次“吃瓜”，世界线就会在这里留下记录。
                         </p>
@@ -292,13 +292,13 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
                         <p style={{ fontSize: 12, fontWeight: 700, color: '#4b3c31', marginTop: 5, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
                             {selectedPlot.headline || selectedPlot.description}
                         </p>
-                        <p style={{ fontSize: 10, color: '#6a615a', lineHeight: 1.55, marginTop: 5, overflowWrap: 'anywhere' }}>
+                        <p style={{ fontSize: 12, color: '#6a615a', lineHeight: 1.55, marginTop: 5, overflowWrap: 'anywhere' }}>
                             {selectedPlot.description}
                         </p>
                         {selectedPlot.immediateResult && (
                             <div className="retro-inset" style={{ padding: '6px 8px', marginTop: 7 }}>
                                 <div style={{ fontSize: 8, fontWeight: 700, color: '#9b765e', marginBottom: 3 }}>阶段结果</div>
-                                <div style={{ fontSize: 10, color: '#59504a', lineHeight: 1.5, overflowWrap: 'anywhere' }}>{selectedPlot.immediateResult}</div>
+                                <div style={{ fontSize: 12, color: '#59504a', lineHeight: 1.5, overflowWrap: 'anywhere' }}>{selectedPlot.immediateResult}</div>
                             </div>
                         )}
                         {involvedNames.length > 0 && (

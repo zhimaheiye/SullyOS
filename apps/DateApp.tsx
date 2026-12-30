@@ -976,7 +976,7 @@ const DateApp: React.FC = () => {
                                                     <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
                                                     <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
                                                 </span>
-                                                <span className="text-[8px] font-bold text-emerald-600 tracking-wider">在线</span>
+                                                <span className="text-[10px] font-bold text-emerald-600 tracking-wider">在线</span>
                                             </div>
                                             {/* 设置 / 记录（竖排） */}
                                             <div className="absolute top-2 right-2 flex flex-col gap-1 z-20">
@@ -1037,7 +1037,7 @@ const DateApp: React.FC = () => {
                         <button onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-slate-100"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                         <div className="text-center min-w-0">
                             <div className="font-bold text-slate-700">见面记录</div>
-                            <div className="text-[10px] text-slate-400 truncate max-w-36">{char.name}</div>
+                            <div className="text-[11px] text-slate-400 truncate max-w-36">{char.name}</div>
                         </div>
                         <button
                             onClick={(event) => { event.stopPropagation(); handleExportAllHistory(); }}
@@ -1060,7 +1060,7 @@ const DateApp: React.FC = () => {
                         </div>
                         <button
                             onClick={() => setHistorySortOrder(order => order === 'newest' ? 'oldest' : 'newest')}
-                            className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-500 whitespace-nowrap"
+                            className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-500 whitespace-nowrap"
                             title="切换排序方向"
                         >
                             {historySortOrder === 'newest' ? '新 → 旧' : '旧 → 新'}
@@ -1082,7 +1082,7 @@ const DateApp: React.FC = () => {
                                         {expandedHistory.has(group.id) ? '▾ ' : '▸ '}
                                         {historyView === 'encounter' ? formatDateHistoryTime(group.startAt, true) : formatDateHistoryDate(group.startAt)}
                                     </div>
-                                    <div className="text-[10px] text-slate-400 mt-1">
+                                    <div className="text-[11px] text-slate-400 mt-1">
                                         {historyView === 'encounter'
                                             ? (group.hasOpeningAnchor ? '一次完整见面' : '旧记录 · 按日期兼容整理')
                                             : (group.encounterCount > 0 ? `${group.encounterCount} 次见面` : '旧记录')}
@@ -1095,7 +1095,7 @@ const DateApp: React.FC = () => {
                                         exportHistoryGroups([group], `${historyView === 'encounter' ? '本次' : '当天'}_${group.dateKey}`);
                                     }}
                                     disabled={historyBusy}
-                                    className="shrink-0 text-[11px] font-bold text-blue-500 bg-blue-50 px-3 py-1.5 rounded-full disabled:opacity-40"
+                                    className="shrink-0 text-xs font-bold text-blue-500 bg-blue-50 px-3 py-1.5 rounded-full disabled:opacity-40"
                                 >导出{historyView === 'encounter' ? '本次' : '当天'}</button>
                             </div>
                             {expandedHistory.has(group.id) && <div className="p-4 space-y-4">
@@ -1116,7 +1116,7 @@ const DateApp: React.FC = () => {
                                             <div className={`max-w-[90%] text-sm leading-relaxed whitespace-pre-wrap ${m.role === 'user' ? 'text-slate-500 text-right italic' : 'text-slate-800'}`}>
                                                 {m.role === 'user' ? <span className="bg-slate-100 px-3 py-2 rounded-xl rounded-tr-none inline-block">{text}</span> : <span>{text || '(无内容)'}</span>}
                                             </div>
-                                            <div className="text-[9px] text-slate-300 mt-1 px-1">{formatDateHistoryTime(m.timestamp)}</div>
+                                            <div className="text-[11px] text-slate-300 mt-1 px-1">{formatDateHistoryTime(m.timestamp)}</div>
                                         </div>
                                     );
                                 })}
@@ -1287,7 +1287,7 @@ const DateApp: React.FC = () => {
                             <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
                                 {char.name}正在沉思
                             </span>
-                            <span className="text-[10px] text-slate-400 truncate">{memoryPalaceStatus}</span>
+                            <span className="text-[11px] text-slate-400 truncate">{memoryPalaceStatus}</span>
                         </div>
                     </div>
                 )}
@@ -1325,12 +1325,12 @@ const DateApp: React.FC = () => {
                                 </div>
                                 <div className="text-[10px] tracking-[0.25em] uppercase font-semibold" style={{ color: '#6366f1' }}>Memory Palace</div>
                                 <p className="text-[17px] font-bold mt-1" style={{ color: '#0f172a' }}>记忆整理完成</p>
-                                <p className="text-[11px] text-slate-400 mt-1">
+                                <p className="text-xs text-slate-400 mt-1">
                                     新增 {memoryPalaceResult.stored} 条 · 去重跳过 {memoryPalaceResult.skipped} 条
                                     {memoryPalaceResult.batches.length > 1 && ` · ${memoryPalaceResult.batches.length} 批`}
                                 </p>
                                 {memoryPalaceResult.batches.some(b => !b.ok) && (
-                                    <p className="text-[10px] text-red-500 mt-1">
+                                    <p className="text-xs text-red-500 mt-1">
                                         {memoryPalaceResult.batches.filter(b => !b.ok).map(b => `第 ${b.index} 批失败`).join(', ')}
                                     </p>
                                 )}
@@ -1359,19 +1359,19 @@ const DateApp: React.FC = () => {
                                             }}
                                         >
                                             <div className="flex items-center gap-2 mb-1.5">
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
+                                                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold"
                                                     style={{ background: `${meta.color}18`, color: meta.color }}
                                                 >
                                                     {roomLabel}
                                                 </span>
-                                                <span className="text-[10px] text-slate-400">{m.mood}</span>
+                                                <span className="text-[11px] text-slate-400">{m.mood}</span>
                                                 <span className="text-[10px] font-bold ml-auto" style={{ color: '#f59e0b' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
                                             </div>
                                             <p className="text-[12px] text-slate-700 leading-relaxed">{m.content}</p>
                                             {m.tags.length > 0 && (
                                                 <div className="flex gap-1 mt-2 flex-wrap">
                                                     {m.tags.map((t, j) => (
-                                                        <span key={j} className="text-[9px] px-1.5 py-0.5 rounded-full"
+                                                        <span key={j} className="text-[11px] px-1.5 py-0.5 rounded-full"
                                                             style={{ background: 'rgba(148,163,184,0.15)', color: '#64748b' }}
                                                         >{t}</span>
                                                     ))}

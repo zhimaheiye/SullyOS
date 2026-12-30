@@ -255,7 +255,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
               onPointerDown={e => e.stopPropagation()}
               onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between">
-                <span className="text-slate-200 font-bold text-[11px]">家园主题</span>
+                <span className="text-slate-200 font-bold text-xs">家园主题</span>
                 <button onClick={() => setThemePanelOpen(false)}
                   className="text-slate-500 hover:text-slate-200">×</button>
               </div>
@@ -463,7 +463,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
 
                 {/* 房间名 */}
                 <div className="absolute inset-x-0 bottom-1 flex justify-center pointer-events-none z-50">
-                  <span className="text-[7px] font-bold px-1.5 py-0.5 rounded bg-black/60 text-white/90 whitespace-nowrap">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/60 text-white/90 whitespace-nowrap">
                     {getRoomName(roomId)}
                   </span>
                 </div>

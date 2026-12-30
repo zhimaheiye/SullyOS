@@ -131,7 +131,7 @@ const CompanionStageLoadingCurtain: React.FC<CompanionStageLoadingCurtainProps> 
             style={{ background: accentColor, animation: 'companion-curtain-signal 1.15s ease-in-out infinite' }}
           />
         </span>
-        <span className="mt-2 text-[10px] tracking-[0.14em]" style={{ color: mutedColor }}>{STATUS_STEPS[statusIndex]}</span>
+        <span className="mt-2 text-xs tracking-[0.14em]" style={{ color: mutedColor }}>{STATUS_STEPS[statusIndex]}</span>
       </div>
     </div>
   );

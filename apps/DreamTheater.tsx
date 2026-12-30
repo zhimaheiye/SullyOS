@@ -468,7 +468,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
                         ))}
                     </span>
                     {/* slug：内景/外景 · 地点 — 时间 */}
-                    <span className="block text-[9.5px] tracking-[0.28em] uppercase mt-2 mb-2.5 pb-1.5 border-b"
+                    <span className="block text-[11px] tracking-[0.28em] uppercase mt-2 mb-2.5 pb-1.5 border-b"
                         style={{ color: tint, borderColor: `${tint}24`, fontFamily: MONO }}>▸ {slug}</span>
                     <span className="flex flex-col gap-2.5 items-stretch">
                         {body.map((l, k) => {
@@ -481,7 +481,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
                                 const paren = pm ? pm[2] : '';
                                 return (
                                     <span key={k} className="flex flex-col items-center gap-0.5 text-center">
-                                        <span className="text-[9px] tracking-[0.22em] uppercase" style={{ color: `${tint}cc` }}>
+                                        <span className="text-[11px] tracking-[0.22em] uppercase" style={{ color: `${tint}cc` }}>
                                             {nm}{paren && <span className="text-white/35 tracking-normal lowercase">（{paren}）</span>}
                                         </span>
                                         <span className="text-[14px] text-white/85 leading-relaxed" style={{ fontFamily: ff }}>{speech}</span>
@@ -993,7 +993,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                             : { borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}>
                                     {/* 隐藏款角标：无论解锁与否都标出来，制造「特别款」的存在感 */}
                                     {isSecret && (
-                                        <span className="absolute top-0 left-0 z-10 px-1.5 py-0.5 text-[7.5px] font-bold tracking-wider rounded-br-lg"
+                                        <span className="absolute top-0 left-0 z-10 px-1.5 py-0.5 text-[10px] font-bold tracking-wider rounded-br-lg"
                                             style={{ background: GOLD, color: '#15121c' }}>✦ 隐藏款</span>
                                     )}
                                     {owned ? (
@@ -1001,12 +1001,12 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                             <div className="relative aspect-square flex items-center justify-center p-1.5">
                                                 <BoxCat archetype={a} size={92} />
                                                 {owned.count > 1 && (
-                                                    <span className="absolute top-1 right-1 text-[8.5px] px-1.5 py-0.5 rounded-full font-bold tabular-nums"
+                                                    <span className="absolute top-1 right-1 text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums"
                                                         style={{ background: isSecret ? GOLD : t.accent, color: '#15121c' }}>×{owned.count}</span>
                                                 )}
                                             </div>
                                             <div className="text-center pb-2 px-1">
-                                                <div className="text-[10.5px] leading-tight" style={{ fontFamily: SERIF, color: isSecret ? GOLD : 'rgba(255,255,255,0.85)' }}>{t.label}</div>
+                                                <div className="text-[11px] leading-tight" style={{ fontFamily: SERIF, color: isSecret ? GOLD : 'rgba(255,255,255,0.85)' }}>{t.label}</div>
                                                 <div className="text-[7.5px] tracking-wider uppercase mt-0.5" style={{ color: isSecret ? `${GOLD}cc` : `${t.accent}cc` }}>{t.sub}</div>
                                             </div>
                                         </>
@@ -1015,7 +1015,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                         <div className="aspect-square flex flex-col items-center justify-center gap-2"
                                             style={{ background: `radial-gradient(circle at 50% 42%, ${GOLD}1f, transparent 70%)` }}>
                                             <Sparkle size={22} weight="fill" style={{ color: GOLD }} />
-                                            <span className="text-[8px] tracking-wider" style={{ color: `${GOLD}aa` }}>某种很罕见的梦</span>
+                                            <span className="text-[10px] tracking-wider" style={{ color: `${GOLD}aa` }}>某种很罕见的梦</span>
                                         </div>
                                     ) : (
                                         <div className="aspect-square flex flex-col items-center justify-center gap-2 text-white/20"
@@ -1073,7 +1073,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <MoonStars size={isDeepSleep ? 28 : 26} weight="light" className="text-white/30 mb-5" />
                     <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">{isDeepSleep ? '一夜无梦' : '梦醒了'}</div>
                     <h2 className="text-[21px] font-light text-white mb-3" style={{ fontFamily: SERIF }}>{script?.title || (isDeepSleep ? '深眠' : '无题的梦')}</h2>
-                    <div className="text-[10px] mb-4 px-3 py-1 rounded-full" style={{ color: theme.accent, background: `${theme.accent}1f` }}>{theme.label}</div>
+                    <div className="text-[11px] mb-4 px-3 py-1 rounded-full" style={{ color: theme.accent, background: `${theme.accent}1f` }}>{theme.label}</div>
                     {script?.afterglow && (
                         <p className="text-[14px] text-white/65 leading-loose max-w-[280px]" style={{ fontFamily: SERIF }}>{script.afterglow}</p>
                     )}
@@ -1099,8 +1099,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             </div>
                             <div className="mt-1 flex items-center gap-2">
                                 {boxReveal.isNew
-                                    ? <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
-                                    : <span className="px-2 py-0.5 rounded-full text-[10px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
+                                    ? <span className="px-2 py-0.5 rounded-full text-[11px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
+                                    : <span className="px-2 py-0.5 rounded-full text-[11px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
                                 <span className="text-[12px] text-white/80" style={{ fontFamily: SERIF }}>{THEMES[boxReveal.archetype].label}喵</span>
                             </div>
                             <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="mt-2 text-[11px] text-white/45 underline active:scale-95">

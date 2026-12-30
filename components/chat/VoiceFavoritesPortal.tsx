@@ -291,14 +291,14 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         <summary className="cursor-pointer text-sm text-slate-800">
                             <span className="font-bold">{item.charName}</span>
                             <span className="ml-2 text-xs text-violet-700">对话 · {item.conversation.length} 条</span>
-                            <time className="block mt-1 text-[10px] text-slate-500">{formatTime(item.sourceTimestamp)}</time>
+                            <time className="block mt-1 text-[11px] text-slate-500">{formatTime(item.sourceTimestamp)}</time>
                             <p className="mt-2 whitespace-pre-wrap break-words line-clamp-3 group-open:hidden">{item.snapshot?.content}</p>
                             <span className="block mt-2 text-xs text-violet-600 group-open:hidden">展开查看对话</span>
                             <span className="hidden mt-2 text-xs text-violet-600 group-open:block">收起对话</span>
                         </summary>
                         <ol className="mt-3 space-y-3">
                             {item.conversation.map(entry => <li key={entry.messageId} className={`rounded-xl p-3 ${entry.role === 'user' ? 'ml-4 bg-violet-50' : 'mr-4 bg-slate-100'}`}>
-                                <div className="text-[10px] text-slate-500">{entry.senderName} · {formatTime(entry.timestamp)}</div>
+                                <div className="text-[11px] text-slate-500">{entry.senderName} · {formatTime(entry.timestamp)}</div>
                                 {entry.type === 'image' ? (entry.content ? <TokenImg value={entry.content} alt="收藏对话中的图片" className="mt-2 max-w-full max-h-80 object-contain rounded-lg" /> : <p className="mt-2 text-xs text-slate-400">图片未包含在这份备份中</p>)
                                     : <p className="mt-1 text-sm whitespace-pre-wrap break-words">{entry.content || '（无文字内容）'}</p>}
                             </li>)}
@@ -331,8 +331,8 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     ) : (
                         <p className="mt-2 text-[12px] text-slate-400">正在读取原消息…</p>
                     )}
-                    {resolved && message && !sourceAvailable && <p className="mt-2 text-[10px] font-bold text-amber-700">原消息已删除 · 内容由收藏保留</p>}
-                    {sourceAvailable && onJumpToMessage && <p className="mt-2 text-[10px] font-bold text-violet-600">点按跳回原聊天</p>}
+                    {resolved && message && !sourceAvailable && <p className="mt-2 text-xs font-bold text-amber-700">原消息已删除 · 内容由收藏保留</p>}
+                    {sourceAvailable && onJumpToMessage && <p className="mt-2 text-xs font-bold text-violet-600">点按跳回原聊天</p>}
                 </button>
                 <button type="button" onClick={() => void removeContent(item)} className="self-start shrink-0 w-9 h-9 grid place-items-center rounded-full text-slate-400 active:bg-rose-50 active:text-rose-500" aria-label="取消收藏">
                     <Trash size={16} />
@@ -402,7 +402,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                             {imageUrl ? (
                                 <img src={imageUrl} alt="收藏图片" className="w-full h-full object-cover" loading="lazy" />
                             ) : (
-                                <span className="h-full grid place-items-center px-4 text-center text-[11px] leading-5 text-slate-400">
+                                <span className="h-full grid place-items-center px-4 text-center text-xs leading-5 text-slate-400">
                                     {ready ? '原图片已删除或未随备份恢复' : '正在读取原图片…'}
                                 </span>
                             )}
@@ -472,7 +472,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     <div className="grid grid-cols-3 gap-1.5 mt-2 rounded-2xl bg-slate-900/5 p-1" role="tablist" aria-label="收藏分类">
                         {tabs.map(option => (
                             <button key={option.value} type="button" onClick={() => setTab(option.value)} className={`h-9 rounded-xl flex items-center justify-center gap-1.5 text-[11px] font-bold transition-colors ${tab === option.value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}>
-                                {option.icon}<span>{option.label}</span><span className="text-[9px] opacity-60">{option.count}</span>
+                                {option.icon}<span>{option.label}</span><span className="text-[10px] opacity-60">{option.count}</span>
                             </button>
                         ))}
                     </div>
@@ -528,7 +528,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     {resolving && tab !== 'voice' && <div className="py-2 text-center text-[10px] text-slate-400">正在核对原始内容…</div>}
                 </main>
 
-                {audioError && <div className="shrink-0 py-2 text-center text-[11px] text-rose-600">{audioError}</div>}
+                {audioError && <div className="shrink-0 py-2 text-center text-xs text-rose-600">{audioError}</div>}
                 <footer className="shrink-0 min-h-[62px] pb-[max(12px,env(safe-area-inset-bottom))] pt-2 border-t border-slate-900/10 flex items-center justify-between">
                     <button type="button" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))} className="w-10 h-10 grid place-items-center rounded-full text-slate-600 disabled:opacity-20 active:bg-black/5" aria-label="上一页"><CaretLeft size={18} weight="bold" /></button>
                     <span className="text-[11px] tabular-nums text-slate-500">第 {page + 1} / {pageCount} 页 · {searchActive ? `共 ${activeItems.length} 条` : `每页 ${PAGE_SIZE} 条`}</span>

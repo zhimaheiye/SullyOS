@@ -12,7 +12,7 @@
 @media (hover:hover) {.ff-photo-grid button:hover img {transform:scale(1.035);}}
 .ff-photo-grid button:focus-visible {outline:3px solid var(--ff-accent);outline-offset:-3px;}
 .ff-photo-extra {position:absolute;inset:0;display:grid;place-items:center;background:#0007;color:#fff;font-size:25px;pointer-events:none;}
-.ff-photo-unavailable {display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;font-size:11px;line-height:1.4;}
+.ff-photo-unavailable {display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;font-size:12px;line-height:1.4;}
 .friend-feed[data-theme=moments] .ff-photo-grid {border-radius:2px;}
 .friend-feed[data-theme=journal] .ff-photo-grid {border-radius:4px;}
 .ff-photo-viewer {position:fixed;inset:0;width:min(100vw,960px);height:92dvh;max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:0;border-radius:16px;background:#171c1b;color:#fff;overflow:hidden;box-shadow:0 20px 100px #0005;}

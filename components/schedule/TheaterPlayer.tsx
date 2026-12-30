@@ -170,7 +170,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold tracking-[0.25em] uppercase text-white/40">Theater</span>
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: `hsl(${HUE},50%,24%)`, color: accent }}>
+                            <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: `hsl(${HUE},50%,24%)`, color: accent }}>
                                 {slot?.startTime || headTime.slice(0, 5)}
                             </span>
                         </div>
@@ -317,7 +317,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => setConfirmingReplay(false)}
-                                        className="text-[11px] font-bold px-2.5 py-1 rounded-full border border-white/15 bg-white/8 text-white/75 active:scale-95 transition-transform"
+                                        className="text-xs font-bold px-2.5 py-1 rounded-full border border-white/15 bg-white/8 text-white/75 active:scale-95 transition-transform"
                                     >
                                         取消
                                     </button>

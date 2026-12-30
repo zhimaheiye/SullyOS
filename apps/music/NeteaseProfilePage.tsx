@@ -94,7 +94,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
             OURS
           </span>
         </div>
-        <div className="text-[10px] truncate mt-0.5" style={{ color: C.muted }}>
+        <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>
           {songs.length} 首 · 你和 char 共同创作
         </div>
       </div>
@@ -130,7 +130,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
                   <div className="text-[12px] truncate" style={{ color: active ? C.primary : C.text, fontWeight: active ? 600 : 400 }}>
                     {s.name}
                   </div>
-                  <div className="text-[9.5px] truncate" style={{ color: C.muted }}>
+                  <div className="text-[11px] truncate" style={{ color: C.muted }}>
                     {s.artists}
                   </div>
                 </div>
@@ -377,7 +377,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
             </div>
             <div className="flex-1 text-left">
               <div className="text-sm" style={{ color: C.text }}>登录网易云</div>
-              <div className="text-[10.5px]" style={{ color: C.muted }}>解锁海量曲库 · 自己的歌单 · 一起听</div>
+              <div className="text-xs" style={{ color: C.muted }}>解锁海量曲库 · 自己的歌单 · 一起听</div>
             </div>
             <span className="text-[12px]" style={{ color: C.accent }}>→</span>
           </button>
@@ -467,7 +467,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
               <div className="text-base font-semibold truncate" style={{ color: C.text, fontFamily: `'Noto Serif', serif` }}>
                 {profile.nickname}
               </div>
-              <div className="text-[10px] mt-0.5 truncate" style={{ color: C.muted }}>
+              <div className="text-[11px] mt-0.5 truncate" style={{ color: C.muted }}>
                 {profile.signature || '—'}
               </div>
               <div className="flex items-center gap-1.5 mt-1.5">
@@ -475,7 +475,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   style={{ background: `linear-gradient(135deg, ${C.vip}, #e0b88a)`, letterSpacing: '0.05em' }}>
                   {vipLabel}
                 </span>
-                <span className="text-[9px] px-2 py-0.5 rounded-full" style={{ color: C.muted, border: `1px solid ${C.faint}40` }}>
+                <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ color: C.muted, border: `1px solid ${C.faint}40` }}>
                   UID · {profile.userId}
                 </span>
               </div>
@@ -493,7 +493,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
           <div className="flex items-center gap-2 mt-3">
             <button
               onClick={doSignIn}
-              className="flex-1 py-2 rounded-xl text-[11px] transition-all shizuku-glass"
+              className="flex-1 py-2 rounded-xl text-xs transition-all shizuku-glass"
               style={{ color: signedIn ? C.muted : C.primary, border: `1px solid ${signedIn ? C.faint : C.primary}30` }}
             >
               {signedIn ? '已签到 ✓' : '每日签到'}
@@ -516,7 +516,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   trackEvent('播放每日推荐');
                 } catch (e: any) { addToast(`获取失败：${e.message}`, 'error'); }
               }}
-              className="flex-1 py-2 rounded-xl text-[11px] transition-all text-white"
+              className="flex-1 py-2 rounded-xl text-xs transition-all text-white"
               style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 2px 10px ${C.glow}30` }}
             >
               每日推荐
@@ -539,7 +539,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   trackEvent('播放私人 FM');
                 } catch (e: any) { addToast(`FM 失败：${e.message}`, 'error'); }
               }}
-              className="flex-1 py-2 rounded-xl text-[11px] transition-all shizuku-glass"
+              className="flex-1 py-2 rounded-xl text-xs transition-all shizuku-glass"
               style={{ color: C.accent, border: `1px solid ${C.accent}30` }}
             >
               私人 FM
@@ -548,7 +548,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
 
           <button
             onClick={doLogout}
-            className="w-full mt-2 py-1.5 rounded-xl text-[10px] transition-all"
+            className="w-full mt-2 py-1.5 rounded-xl text-xs transition-all"
             style={{ color: C.faint }}
           >
             退出登录
@@ -560,7 +560,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
           <div className="mx-4 mt-4">
             <div className="flex items-center gap-2 mb-2 px-1">
               <Sparkle size={6} color={C.lavender} delay={0.4} />
-              <span className="text-[10px] tracking-[0.2em] uppercase" style={{ color: C.muted }}>
+              <span className="text-[11px] tracking-[0.2em] uppercase" style={{ color: C.muted }}>
                 去拜访 · 他们的音乐角落
               </span>
             </div>
@@ -606,7 +606,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                         </div>
                       )}
                       {!initialized && (
-                        <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold"
+                        <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold"
                           style={{ background: C.bg, color: C.muted, border: `1px solid ${C.faint}60` }}>
                           +
                         </div>
@@ -633,7 +633,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
             <button
               key={t.k}
               onClick={() => { setTab(t.k); trackEvent('切换我的云音乐标签', { tab: t.k }); }}
-              className="flex-1 py-1.5 rounded-full text-[11px] tracking-wider transition-all"
+              className="flex-1 py-1.5 rounded-full text-xs tracking-wider transition-all"
               style={{
                 background: tab === t.k ? `linear-gradient(135deg, ${C.primary}, ${C.accent})` : 'transparent',
                 color: tab === t.k ? 'white' : C.muted,
@@ -682,7 +682,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                     style={{ border: `1px solid ${C.faint}30` }} />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm truncate" style={{ color: C.text }}>{pl.name}</div>
-                    <div className="text-[10px] truncate" style={{ color: C.muted }}>
+                    <div className="text-[11px] truncate" style={{ color: C.muted }}>
                       {pl.trackCount} 首 · {pl.subscribed ? '收藏' : '创建'}
                       {pl.creatorNickname && ` · ${pl.creatorNickname}`}
                     </div>
@@ -704,7 +704,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                         <TokenImg value={s.albumPic} alt="" className="w-7 h-7 rounded-md object-cover" />
                         <div className="flex-1 min-w-0">
                           <div className="text-[11px] truncate" style={{ color: C.text }}>{s.name}</div>
-                          <div className="text-[9px] truncate" style={{ color: C.muted }}>{s.artists}</div>
+                          <div className="text-[11px] truncate" style={{ color: C.muted }}>{s.artists}</div>
                         </div>
                       </button>
                     ))}
@@ -738,7 +738,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                 <TokenImg value={r.song.albumPic} alt="" className="w-10 h-10 rounded-lg object-cover" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate" style={{ color: C.text }}>{r.song.name}</div>
-                  <div className="text-[10px] truncate" style={{ color: C.muted }}>{r.song.artists}</div>
+                  <div className="text-[11px] truncate" style={{ color: C.muted }}>{r.song.artists}</div>
                 </div>
                 <div className="text-[9px] shrink-0 text-right" style={{ color: C.accent }}>
                   <div>×{r.playCount}</div>
@@ -768,7 +768,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                   alt="" className="w-10 h-10 rounded-lg object-cover" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate" style={{ color: C.text }}>{s.name}</div>
-                  <div className="text-[10px] truncate" style={{ color: C.muted }}>{s.artists} · {s.album}</div>
+                  <div className="text-[11px] truncate" style={{ color: C.muted }}>{s.artists} · {s.album}</div>
                 </div>
               </button>
             ))}
@@ -801,7 +801,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
 const StatCell: React.FC<{ label: string; value: number }> = ({ label, value }) => (
   <div className="rounded-xl py-1.5 shizuku-glass">
     <div className="text-base font-light" style={{ color: C.primary, fontFamily: `'Noto Serif', serif` }}>{value}</div>
-    <div className="text-[9px] tracking-wider" style={{ color: C.muted }}>{label}</div>
+    <div className="text-[11px] tracking-wider" style={{ color: C.muted }}>{label}</div>
   </div>
 );
 

@@ -70,7 +70,7 @@ const NPCCard: React.FC<{
             onMouseUp={clearPress}
             onMouseLeave={clearPress}
         >
-            <div className="retro-titlebar" style={{ padding: '2px 6px', fontSize: 9 }}>
+            <div className="retro-titlebar" style={{ padding: '2px 6px', fontSize: 11 }}>
                 <span className="truncate">{npc.name}{genderSymbol ? ` ${genderSymbol}` : ''}</span>
                 <span style={{ fontSize: 8, opacity: 0.7 }}>{expanded ? '▲' : '▼'}</span>
             </div>
@@ -195,12 +195,12 @@ const NPCCard: React.FC<{
                         }}
                     >
                         {npc.bio && (
-                            <p style={{ fontSize: 9, color: '#666', lineHeight: 1.5, marginBottom: 4 }}>{npc.bio}</p>
+                            <p style={{ fontSize: 12, color: '#666', lineHeight: 1.5, marginBottom: 4 }}>{npc.bio}</p>
                         )}
                         {npc.backstory && (
                             <div className="retro-inset" style={{ padding: '4px 6px', marginTop: 4 }}>
                                 <p style={{ fontSize: 8, color: '#888', fontWeight: 600, marginBottom: 2 }}>背景故事</p>
-                                <p style={{ fontSize: 9, color: '#555', lineHeight: 1.5 }}>{npc.backstory}</p>
+                                <p style={{ fontSize: 12, color: '#555', lineHeight: 1.5 }}>{npc.backstory}</p>
                             </div>
                         )}
                     </div>

@@ -40,9 +40,9 @@ const StoryQuickPresetPanel: React.FC<Props> = ({ document, hasOverride, onApply
 
             <main className='flex-1 overflow-y-auto px-5 py-6'>
                 {current ? <>
-                    <div className='text-[9px] font-bold text-violet-500'>{page + 1} / {pages.length}</div>
+                    <div className='text-[11px] font-bold text-violet-500'>{page + 1} / {pages.length}</div>
                     <h3 className='mt-1 text-3xl font-serif font-semibold'>{current.label}</h3>
-                    <p className='mt-2 text-[11px] leading-5 text-slate-500'>{current.hint}</p>
+                    <p className='mt-2 text-xs leading-5 text-slate-500'>{current.hint}</p>
                     <div className='mt-6 border-y border-slate-200 divide-y divide-slate-200'>{current.options.map(option => {
                         const activeId = current.ids.find(id => draft.prompts.find(prompt => prompt.id === id)?.enabled);
                         const selected = option.id ? activeId === option.id : !activeId;

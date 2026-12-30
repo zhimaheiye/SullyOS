@@ -114,19 +114,19 @@ const DisplayCase: React.FC<{
             <div className="relative px-4 pb-3.5 pt-1">
                 <div className="flex items-baseline gap-2">
                     <span className="font-serif text-[15px] font-bold text-white tracking-wide">{meta.label}</span>
-                    <span className="text-[9px] tracking-[3px] font-medium" style={{ color: meta.accent }}>{meta.en}</span>
+                    <span className="text-[11px] tracking-[3px] font-medium" style={{ color: meta.accent }}>{meta.en}</span>
                     <span className="ml-auto text-[10px] text-indigo-200/50">{view.updatedAt ? new Date(view.updatedAt).toLocaleDateString() : ''}</span>
                 </div>
                 <p className="text-[10.5px] text-indigo-200/55 mt-0.5 mb-2.5">{meta.desc}</p>
                 <div className="flex gap-2">
                     <button onClick={onEdit}
-                        className="flex-1 rounded-lg py-2 text-[11.5px] font-bold text-white flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                        className="flex-1 rounded-lg py-2 text-xs font-bold text-white flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
                         style={{ background: `linear-gradient(135deg, ${meta.accent}cc, ${meta.accent}88)` }}>
                         <PencilSimple size={13} weight="bold" /> {url ? '重新捏' : '捏这只'}
                     </button>
                     {url && (
                         <button onClick={onSync}
-                            className="flex-1 rounded-lg py-2 text-[11.5px] font-medium text-indigo-100 border border-white/20 flex items-center justify-center gap-1.5 active:bg-white/10 transition-colors">
+                            className="flex-1 rounded-lg py-2 text-xs font-medium text-indigo-100 border border-white/20 flex items-center justify-center gap-1.5 active:bg-white/10 transition-colors">
                             <ArrowsClockwise size={13} weight="bold" /> 同步到全部
                         </button>
                     )}
@@ -167,7 +167,7 @@ export const ChibiShelfPanel: React.FC<{ charId: string; onOpen: () => void }> =
                 ))}
                 <div className="relative px-4 pt-4 pb-1 flex items-baseline gap-2">
                     <span className="font-serif text-[15px] font-bold text-white tracking-wide">QQ捏人 · 手办柜</span>
-                    <span className="text-[9px] tracking-[3px] text-indigo-300/60 font-medium">FIGURE STUDIO</span>
+                    <span className="text-[11px] tracking-[3px] text-indigo-300/60 font-medium">FIGURE STUDIO</span>
                     <span className="ml-auto text-[10px] text-indigo-200/50">{dressed}/3 已上架</span>
                 </div>
                 {/* 三格迷你展台 */}
@@ -191,7 +191,7 @@ export const ChibiShelfPanel: React.FC<{ charId: string; onOpen: () => void }> =
                                         style={{ background: `linear-gradient(180deg, ${meta.accent}50, rgba(255,255,255,0.07))` }} />
                                 </div>
                                 <div className="relative text-center pb-1.5">
-                                    <span className="text-[9.5px] font-bold text-indigo-100/85">{meta.label}</span>
+                                    <span className="text-[11px] font-bold text-indigo-100/85">{meta.label}</span>
                                 </div>
                             </div>
                         );
@@ -204,7 +204,7 @@ export const ChibiShelfPanel: React.FC<{ charId: string; onOpen: () => void }> =
                 style={{ background: 'linear-gradient(135deg, #a78bda, #8f9bf4)' }}>
                 🧸 进入手办柜
             </button>
-            <p className="text-[10.5px] text-slate-400 leading-relaxed px-1">
+            <p className="text-xs text-slate-400 leading-relaxed px-1">
                 小小窝立绘、彼方小人、特别时光 520 大头贴——三处 Q 版形象在这里统一打理：可以各捏各的，也可以挑一只「同步到全部」。
             </p>
         </div>
@@ -405,7 +405,7 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
                     <button onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                     <div>
                         <h2 className="font-serif text-lg font-bold text-white tracking-wide leading-tight">QQ捏人 · 手办柜</h2>
-                        <p className="text-[10px] tracking-[3px] text-indigo-300/60">FIGURE STUDIO</p>
+                        <p className="text-[11px] tracking-[3px] text-indigo-300/60">FIGURE STUDIO</p>
                     </div>
                     <div className="ml-auto flex items-center gap-2 rounded-full pl-1 pr-3 py-1 border border-white/15 bg-white/5">
                         <TokenImg value={char.avatar} alt={char.name} className="w-6 h-6 rounded-full object-cover border border-white/30" />

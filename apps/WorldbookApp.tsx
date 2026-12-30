@@ -413,7 +413,7 @@ const WorldbookApp: React.FC = () => {
                             <div className="flex items-center justify-between gap-4">
                                 <div>
                                     <div className="text-xs font-bold text-slate-700">启用条目</div>
-                                    <p className="text-[10px] text-slate-400 mt-1">关闭后保留内容，但不会注入提示词。</p>
+                                    <p className="text-xs text-slate-400 mt-1">关闭后保留内容，但不会注入提示词。</p>
                                 </div>
                                 <button
                                     type="button"
@@ -525,7 +525,7 @@ const WorldbookApp: React.FC = () => {
                                         </option>
                                     ))}
                                 </select>
-                                <p className="text-[10px] leading-relaxed text-slate-400 mt-2 px-1">
+                                <p className="text-xs leading-relaxed text-slate-400 mt-2 px-1">
                                     {WORLDBOOK_POSITION_DESCRIPTIONS[tempPosition]}
                                 </p>
                             </div>
@@ -541,7 +541,7 @@ const WorldbookApp: React.FC = () => {
                                             onChange={e => setTempDepth(Number(e.target.value))}
                                             className="w-full text-sm text-slate-700 bg-slate-50/80 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50 transition-all"
                                         />
-                                        <p className="text-[10px] text-slate-400 mt-1 px-1">0 最靠近最新消息，数字越大越往前。</p>
+                                        <p className="text-xs text-slate-400 mt-1 px-1">0 最靠近最新消息，数字越大越往前。</p>
                                     </div>
                                     <div>
                                         <label className="text-xs font-bold text-slate-400 mb-2 block">消息角色</label>

@@ -268,13 +268,13 @@ const TemplateGallery: React.FC<{
                     </div>
                     <div className="shrink-0">
                         {added ? (
-                            <span className="flex items-center gap-1 text-[10px] font-bold" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                            <span className="flex items-center gap-1 text-xs font-bold" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
                                 <Check className="w-3 h-3" weight="bold" />
                                 已添加
                             </span>
                         ) : (
                             <span
-                                className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full"
+                                className="flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full"
                                 style={{
                                     ...CUTE_STACK,
                                     background: tpl.color,
@@ -380,7 +380,7 @@ const CustomBuilder: React.FC<{
                             <div className="text-[13px] font-bold" style={{ ...CUTE_STACK, color: PAPER_TONES.ink }}>
                                 {fk.label}
                             </div>
-                            <div className="text-[10px] mt-0.5" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                            <div className="text-xs mt-0.5" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
                                 {fk.hint}
                             </div>
                         </button>
@@ -448,7 +448,7 @@ const CustomBuilder: React.FC<{
 
 const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <div
-        className="text-[11px] mb-2 tracking-widest"
+        className="text-xs mb-2 tracking-widest"
         style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
     >
         ◆ {children}

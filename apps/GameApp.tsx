@@ -1545,7 +1545,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         <div className="flex flex-col mb-0.5">
                             <span className="font-bold text-sm tracking-wide line-clamp-1 max-w-[150px]">{activeGame.title}</span>
                             <div className="flex items-center gap-2">
-                                <span className="text-[9px] opacity-60 flex items-center gap-1">
+                                <span className="text-[11px] opacity-60 flex items-center gap-1">
                                     <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
                                     {activeGame.status.location}
                                 </span>
@@ -1590,20 +1590,20 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
             <div className={`px-4 py-2 border-b ${theme.border} ${activeGame.theme === 'modern' ? 'bg-white/80' : 'bg-black/10'} backdrop-blur-sm z-10 shrink-0`}>
                 <div className="grid grid-cols-3 gap-2">
                     <div className={`flex flex-col items-center rounded p-1 border ${activeGame.theme === 'modern' ? 'bg-red-50 border-red-200' : 'bg-red-500/20 border-red-500/30'}`}>
-                        <span className={`text-[8px] font-bold uppercase ${activeGame.theme === 'modern' ? 'text-red-500' : 'text-red-300'}`}>HP (生命)</span>
+                        <span className={`text-[11px] font-bold uppercase ${activeGame.theme === 'modern' ? 'text-red-500' : 'text-red-300'}`}>HP (生命)</span>
                         <span className={`text-xs font-mono font-bold ${activeGame.theme === 'modern' ? 'text-red-700' : 'text-red-100'}`}>{activeGame.status.health || 100}</span>
                     </div>
                     <div
                         onClick={toggleSanityLock}
                         className={`flex flex-col items-center rounded p-1 border cursor-pointer active:scale-95 transition-all ${activeGame.theme === 'modern' ? `bg-blue-50 ${sanityLocked ? 'border-blue-500 ring-1 ring-blue-400/50' : 'border-blue-200'}` : `bg-blue-500/20 ${sanityLocked ? 'border-blue-400 ring-1 ring-blue-400/50' : 'border-blue-500/30'}`}`}
                     >
-                        <span className={`text-[8px] font-bold uppercase flex items-center gap-1 ${activeGame.theme === 'modern' ? 'text-blue-500' : 'text-blue-300'}`}>
+                        <span className={`text-[11px] font-bold uppercase flex items-center gap-1 ${activeGame.theme === 'modern' ? 'text-blue-500' : 'text-blue-300'}`}>
                             SAN (理智) {sanityLocked && <LockSimple size={10} weight="fill" className={`${activeGame.theme === 'modern' ? 'text-blue-500' : 'text-blue-400'} inline`} />}
                         </span>
                         <span className={`text-xs font-mono font-bold ${activeGame.theme === 'modern' ? 'text-blue-700' : 'text-blue-100'}`}>{activeGame.status.sanity || 100}</span>
                     </div>
                     <div className={`flex flex-col items-center rounded p-1 border ${activeGame.theme === 'modern' ? 'bg-amber-50 border-amber-200' : 'bg-yellow-500/20 border-yellow-500/30'}`}>
-                        <span className={`text-[8px] font-bold uppercase ${activeGame.theme === 'modern' ? 'text-amber-600' : 'text-yellow-300'}`}>GOLD (金币)</span>
+                        <span className={`text-[11px] font-bold uppercase ${activeGame.theme === 'modern' ? 'text-amber-600' : 'text-yellow-300'}`}>GOLD (金币)</span>
                         <span className={`text-xs font-mono font-bold ${activeGame.theme === 'modern' ? 'text-amber-800' : 'text-yellow-100'}`}>{activeGame.status.gold || 0}</span>
                     </div>
                 </div>
@@ -1656,7 +1656,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         <div className="my-2">
                             <button
                                 onClick={() => setShowArchived(v => !v)}
-                                className={`w-full text-[11px] py-2 px-3 rounded-lg border border-dashed ${theme.border} opacity-60 hover:opacity-100 transition-opacity flex items-center justify-center gap-2 font-mono`}
+                                className={`w-full text-xs py-2 px-3 rounded-lg border border-dashed ${theme.border} opacity-60 hover:opacity-100 transition-opacity flex items-center justify-center gap-2 font-mono`}
                             >
                                 已归档 {archivedLogs.length} 条剧情 · {summaries.length} 段前情提要 {showArchived ? '（点击折叠）' : '（点击展开）'}
                             </button>
@@ -1677,7 +1677,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                                 {open && <div>{renderLogs(g.logs)}</div>}
                                                 {/* 原文下面就是这段的总结 */}
                                                 <div className={`p-4 rounded-lg border ${theme.border} ${theme.cardBg} text-xs italic leading-relaxed opacity-80`}>
-                                                    <div className="text-[10px] font-bold uppercase tracking-widest mb-1 not-italic opacity-70">前情提要 · 第 {g.index + 1} 段</div>
+                                                    <div className="text-[11px] font-bold uppercase tracking-widest mb-1 not-italic opacity-70">前情提要 · 第 {g.index + 1} 段</div>
                                                     <GameMarkdown content={g.summary.content} theme={theme} />
                                                 </div>
                                             </div>
@@ -1704,7 +1704,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     if (isSystem) {
                         inner = (
                             <div className="flex flex-col items-center my-4 animate-fade-in gap-1 group">
-                                <span className="text-[10px] opacity-50 border-b border-dashed border-current pb-0.5 font-mono">{log.content}</span>
+                                <span className="text-xs opacity-50 border-b border-dashed border-current pb-0.5 font-mono">{log.content}</span>
                                 <button onClick={() => handleRollbackLog(i)} className="text-[9px] text-red-400 opacity-0 group-hover:opacity-100 transition-opacity hover:underline">回退到此处</button>
                             </div>
                         );
@@ -1723,7 +1723,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                             <div className="flex gap-3 animate-slide-up group relative">
                                 <TokenImg value={charInfo.avatar} className={`w-10 h-10 rounded-full object-cover border ${theme.border} shrink-0 mt-1`} />
                                 <div className="flex flex-col max-w-[85%]">
-                                    <span className="text-[10px] font-bold opacity-60 mb-1 ml-1">{charInfo.name}</span>
+                                    <span className="text-[11px] font-bold opacity-60 mb-1 ml-1">{charInfo.name}</span>
                                     <div className={`px-4 py-2 rounded-2xl rounded-tl-none text-sm ${theme.cardBg} border ${theme.border} shadow-sm relative`}>
                                         <GameMarkdown content={log.content} theme={theme} customStyle={uiSettings} />
                                     </div>
@@ -1736,9 +1736,9 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         inner = (
                             <div className="flex flex-col items-end animate-slide-up group relative">
                                 <div className="flex items-center gap-2 mb-1">
-                                    <span className={`text-[10px] font-bold opacity-60`}>{log.speakerName}</span>
+                                    <span className={`text-[11px] font-bold opacity-60`}>{log.speakerName}</span>
                                     {log.diceRoll && (
-                                        <span className={`text-[10px] px-1.5 rounded font-mono ${activeGame.theme === 'modern' ? 'bg-amber-100 text-amber-700' : 'bg-white/20 text-yellow-500'}`}>
+                                        <span className={`text-[11px] px-1.5 rounded font-mono ${activeGame.theme === 'modern' ? 'bg-amber-100 text-amber-700' : 'bg-white/20 text-yellow-500'}`}>
                                             <DiceFive size={12} weight="fill" className="inline" /> {log.diceRoll.result}
                                         </span>
                                     )}

@@ -24,6 +24,12 @@ export function getLocalMemoryPalaceHighWaterMark(charId: string): number {
     }
 }
 
+/** 活动只读快照，不触发镜像修复。 */
+export async function readMemoryPalaceHighWaterMark(charId: string): Promise<number> {
+    const mirror = await DB.getAssetRaw(MIRROR_KEY(charId));
+    return Math.max(getLocalMemoryPalaceHighWaterMark(charId), normalizeMessageId(typeof mirror === 'number' ? mirror : mirror?.msgId));
+}
+
 /**
  * 读取 localStorage 与 IndexedDB 中较新的水位线。
  *

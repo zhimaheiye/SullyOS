@@ -378,7 +378,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                                 <span className="text-[9px] tracking-[0.28em] uppercase font-bold" style={{ color: ACCENT }}>✦ Experience Ticket · 体验卡</span>
                                 <span className="text-[8px] tracking-[0.2em] uppercase text-white/45 border border-white/15 rounded px-1.5 py-0.5">Fiction Only</span>
                             </div>
-                            <p className="text-[11.5px] text-white/75 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>
+                            <p className="text-xs text-white/75 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>
                                 这是一张通往 TA 的体验卡。我们借这部手机，为你点演一段「<span style={{ color: ACCENT }}>可能发生过</span>」的人生切片——画面、独白与痕迹，皆由此刻的 AI 即兴演绎。
                             </p>
                             <p className="text-[10px] text-white/45 leading-relaxed mt-2.5 pt-2.5 border-t border-dashed border-white/15">
@@ -512,7 +512,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     <Lock size={26} weight="light" className="text-white/30 mb-5" />
                     <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">演出结束</div>
                     <h2 className="text-[20px] font-light text-white mb-2" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{script?.title}</h2>
-                    {script?.ending && <div className="text-[11px] mb-4 px-3 py-1 rounded-full" style={{ color: ACCENT, background: `${ACCENT}1f` }}>{script.ending}</div>}
+                    {script?.ending && <div className="text-xs mb-4 px-3 py-1 rounded-full" style={{ color: ACCENT, background: `${ACCENT}1f` }}>{script.ending}</div>}
                     <p className="text-[13.5px] text-white/65 leading-loose max-w-[280px]" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{script?.summary}</p>
 
                     {script?.buff?.label && isScheduleFeatureOn(targetChar) && (
@@ -812,7 +812,7 @@ const Overlay: React.FC<{ beat: Beat }> = ({ beat }) => {
                     <span className="text-[10px] text-white/55 uppercase tracking-wide">{n?.app}</span>
                 </div>
                 <div className="text-[13px] text-white font-semibold">{n?.title}</div>
-                <div className="text-[11.5px] text-white/65 mt-0.5">{n?.body}</div>
+                <div className="text-xs text-white/65 mt-0.5">{n?.body}</div>
             </div>
             {beat.monologue && <MonoLine text={beat.monologue} vibe={beat.vibe} />}
         </div>
@@ -1083,7 +1083,7 @@ export const LifeLog: React.FC<{
                         <p className="text-[12.5px] text-white/60 leading-relaxed" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{canResumePersonaSim(log) ? `未看完 · 停在第 ${getPersonaSimBeatIndex(log) + 1} / ${log.script!.beats.length} 段` : log.summary}</p>
                         <div className="flex flex-wrap items-center justify-between mt-3 gap-2">
                             {log.buff?.label ? (
-                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px]" style={{ borderColor: `${log.buff.color || ACCENT}55`, color: 'rgba(255,255,255,0.8)', background: `${log.buff.color || ACCENT}14` }}>
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px]" style={{ borderColor: `${log.buff.color || ACCENT}55`, color: 'rgba(255,255,255,0.8)', background: `${log.buff.color || ACCENT}14` }}>
                                     <span>{log.buff.emoji || '✨'}</span>{log.buff.label}
                                 </div>
                             ) : <span />}
@@ -1091,17 +1091,17 @@ export const LifeLog: React.FC<{
                                 {onReplay && log.script?.beats?.length ? (
                                     <>
                                         {canResumePersonaSim(log) && (
-                                            <button onClick={() => onReplay(log, 'resume')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-semibold active:scale-95 transition border border-white/[0.12] text-white/80 bg-white/[0.05]">
+                                            <button onClick={() => onReplay(log, 'resume')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold active:scale-95 transition border border-white/[0.12] text-white/80 bg-white/[0.05]">
                                                 <Play size={12} weight="bold" /> 继续上次
                                             </button>
                                         )}
-                                        <button onClick={() => onReplay(log, 'restart')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-semibold active:scale-95 transition border border-white/[0.12] text-white/80 bg-white/[0.05]">
+                                        <button onClick={() => onReplay(log, 'restart')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold active:scale-95 transition border border-white/[0.12] text-white/80 bg-white/[0.05]">
                                             <ArrowClockwise size={12} weight="bold" /> {canResumePersonaSim(log) ? '从头播放' : '重播'}
                                         </button>
                                     </>
                                 ) : null}
                                 <button onClick={() => sendLog(log)} disabled={!!sent[log.id]}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-semibold active:scale-95 transition disabled:opacity-60"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold active:scale-95 transition disabled:opacity-60"
                                     style={sent[log.id] ? { background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.5)' } : { background: ACCENT, color: '#1a1530' }}>
                                     {sent[log.id] ? <><Check size={12} weight="bold" /> 已发送</> : <><PaperPlaneTilt size={12} weight="fill" /> 发送给 TA</>}
                                 </button>

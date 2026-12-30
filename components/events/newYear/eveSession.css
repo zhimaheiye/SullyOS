@@ -1,0 +1,96 @@
+.eve-session-root {
+  height: 100%; min-height: 0; width: 100%; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 20px;
+  padding: calc(var(--chrome-top, 0px) + 6px) 10px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 0, #322638 0%, #191e33 36%, #10172c 76%);
+  color: #fff1d7; font-family: "Source Han Serif SC", "Noto Serif SC", "Songti SC", STSong, SimSun, serif;
+}
+.eve-legacy-frame { height: 100%; min-height: 0; padding-top: var(--chrome-top, 0px); box-sizing: border-box; display: flex; flex-direction: column; background: #f4e6cc; }
+.eve-session-root * { box-sizing: border-box; }
+.eve-session-root button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; border: none; background: none; padding: 0; margin: 0; min-height: 44px; }
+.eve-session-root button:focus-visible, .eve-session-root input:focus-visible, .eve-session-root textarea:focus-visible { outline: 2px solid #f8cd8c; outline-offset: 1px; }
+.eve-session-root button:disabled { opacity: .52; cursor: default; }
+.eve-film { position: relative; flex: none; width: min(100%, 384px); min-width: 0; overflow: hidden; isolation: isolate; container-type: inline-size; border-radius: 22px; background: #10172c; box-shadow: 0 6px 24px #0b102b91, 0 0 0 1px #dfb27923; }
+.eve-stage { position: relative; aspect-ratio: 4 / 5; isolation: isolate; }
+.eve-stage > svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+.eve-head { position: absolute; z-index: 3; inset: 9px 12px auto; display: grid; grid-template-columns: 72px minmax(0,1fr) 72px; align-items: center; font: 12px/1.25 "Microsoft YaHei", sans-serif; color: #fff1d6; text-shadow: 0 1px 6px #151427; }
+.eve-head .eve-back { display: grid; place-items: center; width: 44px; min-height: 44px; justify-self: start; border-radius: 50%; }
+.eve-back svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.eve-head .eve-back:hover { background: #171b3559; }
+.eve-clock { text-align: center; letter-spacing: .06em; white-space: nowrap; font: clamp(11px, 3.7cqw, 14px)/1.35 "Times New Roman", STSong, SimSun, serif; font-variant-numeric: tabular-nums; }
+.eve-titles { pointer-events: none; position: absolute; z-index: 2; top: 11.7%; inset-inline: 10px; text-align: center; text-shadow: 0 1px 7px #261119, 0 0 20px #2712159e; }
+.eve-titles h2 { margin: 7px 0 0; padding-left: .16em; font: 400 7cqw/1.3 "STKaiti", "Kaiti SC", KaiTi, "Songti SC", SimSun, serif; letter-spacing: .16em; color: #ffebbe; }
+.eve-track { height: 9px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.eve-track i { width: 4px; height: 4px; border: 1px solid #f0ce8f90; background: #2019327a; transform: rotate(45deg); }
+.eve-track i.past { background: #dfae72; }
+.eve-track i.now { width: 7px; height: 7px; background: #ffeea2; outline: 1px solid #ffe2a390; outline-offset: 2px; box-shadow: 0 0 11px #ffbc65; }
+.eve-sub { color: #ffe8c8; font-size: clamp(12px, 3.4cqw, 15px); letter-spacing: .13em; line-height: 1.55; margin: 6px auto 0; max-width: 91%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eve-title .eve-titles { top: 15.3%; }
+.eve-title .eve-titles h2 { font-size: 12.2cqw; letter-spacing: .08em; padding-left: .08em; filter: drop-shadow(0 0 18px #ff9b5740); }
+.eve-title .eve-sub { margin-top: 2cqw; letter-spacing: .26em; }
+.eve-title .eve-track { color: #f2b46f; gap: 10px; font-size: 10px; }
+.eve-title .eve-track::before, .eve-title .eve-track::after { content: ""; width: 48px; height: 1px; background: linear-gradient(90deg, transparent, #d49d66); }
+.eve-title .eve-track::after { transform: rotate(180deg); }
+.eve-foot { display: flex; flex-direction: column; gap: 12px; min-height: 163px; padding: 0 5.5% 19px; background: linear-gradient(#10172c, #13172a); }
+.eve-cue { text-align: center; display: grid; grid-template-columns: minmax(0,1fr); align-content: center; justify-items: center; min-height: 80px; line-height: 1.78; letter-spacing: .035em; color: #ffefd9; font-size: clamp(14px, 4.1cqw, 17px); white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; animation: eve-cue-in .48s ease-out both; }
+.eve-cue b { display: block; font-size: 13px; color: #f2c487; font-weight: 400; letter-spacing: .18em; margin-bottom: 4px; }
+.eve-cue b::before, .eve-cue b::after { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 10px 2px; background: #e7ac64; transform: rotate(45deg) translateY(-2px); }
+.eve-cue p { font: inherit; margin: 0; padding: 0; text-wrap: pretty; }
+.eve-show-lines { display: grid; justify-items: center; gap: 8px; width: 100%; padding-block: 4px; }
+.eve-show-lines p { min-width: 0; max-width: 100%; animation: eve-line-in .38s ease-out both; }
+.eve-title .eve-cue { font-size: clamp(16px, 4.5cqw, 19px); letter-spacing: .07em; }
+.eve-options { display: flex; align-items: stretch; justify-content: center; min-height: 46px; gap: 10px; }
+.eve-options:empty { min-height: 0; }
+.eve-options button { flex: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 0; max-width: 260px; min-height: 46px; overflow-wrap: anywhere; letter-spacing: .045em; line-height: 1.55; font-size: clamp(14px, 4cqw, 16px); padding: 6px 11px; background: linear-gradient(105deg, #612f32, #88362f, #6d2931); color: #ffedc9; border: 1px solid #e4ad72; border-radius: 45px; box-shadow: inset 0 0 0 3px #752c2c, inset 0 0 0 4px #ffe49e40, 0 4px 16px #260d1833; transition: background .18s, transform .18s; }
+.eve-options button:only-child { flex: none; width: 83%; }
+.eve-options button:only-child::before, .eve-options button:only-child::after { flex: none; content: ""; width: 5px; height: 5px; background: #f6c790; transform: rotate(45deg); margin: 0 10px; }
+.eve-options button:not(:disabled):hover { background: linear-gradient(100deg, #86312c, #a84130, #90342e); }
+.eve-options button:not(:disabled):active { transform: scale(.98); }
+.eve-options button.eve-pale { background: #1b243e; border-color: #bd9b73; box-shadow: inset 0 0 0 3px #192034, inset 0 0 0 4px #ddbf823b; }
+.eve-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0 0 3px; padding: 12px; border: 1px solid #d6a8753b; border-radius: 15px; background: linear-gradient(120deg, #3023388f, #192039); }
+.eve-picker input { min-width: 0; min-height: 39px; padding: 7px 12px; background: #141d30; border: 1px solid #e6bb7e50; border-radius: 10px; color: #fff0d8; font: 13px/1.45 "Microsoft YaHei", sans-serif; }
+.eve-picker input::placeholder { color: #e6ccae8c; }
+.eve-guest-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; max-height: 210px; overflow-y: auto; scrollbar-color: #b6875f #171c31; scrollbar-width: thin; padding: 2px; }
+.eve-guest-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 72px; padding: 6px 3px; font-size: 12px; line-height: 1.32; overflow-wrap: anywhere; text-align: center; border: 1px solid transparent; border-radius: 12px; }
+.eve-guest-grid button[aria-pressed="true"] { border-color: #e6b278; background: linear-gradient(145deg, #743635, #3c2e3f); box-shadow: 0 2px 8px #19132068; color: #ffdfaa; }
+.eve-guest-grid button:not(:disabled):hover { background: #80503f6e; }
+.eve-avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; border: 1px solid #b78f65; background: #674437; color: #f6dba7; font-size: 17px; }
+.eve-source, .eve-note { margin: 0; color: #d7c3a5; text-align: center; font: 11px/1.6 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
+.eve-session-nav { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; color: #c8ac8b; font: 11px/1.45 "Microsoft YaHei", sans-serif; }
+.eve-session-nav span { overflow-wrap: anywhere; }
+.eve-session-root .eve-text-button { flex: none; min-height: 36px; padding: 5px 3px; color: #edc690; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.eve-alerts { position: sticky; top: var(--chrome-top, 0px); z-index: 5; flex: none; width: min(100%,384px); display: grid; gap: 5px; margin-bottom: -12px; max-height: min(46vh,330px); overflow-y: auto; scrollbar-width: thin; border-radius: 12px; background: #1a1d30; box-shadow: 0 4px 16px #10142666; }
+.eve-status { display: flex; justify-content: center; align-items: center; gap: 8px; color: #e8c38b; border: 1px solid #cd985d66; padding: 5px 9px; border-radius: 11px; min-height: 41px; background: #272538; font: 12px/1.45 "Microsoft YaHei", sans-serif; }
+.eve-status > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.eve-spinning { flex: none; width: 12px; height: 12px; border: 1.5px solid #ebbd8463; border-top-color: #ffe0a3; border-radius: 50%; animation: eve-spin .95s linear infinite; }
+.eve-error, .eve-message { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; border-radius: 10px; padding: 4px 8px 4px 11px; font: 12px/1.55 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
+.eve-error { background: #502d36; color: #ffd6bf; border: 1px solid #ce8d7180; }
+.eve-message { background: #283248; color: #ffe5be; border: 1px solid #bb976b65; }
+.eve-error span, .eve-message span { min-width: 0; }
+.eve-error button, .eve-message button { flex: none; min-height: 32px; padding: 0 7px; line-height: 1; font-size: 17px; }
+.eve-unsaved { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; background: #3d2b36; border: 1px solid #c5986972; color: #efd3a2; border-radius: 12px; font: 12px/1.55 "Microsoft YaHei", sans-serif; }
+.eve-unsaved p { margin: 0; }
+.eve-recovery-actions { display: flex; gap: 10px; justify-content: space-between; }
+.eve-recovery-actions .eve-outline { flex: 1; min-width: 0; }
+.eve-session-root .eve-outline { border: 1px solid #daaa71; border-radius: 16px; min-height: 38px; padding: 6px 10px; }
+.eve-unsaved summary { cursor: pointer; padding: 7px 0; }
+.eve-unsaved textarea { width: 100%; min-height: 160px; color: #ffedd4; background: #1c2133; padding: 8px; border: 1px solid #a6805b; border-radius: 6px; font: 11px/1.5 monospace; }
+.eve-history { display: grid; gap: 10px; flex: none; width: min(100%,384px); color: #ffe7ba; }
+.eve-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.eve-history h2 { font-size: 19px; font-weight: 400; letter-spacing: .13em; margin: 0; }
+.eve-history-card { padding: 13px 12px 6px; border: 1px solid #c69a644c; border-radius: 14px; background: linear-gradient(130deg, #392637, #1e263d); box-shadow: 0 4px 13px #0a11254d; }
+.eve-history-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.eve-history-info > div { min-width: 0; overflow-wrap: anywhere; }
+.eve-history-seal { display: flex; align-items: center; justify-content: center; flex: none; height: 38px; width: 38px; border-radius: 8px; border: 1px solid #e1ae75; box-shadow: inset 0 0 0 3px #713133, inset 0 0 0 4px #daa06d77; background: #963c31; color: #ffdd9c; font: 22px/1 KaiTi, STKaiti, SimSun, serif; }
+.eve-history-info strong { font-size: 15px; font-weight: 500; }
+.eve-history-info p, .eve-history-empty { margin: 5px 0 0; color: #d9c1a2; font: 12px/1.4 "Microsoft YaHei", sans-serif; }
+.eve-history-card > .eve-note { margin: 7px 0 0; text-align: left; }
+.eve-history-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 6px; }
+.eve-history-actions button { min-height: 38px; font-size: 13px; line-height: 1.3; padding: 5px 8px; color: #f0cc96; border-radius: 8px; }
+.eve-history-actions button:not(:disabled):hover { background: #73514c59; }
+.eve-history-actions button.eve-delete { color: #e7aa9d; }
+@keyframes eve-cue-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes eve-line-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes eve-spin { to { transform: rotate(360deg); } }
+@media (max-width: 328px) { .eve-session-root { padding-inline: 5px; } .eve-head { inset-inline: 7px; } .eve-cue b::before, .eve-cue b::after { margin-inline: 6px; } .eve-options { gap: 7px; } .eve-options button { padding-inline: 8px; } }
+@media (prefers-reduced-motion: reduce) { .eve-session-root *, .eve-session-root *::before, .eve-session-root *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } .eve-show-lines p { animation: none !important; opacity: 1; transform: none; } }

@@ -430,7 +430,7 @@ const VoiceDesignerApp: React.FC = () => {
       <header className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white/80 backdrop-blur-sm shrink-0" style={{ paddingTop: 'max(0.75rem, var(--safe-top))' }}>
         <div>
           <h2 className="text-sm font-bold text-slate-800">捏声音</h2>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-xs text-slate-400">
             {selectedChar ? `为「${selectedChar.name}」设计声线` : 'MiniMax 音色设计器'}
           </p>
         </div>
@@ -460,13 +460,13 @@ const VoiceDesignerApp: React.FC = () => {
         <div className="bg-white rounded-2xl p-4 border border-violet-100 shadow-sm space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-700">MiniMax 合成参数</span>
-            <span className="text-[9px] text-slate-400">按角色保存</span>
+            <span className="text-[11px] text-slate-400">按角色保存</span>
           </div>
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => setMinimaxParamVersion('legacy')}
-              className={`rounded-lg px-2 py-2 text-[10px] font-bold transition-colors ${minimaxParamVersion === 'legacy' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-400'}`}
+              className={`rounded-lg px-2 py-2 text-xs font-bold transition-colors ${minimaxParamVersion === 'legacy' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-400'}`}
             >
               经典参数
             </button>
@@ -478,7 +478,7 @@ const VoiceDesignerApp: React.FC = () => {
               新版自然参数
             </button>
           </div>
-          <p className="text-[10px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             {minimaxParamVersion === 'natural-v2'
               ? '试听与聊天、见面、电话统一参数；使用模型原生标点韵律，不再给每个标点自动硬塞停顿。'
               : '完整保留原有参数、自动停顿和限幅规则，老角色默认继续使用这一档。'}
@@ -494,11 +494,11 @@ const VoiceDesignerApp: React.FC = () => {
                 <div className="flex gap-2">
                   {availableVoices.length === 0 && (
                     <button onClick={handleLoadVoices} disabled={isLoadingVoices}
-                      className="text-[10px] px-2 py-1 rounded bg-violet-50 text-violet-600 font-bold hover:bg-violet-100 disabled:opacity-50">
+                      className="text-xs px-2 py-1 rounded bg-violet-50 text-violet-600 font-bold hover:bg-violet-100 disabled:opacity-50">
                       {isLoadingVoices ? '加载中...' : '加载音色库'}
                     </button>
                   )}
-                  <button onClick={addTimberSlot} className="text-[10px] px-2 py-1 rounded bg-emerald-50 text-emerald-600 font-bold hover:bg-emerald-100 flex items-center gap-0.5">
+                  <button onClick={addTimberSlot} className="text-xs px-2 py-1 rounded bg-emerald-50 text-emerald-600 font-bold hover:bg-emerald-100 flex items-center gap-0.5">
                     <Plus size={10} weight="bold" /> 加声线
                   </button>
                 </div>
@@ -508,7 +508,7 @@ const VoiceDesignerApp: React.FC = () => {
 
             <div className="flex items-start gap-1.5 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
               <Warning size={13} weight="fill" className="text-amber-500 shrink-0 mt-0.5" />
-              <p className="text-[10px] text-amber-700 leading-relaxed">
+              <p className="text-xs text-amber-700 leading-relaxed">
                 建议<b>只融合同一种语言</b>的音色。比如想要韩语角色，就只挑韩语音色来融——混入其它语种的音色容易让角色说话<b>带口音</b>。融好后用上方多语种样例分别试听确认。
               </p>
             </div>
@@ -516,7 +516,7 @@ const VoiceDesignerApp: React.FC = () => {
             {timberWeights.map((tw, index) => (
               <div key={tw.id} className="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-slate-500">声线 #{index + 1}</span>
+                  <span className="text-[11px] font-bold text-slate-500">声线 #{index + 1}</span>
                   {timberWeights.length > 1 && (
                     <button onClick={() => removeTimberSlot(index)} className="text-slate-300 hover:text-red-400 p-1">
                       <Trash size={14} />
@@ -532,12 +532,12 @@ const VoiceDesignerApp: React.FC = () => {
                   />
                   {availableVoices.length > 0 && (
                     <button onClick={() => { setPickingForIndex(index); setShowVoicePicker(true); trackEvent('打开音色选择器'); }}
-                      className="text-[10px] px-2 py-2 rounded-xl bg-violet-50 text-violet-600 font-bold hover:bg-violet-100 shrink-0">
+                      className="text-xs px-2 py-2 rounded-xl bg-violet-50 text-violet-600 font-bold hover:bg-violet-100 shrink-0">
                       选
                     </button>
                   )}
                 </div>
-                {tw.voice_name && <div className="text-[10px] text-slate-400 px-1">{tw.voice_name}</div>}
+                {tw.voice_name && <div className="text-[11px] text-slate-400 px-1">{tw.voice_name}</div>}
                 <Slider label="权重" value={tw.weight} min={1} max={100} step={1} onChange={v => updateTimberWeight(index, v)} />
               </div>
             ))}
@@ -636,7 +636,7 @@ const VoiceDesignerApp: React.FC = () => {
                 <Check size={12} weight="bold" className="inline" /> 混合声线已就绪，直接点「应用」即可使用。通话时会实时混合，效果与试听一致。
               </p>
               <details className="group">
-                <summary className="text-[10px] text-slate-400 text-center cursor-pointer hover:text-slate-500 select-none">
+                <summary className="text-xs text-slate-400 text-center cursor-pointer hover:text-slate-500 select-none">
                   高级：固定为独立 voice_id（克隆）▸
                 </summary>
                 <div className="mt-2 space-y-1.5 pt-2 border-t border-slate-100">
@@ -655,7 +655,7 @@ const VoiceDesignerApp: React.FC = () => {
         </div>
 
         {/* Summary */}
-        <div className="bg-slate-50 rounded-2xl p-3 text-[10px] text-slate-400 space-y-1">
+        <div className="bg-slate-50 rounded-2xl p-3 text-[11px] text-slate-400 space-y-1">
           <div>声线数: {timberWeights.filter(tw => tw.voice_id.trim()).length}</div>
           {timberWeights.filter(tw => tw.voice_id.trim()).length > 1 && (
             <div>配方: {timberWeights.filter(tw => tw.voice_id.trim()).map(tw => `${tw.voice_id}×${tw.weight}`).join(' + ')}</div>
@@ -693,7 +693,7 @@ const VoiceDesignerApp: React.FC = () => {
                 }}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-violet-50 border border-transparent hover:border-violet-200 transition-colors">
                   <div className="font-medium text-slate-700 truncate">{v.voice_name || '未命名'}</div>
-                  <div className="text-[10px] text-slate-400 truncate">{v.voice_id}</div>
+                  <div className="text-[11px] text-slate-400 truncate">{v.voice_id}</div>
                 </button>
               ))}
               {filteredVoices.length === 0 && (

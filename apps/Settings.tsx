@@ -328,7 +328,7 @@ const McpServersCard: React.FC<{
                         <div className="text-xs font-bold text-slate-700">原生 tools 工具调用</div>
                         <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[8px] font-bold text-emerald-700">推荐</span>
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">
+                    <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
                         开启后发送标准 tools，调用更稳定、参数更可靠。只有模型或中转明确不支持 function calling 时才关闭，退回文字兼容模式。
                     </p>
                 </div>
@@ -421,7 +421,7 @@ const McpServersCard: React.FC<{
                                         >×</button>
                                     </div>
                                 ))}
-                                <p className="text-[10px] text-slate-400 leading-relaxed">
+                                <p className="text-xs text-slate-400 leading-relaxed">
                                     用于 X-API-Key、XBY-APIKEY 等非 Bearer 鉴权；名称或值留空的行不会发送。
                                 </p>
                             </div>
@@ -502,7 +502,7 @@ const McpServersCard: React.FC<{
                                 </div>
                             )}
                             {!!server.tools?.length && (
-                                <p className="text-[10px] text-slate-400 leading-relaxed">
+                                <p className="text-xs text-slate-400 leading-relaxed">
                                     工具：{server.tools.map(t => t.name).join('、')}
                                 </p>
                             )}
@@ -2116,7 +2116,7 @@ const Settings: React.FC = () => {
         <SettingsSection
             title="外观急救"
             badge={hasJournalAppearanceOverride
-                ? <span className="text-[9px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">日记美化已启用</span>
+                ? <span className="text-[11px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">日记美化已启用</span>
                 : undefined}
             icon={
                 <div className="p-2 bg-amber-100/70 rounded-xl text-amber-700">
@@ -2147,7 +2147,7 @@ const Settings: React.FC = () => {
                 <div className="flex items-center gap-2 mb-2">
                     <h2 className="text-sm font-bold text-rose-500 uppercase tracking-widest">一键还原外观</h2>
                 </div>
-                <p className="text-[10px] text-slate-500 mb-3 leading-relaxed">
+                <p className="text-xs text-slate-500 mb-3 leading-relaxed">
                     把主题色、壁纸、字体、应用图标、桌面小组件、装饰贴纸全部还原成最初始状态。在不同版本之间反复导入预设导致图标错乱时使用。<br/>
                     <span className="text-slate-400">已保存的外观预设不会被删除，随时还能切回去。</span>
                 </p>
@@ -2212,7 +2212,7 @@ const Settings: React.FC = () => {
                 </button>
             </div>
 
-            <p className="text-[10px] text-slate-400 px-1 mb-3 text-center">以下为分步导出，适合低配设备分次备份</p>
+            <p className="text-xs text-slate-400 px-1 mb-3 text-center">以下为分步导出，适合低配设备分次备份</p>
 
             <div className="grid grid-cols-2 gap-3 mb-3">
                 <button onClick={() => handleExport('text_only')} className="py-4 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 shadow-sm active:scale-95 transition-all flex flex-col items-center gap-2 relative overflow-hidden">
@@ -2238,7 +2238,7 @@ const Settings: React.FC = () => {
                 <input type="file" ref={independentImportInputRef} aria-label="迁入独立用户备份" className="hidden" accept=".json,.zip" onChange={event => handleImport(event, true)} />
             </div>
 
-            <p className="text-[10px] text-slate-400 px-1 mb-4 leading-relaxed">
+            <p className="text-xs text-slate-400 px-1 mb-4 leading-relaxed">
                 • <b>整合导出</b>: {listUserSpaces().length > 1 ? '导出所选用户的文字、图片与引用的模型，共享文件只保存一份。' : '一次性导出文字与图片媒体；VRM / Live2D 模型请使用下方独立备份。'}<br/>
                 • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据。所有图片会被移除（减小体积）。<br/>
                 • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源和外观配置。<br/>
@@ -2267,8 +2267,8 @@ const Settings: React.FC = () => {
                         {avatarModelInventory.models.map(model => (
                             <div key={model.characterId} className="flex items-center justify-between gap-3 py-2">
                                 <div className="min-w-0">
-                                    <p className="truncate text-[11px] font-semibold text-slate-600">{model.characterName}</p>
-                                    <p className="truncate text-[9px] uppercase tracking-wide text-slate-400">{model.format} · {model.fileName}</p>
+                                    <p className="truncate text-xs font-semibold text-slate-600">{model.characterName}</p>
+                                    <p className="truncate text-[11px] uppercase tracking-wide text-slate-400">{model.format} · {model.fileName}</p>
                                 </div>
                                 <span className={`shrink-0 text-[10px] font-medium ${model.available ? 'text-emerald-500' : 'text-rose-500'}`}>
                                     {model.available ? formatBackupBytes(model.byteLength) : '文件缺失'}
@@ -2324,7 +2324,7 @@ const Settings: React.FC = () => {
                     </div>
                 )}
 
-                <p className="mt-3 text-[10px] leading-relaxed text-slate-400">
+                <p className="mt-3 text-xs leading-relaxed text-slate-400">
                     一个 ZIP 可以包含多个角色模型。恢复时请先导入上方普通数据，再导入模型包；系统会逐个读取、逐个写入。一次选择多个模型包时，也会按选择顺序处理。
                 </p>
                 {avatarModelInventory && avatarModelInventory.missingCount > 0 && (
@@ -2352,11 +2352,11 @@ const Settings: React.FC = () => {
                     }}
                     className="w-full h-2 bg-rose-100 rounded-full appearance-none accent-rose-500"
                 />
-                <div className="flex justify-between text-[9px] text-slate-400 mt-1 px-0.5">
+                <div className="flex justify-between text-[11px] text-slate-400 mt-1 px-0.5">
                     <span>{BACKUP_REMINDER_MIN_DAYS} 天</span>
                     <span>{BACKUP_REMINDER_MAX_DAYS} 天</span>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
+                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
                     超过这个天数没有导出，就会弹窗提醒一次。
                     {backupDaysAgo == null
                         ? ' 你还没有导出过备份，记得留一份哦。'
@@ -2367,7 +2367,7 @@ const Settings: React.FC = () => {
             <button onClick={handleCleanupResidue} disabled={isCleaningResidue} className="w-full py-3 mb-2 bg-amber-50 border border-amber-100 text-amber-600 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50">
                 {isCleaningResidue ? '正在扫描…' : '一键清理表情包残留'}
             </button>
-            <p className="text-[10px] text-slate-400 px-1 mb-4 leading-relaxed">
+            <p className="text-xs text-slate-400 px-1 mb-4 leading-relaxed">
                 清理已删除角色遗留的「幽灵表情包」：专属分类的角色没了之后，单聊表情面板看不到它、群聊面板却还冒出来。先扫描列出结果，确认后才会删除。
             </p>
 
@@ -2387,7 +2387,7 @@ const Settings: React.FC = () => {
         >
             {!cloudBackupConfig.enabled ? (
                 <div className="space-y-3 py-2">
-                    <p className="text-[11px] text-slate-400 leading-relaxed text-center">
+                    <p className="text-xs text-slate-400 leading-relaxed text-center">
                         把备份上传到你自己的云端，换设备、丢手机都不怕。<br/>
                         大文件推荐 <b>GitHub</b>（自动分片上传）。
                     </p>
@@ -2416,7 +2416,7 @@ const Settings: React.FC = () => {
                     <div className={`flex items-center justify-between rounded-xl px-3 py-2 ${cloudBackupConfig.provider === 'github' ? 'bg-slate-100' : 'bg-sky-50'}`}>
                         <div className="flex items-center gap-2">
                             <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-                            <span className="text-[11px] text-slate-600 font-medium">
+                            <span className="text-xs text-slate-600 font-medium">
                                 已连接 · {cloudBackupConfig.provider === 'github'
                                     ? `GitHub${cloudBackupConfig.githubOwner ? ` (@${cloudBackupConfig.githubOwner})` : ''}`
                                     : 'WebDAV'}
@@ -2437,7 +2437,7 @@ const Settings: React.FC = () => {
                         <a
                             href={`https://github.com/${cloudBackupConfig.githubOwner}/${cloudBackupConfig.githubRepo || 'sully-backup'}/releases`}
                             target="_blank" rel="noopener noreferrer"
-                            className="block text-center text-[10px] text-slate-500 hover:text-slate-800 underline-offset-2 hover:underline transition-colors"
+                            className="block text-center text-xs text-slate-500 hover:text-slate-800 underline-offset-2 hover:underline transition-colors"
                         >
                             🔗 在 GitHub 上查看备份 (github.com/{cloudBackupConfig.githubOwner}/{cloudBackupConfig.githubRepo || 'sully-backup'}/releases) ↗
                         </a>
@@ -2457,7 +2457,7 @@ const Settings: React.FC = () => {
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.203 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0022 12.017C22 6.484 17.522 2 12 2z" /></svg>
                                 <span>{cloudBackupConfig.githubToken ? '切换到 GitHub' : '试试 GitHub 备份（大文件自动分片）'}</span>
                             </button>
-                            <p className="text-[10px] text-slate-400 text-center">
+                            <p className="text-xs text-slate-400 text-center">
                                 你 WebDAV 上的旧备份不会被动，可随时切回。
                             </p>
                         </>
@@ -2470,7 +2470,7 @@ const Settings: React.FC = () => {
                         </button>
                     )}
                     {cloudBackupConfig.lastBackupTime && (
-                        <p className="text-[10px] text-slate-400 text-center">
+                        <p className="text-xs text-slate-400 text-center">
                             上次备份: {new Date(cloudBackupConfig.lastBackupTime).toLocaleString('zh-CN')}
                             {cloudBackupConfig.lastBackupSize && ` (${(cloudBackupConfig.lastBackupSize / 1024 / 1024).toFixed(1)} MB)`}
                         </p>
@@ -2483,7 +2483,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-sky-500"><path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" /></svg>
                             <span>备份到云端</span>
-                            <span className="text-[9px] text-slate-400">(纯文字)</span>
+                            <span className="text-xs text-slate-400">(纯文字)</span>
                         </button>
                         <button
                             onClick={() => handleCloudBackup('full')}
@@ -2491,7 +2491,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-violet-500"><path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" /></svg>
                             <span>备份到云端</span>
-                            <span className="text-[9px] text-slate-400">(完整)</span>
+                            <span className="text-xs text-slate-400">(完整)</span>
                         </button>
                     </div>
 
@@ -2927,7 +2927,7 @@ const Settings: React.FC = () => {
                 </div>
             }
         >
-            <p className="text-[11px] text-slate-400 mb-4 leading-relaxed pl-1">
+            <p className="text-xs text-slate-400 mb-4 leading-relaxed pl-1">
                 语音 / 写歌等非 LLM 类 API。这些设置 <span className="font-semibold text-slate-500">不会随预设切换</span>，通常只配置一次。
             </p>
 
@@ -3041,7 +3041,7 @@ const Settings: React.FC = () => {
                                 ['相似度', localElevenLabsSimilarityBoost, setLocalElevenLabsSimilarityBoost],
                                 ['风格强度', localElevenLabsStyle, setLocalElevenLabsStyle],
                             ] as const).filter(([label]) => !isElevenLabsV4Model(localElevenLabsModel) || label !== '风格强度').map(([label, value, setter]) => (
-                                <label key={label} className="text-[11px] text-slate-500">
+                                <label key={label} className="text-xs text-slate-500">
                                     <span className="flex justify-between mb-1"><span>{label}</span><span className="font-mono">{value.toFixed(2)}</span></span>
                                     <input
                                         type="range"
@@ -3379,7 +3379,7 @@ const Settings: React.FC = () => {
                 const on = list.filter(s => s.enabled && s.tools?.length);
                 const toolCount = on.reduce((n, s) => n + (s.tools?.length || 0), 0);
                 return (
-                    <p className="text-[10px] text-slate-400 mt-2">
+                    <p className="text-xs text-slate-400 mt-2">
                         已配置 {list.length} 个服务器 · {on.length} 个启用中{toolCount ? ` · 共 ${toolCount} 个工具` : ''}
                     </p>
                 );
@@ -3538,7 +3538,7 @@ const Settings: React.FC = () => {
                 />
 
                 <div className="grid grid-cols-2 gap-2">
-                    <button onClick={handleResetProxyWorker} className="py-2 bg-slate-100 rounded-xl text-[11px] font-bold text-slate-500 active:scale-95 transition-transform">
+                    <button onClick={handleResetProxyWorker} className="py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-500 active:scale-95 transition-transform">
                         恢复默认
                     </button>
                     <button onClick={handleSaveProxyWorker} className="py-2 bg-slate-700 rounded-xl text-[11px] font-bold text-white active:scale-95 transition-transform">
@@ -3546,7 +3546,7 @@ const Settings: React.FC = () => {
                     </button>
                 </div>
 
-                <p className="text-[10px] text-slate-400 px-1 mt-2 leading-relaxed">
+                <p className="text-xs text-slate-400 px-1 mt-2 leading-relaxed">
                     只填到域名，例如 <b>https://你的名字.workers.dev</b>，不要带 /search、/webdav、/api 等路径。
                     音乐播放器里还有一个单独的地址框；那里单独填了，就只有音乐走那个地址。
                 </p>
@@ -3593,7 +3593,7 @@ const Settings: React.FC = () => {
                     基本靠猜。留着这个开关开着能帮我们看清这些，好把精力放在有人用的地方。
                     不想参与就关掉，功能一点不受影响。
                 </p>
-                <p className="text-[10px] text-slate-400 leading-relaxed">
+                <p className="text-xs text-slate-400 leading-relaxed">
                     浏览器开了 Do Not Track 的话，不用动这个开关也会自动跳过。
                     关掉之后当场就不再发，下次启动连统计脚本都不会加载。想自己核实的话，按 F12 打开 Network 面板，
                     这个页面发出的每一个请求装了什么都在你自己的浏览器里。
@@ -3632,7 +3632,7 @@ const Settings: React.FC = () => {
                   </p>
               </div>
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-                  <p className="text-[10px] text-amber-800 leading-relaxed">
+                  <p className="text-xs text-amber-800 leading-relaxed">
                       <b>⚠️ Apps Password ≠ 登录密码</b><br/>
                       <b>Apps Password</b> 是 <b>Apps</b> 页面里显示在 <b>WebDAV URL</b>、<b>Connection ID</b> <b>下方</b>的一串<b>可复制</b>的应用专用密码，往下滚就能看到。直接把它复制粘贴到上面的"密码"框即可，用账号登录密码会 401。
                   </p>
@@ -3666,7 +3666,7 @@ const Settings: React.FC = () => {
                   <button onClick={handleSaveCloudConfig} disabled={!cbUrl || !cbUsername || !cbPassword} className="py-2.5 bg-sky-500 rounded-xl text-xs font-bold text-white disabled:opacity-40">保存配置</button>
               </div>
               {cloudBackupConfig.enabled && (
-                  <button onClick={() => { trackEvent('关闭云端备份', { provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav' }); updateCloudBackupConfig({ enabled: false }); setShowCloudModal(false); addToast('云端备份已关闭', 'info'); }} className="w-full py-2 text-[11px] text-red-400 font-medium">关闭云端备份</button>
+                  <button onClick={() => { trackEvent('关闭云端备份', { provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav' }); updateCloudBackupConfig({ enabled: false }); setShowCloudModal(false); addToast('云端备份已关闭', 'info'); }} className="w-full py-2 text-xs text-red-400 font-medium">关闭云端备份</button>
               )}
           </div>
       </Modal>
@@ -3676,13 +3676,13 @@ const Settings: React.FC = () => {
       <Modal isOpen={showGithubModal} title="GitHub 备份" onClose={() => setShowGithubModal(false)}>
           <div className="space-y-4 p-1">
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                  <p className="text-xs text-slate-700 leading-relaxed">
                       <b>三步连接 GitHub：</b><br/>
                       ① 点下面按钮跳到 GitHub 创建 Token<br/>
                       ② 复制 token，回来粘到下面框里<br/>
                       ③ 点 <b>测试并连接</b> — 我们会自动帮你建好私有仓库 <code className="bg-white px-1 rounded">{ghRepo || 'sully-backup'}</code>
                   </p>
-                  <p className="text-[10px] text-slate-500 leading-relaxed border-t border-slate-200 pt-2">
+                  <p className="text-xs text-slate-500 leading-relaxed border-t border-slate-200 pt-2">
                       <b>连接成功不等于上传一定能通。</b> GitHub 网页、账号接口和 ZIP 附件上传分别使用
                       <code className="mx-0.5 bg-white px-1 rounded">github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">api.github.com</code>、
@@ -3692,7 +3692,7 @@ const Settings: React.FC = () => {
               </div>
 
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-                  <p className="text-[10px] text-amber-800 leading-relaxed">
+                  <p className="text-xs text-amber-800 leading-relaxed">
                       <b>⚠️ 在 GitHub 那一页只改一处:</b><br/>
                       把 <b>Expiration</b>(有效期)下拉框 <b>从 90天 改成 No expiration</b>（永不过期）。
                       不改的话 90 天后 token 过期，备份会突然 401。<br/>
@@ -3739,17 +3739,17 @@ const Settings: React.FC = () => {
               )}
               {ghTestResult.startsWith('✓') && cloudBackupConfig.githubOwner && (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5">
-                      <p className="text-[11px] text-emerald-800 font-medium">
+                      <p className="text-xs text-emerald-800 font-medium">
                           🎉 备份会上传到这里:
                       </p>
                       <a
                           href={`https://github.com/${cloudBackupConfig.githubOwner}/${cloudBackupConfig.githubRepo || 'sully-backup'}/releases`}
                           target="_blank" rel="noopener noreferrer"
-                          className="block text-[10px] text-emerald-700 font-mono break-all underline hover:text-emerald-900"
+                          className="block text-xs text-emerald-700 font-mono break-all underline hover:text-emerald-900"
                       >
                           github.com/{cloudBackupConfig.githubOwner}/{cloudBackupConfig.githubRepo || 'sully-backup'}/releases ↗
                       </a>
-                      <p className="text-[10px] text-emerald-700 leading-relaxed">
+                      <p className="text-xs text-emerald-700 leading-relaxed">
                           每次备份会创建一个新的 release（带时间戳）。想看 / 删除旧备份就去这个网址。
                       </p>
                   </div>
@@ -3816,27 +3816,27 @@ const Settings: React.FC = () => {
       <Modal isOpen={showCloudRestoreModal} title="从云端恢复" onClose={() => setShowCloudRestoreModal(false)}>
           <div className="space-y-2 p-1">
               {cloudBackupListState === 'loading' ? (
-                  <div className="text-center py-8"><p className="text-[11px] text-slate-400">正在加载云端备份列表...</p></div>
+                  <div className="text-center py-8"><p className="text-xs text-slate-400">正在加载云端备份列表...</p></div>
               ) : cloudBackupListState === 'error' ? (
                   <div className="text-center py-7 px-3 space-y-3">
-                      <p className="text-[11px] text-red-500 leading-relaxed">{cloudBackupListError || '获取云端备份列表失败'}</p>
+                      <p className="text-xs text-red-500 leading-relaxed">{cloudBackupListError || '获取云端备份列表失败'}</p>
                       <button onClick={handleOpenCloudRestore} className="px-4 py-2 rounded-xl bg-slate-800 text-white text-[11px] font-bold">重新加载</button>
                   </div>
               ) : cloudBackupListState === 'ready' && cloudBackupFiles.length === 0 ? (
                   <div className="text-center py-8"><p className="text-[11px] text-slate-400">云端还没有备份</p></div>
               ) : (
                   <>
-                      <p className="text-[10px] text-slate-400 mb-2">选择要恢复的备份文件:</p>
+                      <p className="text-xs text-slate-400 mb-2">选择要恢复的备份文件:</p>
                       <div className="max-h-[50vh] overflow-y-auto space-y-2">
                           {cloudBackupFiles.map((file, i) => file.status === 'incomplete' ? (
                               <div key={file.href || i} className="w-full p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-left">
                                   <div className="flex items-start justify-between gap-2">
-                                      <p className="text-[11px] text-slate-700 font-medium truncate">{file.name}</p>
-                                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[9px] font-bold">上传未完成</span>
+                                      <p className="text-xs text-slate-700 font-medium truncate">{file.name}</p>
+                                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-bold">上传未完成</span>
                                   </div>
                                   <p className="text-[10px] text-amber-700 mt-1 leading-relaxed">{file.statusMessage || '附件不完整，不能恢复'}</p>
                                   <div className="flex items-center justify-between gap-3 mt-2">
-                                      <span className="text-[10px] text-slate-400">{file.lastModified ? new Date(file.lastModified).toLocaleString('zh-CN') : '未知时间'}</span>
+                                      <span className="text-xs text-slate-400">{file.lastModified ? new Date(file.lastModified).toLocaleString('zh-CN') : '未知时间'}</span>
                                       {cloudBackupConfig.provider === 'github' && cloudBackupConfig.githubOwner && (
                                           <a
                                               href={`https://github.com/${cloudBackupConfig.githubOwner}/${cloudBackupConfig.githubRepo || 'sully-backup'}/releases`}
@@ -3849,10 +3849,10 @@ const Settings: React.FC = () => {
                               </div>
                           ) : (
                               <button key={file.href || i} onClick={() => handleCloudRestore(file)} className="w-full p-3 bg-white border border-slate-200 rounded-xl text-left hover:bg-sky-50 hover:border-sky-200 transition-colors active:scale-[0.98]">
-                                  <p className="text-[11px] text-slate-700 font-medium truncate">{file.name}</p>
+                                  <p className="text-xs text-slate-700 font-medium truncate">{file.name}</p>
                                   <div className="flex items-center gap-3 mt-1">
-                                      <span className="text-[10px] text-slate-400">{file.lastModified ? new Date(file.lastModified).toLocaleString('zh-CN') : '未知时间'}</span>
-                                      <span className="text-[10px] text-slate-400">{file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : ''}</span>
+                                      <span className="text-xs text-slate-400">{file.lastModified ? new Date(file.lastModified).toLocaleString('zh-CN') : '未知时间'}</span>
+                                      <span className="text-xs text-slate-400">{file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : ''}</span>
                                   </div>
                               </button>
                           ))}
@@ -4051,7 +4051,7 @@ const Settings: React.FC = () => {
               >
                   用当前完整配置填入
               </button>
-              <p className="text-[10px] text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-400 leading-relaxed">
                   {editingPresetId && activePresetId === editingPresetId
                       ? '这条正在使用中，保存后当前配置会一起换成新的值。'
                       : '只改这条预设，当前生效的配置不受影响。'}
@@ -4207,7 +4207,7 @@ const Settings: React.FC = () => {
                           href={FIRECRAWL_API_KEYS_URL}
                           target="_blank"
                           rel="noreferrer"
-                          className="shrink-0 text-[10px] bg-white border border-amber-200 text-amber-700 px-2.5 py-1.5 rounded-full font-bold"
+                          className="shrink-0 text-xs bg-white border border-amber-200 text-amber-700 px-2.5 py-1.5 rounded-full font-bold"
                       >
                           前往免费注册 ↗
                       </a>
@@ -4260,7 +4260,7 @@ const Settings: React.FC = () => {
                   </div>
 
                   {firecrawlUsage && (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] text-emerald-800 leading-relaxed">
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 leading-relaxed">
                           <b>剩余 {firecrawlUsage.remainingCredits.toLocaleString()} / {firecrawlUsage.planCredits.toLocaleString()} credits</b>
                           {firecrawlUsage.billingPeriodEnd && (
                               <span> · {new Date(firecrawlUsage.billingPeriodEnd).toLocaleDateString('zh-CN')} 刷新</span>
@@ -4273,7 +4273,7 @@ const Settings: React.FC = () => {
                       </p>
                   )}
 
-                  <p className="text-[9px] text-slate-400 leading-relaxed">
+                  <p className="text-xs text-slate-400 leading-relaxed">
                       Key 仅保存在当前设备，并由设备直接连接 Firecrawl，不经过项目 Worker。请求明确关闭 Firecrawl 页面缓存；请勿分享需要登录的私密链接。
                   </p>
               </div>
@@ -4356,7 +4356,7 @@ const Settings: React.FC = () => {
                           </div>
                            <button onClick={testFeishuApi} className="w-full py-2 bg-indigo-100 text-indigo-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">测试读取连接</button>
                           {renderRtTestStatus('feishu')}
-                           <p className="rounded-xl bg-amber-50 px-3 py-2 text-[10px] leading-relaxed text-amber-700">
+                           <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700">
                                测试不会新增记录，只验证凭据、读取权限和 Table ID。读取成功但写入提示 Forbidden，说明还缺新增记录权限。
                            </p>
                            <p className="text-[10px] text-indigo-500/70 leading-relaxed">
@@ -4432,7 +4432,7 @@ const Settings: React.FC = () => {
                   <p className="text-[10px] text-rose-500/70 leading-relaxed">
                       免电脑、免扫码：粘贴一次小红书 / RedNote cookie，即可搜索、浏览、看详情及互动；国内小红书还支持发帖(带图)。地址已内置，无需填写。
                   </p>
-                  <p className="text-[10px] text-amber-700 leading-relaxed bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">{XHS_RISK_TEXT}</p>
+                  <p className="text-xs text-amber-700 leading-relaxed bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">{XHS_RISK_TEXT}</p>
                   {rtXhsMcpEnabled && rtXhsMode === 'lite' && (
                       <div className="space-y-2">
                           <div>
@@ -4455,12 +4455,12 @@ const Settings: React.FC = () => {
                               <button type="button" onClick={() => { if (!rtXhsGuideOpen) trackEvent('展开获取 cookie 教程'); setRtXhsGuideOpen(v => !v); }} className="text-[11px] font-bold text-rose-600 underline">📖 点击获取 cookie 教程 {rtXhsGuideOpen ? '▲' : '▼'}</button>
                               {rtXhsGuideOpen && (
                                   <div className="mt-1 bg-white/70 rounded-lg p-2 space-y-1.5">
-                                      <pre className="text-[10px] text-slate-600 whitespace-pre-wrap font-sans leading-relaxed">{XHS_COOKIE_GUIDE}</pre>
+                                      <pre className="text-xs text-slate-600 whitespace-pre-wrap font-sans leading-relaxed">{XHS_COOKIE_GUIDE}</pre>
                                       <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(XHS_COOKIE_GUIDE); trackEvent('复制 cookie 教程文本', { result: 'copied' }); addToast('教程已复制，可粘贴去问别的 AI', 'success'); } catch { trackEvent('复制 cookie 教程文本', { result: 'clipboard-failed' }); addToast('复制失败，请长按手动选择', 'error'); } }} className="w-full py-1.5 bg-rose-100 text-rose-600 text-[11px] font-bold rounded-lg active:scale-95 transition-transform">复制教程</button>
                                   </div>
                               )}
                           </div>
-                          <p className="text-[10px] text-slate-400 leading-relaxed bg-slate-100/60 rounded-lg px-2 py-1.5">
+                          <p className="text-xs text-slate-400 leading-relaxed bg-slate-100/60 rounded-lg px-2 py-1.5">
                               使用说明：Cookie 保存在本机配置中；使用 Lite 时会随请求发送到网络 Worker，用于登录校验和接口签名，当前开源 Worker 不主动留存。建议使用小号，并在退出账号或 Cookie 失效后及时更新。
                           </p>
                       </div>
@@ -4493,7 +4493,7 @@ const Settings: React.FC = () => {
                               {mcdTesting ? '测试中…' : '测试连接'}
                           </button>
                           {mcdTestStatus && (
-                              <div className={`p-2 rounded-lg text-[11px] whitespace-pre-line leading-relaxed ${mcdTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : mcdTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
+                              <div className={`p-2 rounded-lg text-xs whitespace-pre-line leading-relaxed ${mcdTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : mcdTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
                                   {mcdTestStatus}
                               </div>
                           )}
@@ -4533,7 +4533,7 @@ const Settings: React.FC = () => {
                               {luckinTesting ? '测试中…' : '测试连接'}
                           </button>
                           {luckinTestStatus && (
-                              <div className={`p-2 rounded-lg text-[11px] whitespace-pre-line leading-relaxed ${luckinTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : luckinTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
+                              <div className={`p-2 rounded-lg text-xs whitespace-pre-line leading-relaxed ${luckinTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : luckinTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
                                   {luckinTestStatus}
                               </div>
                           )}

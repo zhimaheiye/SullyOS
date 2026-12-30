@@ -1054,14 +1054,14 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                         <div className="flex items-center gap-2">
                             <button
                                 onClick={() => void handleRegenerate()}
-                                className="px-3 py-1.5 rounded-full bg-white/10 text-white/60 text-[11px] font-bold active:scale-95 transition-transform"
+                                className="px-3 py-1.5 rounded-full bg-white/10 text-white/60 text-xs font-bold active:scale-95 transition-transform"
                             >
                                 重新生成
                             </button>
                             <button
                                 onClick={handleExportImage}
                                 disabled={isExporting}
-                                className="px-3 py-1.5 rounded-full bg-pink-500/80 text-white text-[11px] font-bold active:scale-95 transition-transform flex items-center gap-1 disabled:opacity-50"
+                                className="px-3 py-1.5 rounded-full bg-pink-500/80 text-white text-xs font-bold active:scale-95 transition-transform flex items-center gap-1 disabled:opacity-50"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
                                 {isExporting ? '导出中...' : '导出长图'}
@@ -1348,7 +1348,57 @@ const THEME_VALENTINE: EventCardTheme = {
 // ============================================================
 // 特别时光 App（桌面第三页降级入口）
 // ============================================================
-import { NewYearCourtyard } from './events/newYear/NewYearCourtyard';
+const NewYearCourtyard = React.lazy(() => import('./events/newYear/NewYearCourtyard').then(m => ({ default: m.NewYearCourtyard })));
+
+function NewYearEventCover({ onOpen }: { onOpen: () => void }) {
+    const prefix = `eve-cover-${React.useId().replace(/:/g, '')}`;
+    const paint = (name: string) => `url(#${prefix}-${name})`;
+    return (
+        <button type="button" onClick={onOpen} className="sm-new-year-cover mb-4 py-5 px-[clamp(16px,4.6vw,26px)] relative isolate block w-full min-h-[142px] overflow-hidden text-left rounded-3xl text-white shadow-xl shadow-indigo-300/70 active:scale-[0.99] transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500" style={{ background: 'linear-gradient(117deg,#101b36 10%,#253955 63%,#5f667e 100%)' }}>
+            <svg aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 h-full w-[52%]" viewBox="0 0 168 142" preserveAspectRatio="xMaxYMax meet">
+                <defs>
+                    <linearGradient id={`${prefix}-snow`} x2="0" y2="1"><stop stopColor="#e6e6df"/><stop offset="1" stopColor="#98adc9"/></linearGradient>
+                    <linearGradient id={`${prefix}-wood`} x2="0" y2="1"><stop stopColor="#bd6045"/><stop offset=".55" stopColor="#933b32"/><stop offset="1" stopColor="#632a32"/></linearGradient>
+                    <radialGradient id={`${prefix}-glow`}><stop stopColor="#ffcf89" stopOpacity=".68"/><stop offset=".5" stopColor="#f18c5b" stopOpacity=".24"/><stop offset="1" stopColor="#d37453" stopOpacity="0"/></radialGradient>
+                    <radialGradient id={`${prefix}-lamp`} cx=".46" cy=".39" r=".65"><stop stopColor="#fff0a8"/><stop offset=".45" stopColor="#f5a057"/><stop offset="1" stopColor="#ad3d34"/></radialGradient>
+                    <pattern id={`${prefix}-brick`} width="12" height="10" patternUnits="userSpaceOnUse"><path d="M0 0H12M0 5H12M3 0V5M9 5V10" stroke="#afb7c7" strokeOpacity=".36" strokeWidth=".6" fill="none"/></pattern>
+                    <g id={`${prefix}-lantern`}>
+                        <circle cy="10" r="18" fill={paint('glow')}/>
+                        <path d="M0 0v3" stroke="#e3b37c" strokeWidth=".75"/>
+                        <path d="M-5 3h10v2H-5Z" fill="#c58e54"/>
+                        <path d="M-4 5Q-14 10-7 18Q0 22 7 18Q14 10 4 5Z" fill={paint('lamp')} stroke="#8d3931" strokeWidth=".6"/>
+                        <path d="M-3 5Q-10 12-3 19M3 5Q10 12 3 19M0 5v14" stroke="#a84937" strokeOpacity=".7" strokeWidth=".6" fill="none"/>
+                        <path d="M-5 19H5M0 20v7" stroke="#e9b971" strokeWidth=".8"/><path d="M-2 24h4v6h-4Z" fill="#ac4438"/>
+                    </g>
+                </defs>
+                <circle cx="127" cy="28" r="20" fill="#bfd0e2" opacity=".07"/>
+                <path d="M127 13a13 13 0 1 0 12 18 12 12 0 0 1-12-18Z" fill="#e4d9b4" opacity=".85"/>
+                <g fill="#e9e4d5" opacity=".78"><circle cx="39" cy="15" r=".7"/><circle cx="80" cy="18" r="1"/><circle cx="98" cy="9" r=".55"/><circle cx="63" cy="34" r=".7"/><circle cx="150" cy="17" r=".7"/><circle cx="154" cy="46" r=".65"/><circle cx="20" cy="47" r=".75"/><path d="M99 33v7m-3.5-3.5h7" stroke="#eed9b1" strokeWidth=".7"/></g>
+                <g fill="none" stroke="#192946" strokeLinecap="round"><path d="M20 100Q12 53 20 24q3 17 0 30m-5 17L4 55m15 4 17-18m-1 47-5-30m0 15 13-9" strokeWidth="1.8"/><path d="M20 54 9 40m19 9 1-12m119 61q-7-35-2-65m-1 31-13-17m13 7 16-17m-16 8 2-13" strokeWidth="1.1"/></g>
+                <path d="M0 101V92l17-13 24 12v10m108 0V92l13-10 6 5v14Z" fill="#354663"/><path d="m0 92 17-14 24 13m108 0 13-10 6 5" stroke="#b4c5dc" strokeWidth="1.5" fill="none"/>
+                <path d="M0 106h168v36H0Z" fill={paint('snow')}/><path d="M0 124Q56 122 76 119T168 128V142H0Z" fill="#758ba8" opacity=".62"/>
+                <path d="M0 91h35v28H0Zm144 0h24v28h-24Z" fill="#63758e"/><path d="M0 91h35v28H0Zm144 0h24v28h-24Z" fill={paint('brick')}/><path d="M0 89q13-3 35 0m109 0q12-3 24 0" stroke="#cbd8e2" strokeWidth="3" strokeLinecap="round"/>
+                <path d="M37 70h108v53H37Z" fill="#3b4b65"/><path d="M48 75h86v49H48Z" fill="#3c2730"/><path d="M50 76h40v45H50Zm42 0h40v45H92Z" fill={paint('wood')}/>
+                <g fill="none" strokeLinecap="round"><path d="M56 80v37m10-37v37m14-37v37m18-37v37m13-37v37m13-37v37" stroke="#d88256" strokeOpacity=".46" strokeWidth=".7"/><path d="M54 80h32v19H54Zm0 25h32v13H54Zm42-25h32v19H96Zm0 25h32v13H96Z" stroke="#67302d" strokeWidth=".8"/><path d="M91 77v44" stroke="#f4c284" strokeWidth="1.2"/></g>
+                <g fill="none" stroke="#e0a56b" strokeWidth="1.3"><circle cx="83" cy="103" r="2.4"/><circle cx="99" cy="103" r="2.4"/></g>
+                <path d="m70 84 6 6-6 6-6-6Zm42 0 6 6-6 6-6-6Z" fill="#d05840" stroke="#edc487" strokeWidth=".7"/>
+                <path d="M40 73h8v47h-8Zm93 0h8v47h-8Z" fill="#ae493b" stroke="#f1ac72" strokeWidth=".65"/><path d="M68 71h46v5H68Z" fill="#c55542" stroke="#eabb81" strokeWidth=".6"/>
+                <path d="M52 50h77l14 15q8 5 18 6l-4 6H24l-4-5q12-2 19-7Z" fill="#23324b" stroke="#16243f" strokeWidth="1"/>
+                <path d="M55 51 37 70m31-19L57 71m24-20-5 20m15-20v20m12-20 5 20m8-20 10 20m3-20 18 19" stroke="#7589a8" strokeWidth="1.8" fill="none" strokeLinecap="round"/><path d="M52 49q14-3 25 0 9-4 17 0 18-3 35 0m-90 15q11 1 17-2 9 3 19 1 11 3 17 0 11 4 18 1 14 1 22-1l10 3" stroke={paint('snow')} strokeWidth="3.2" strokeLinecap="round" fill="none"/>
+                <path d="M25 73q67 4 132 0" stroke="#b4c6d9" strokeOpacity=".7" strokeWidth="1.1" fill="none"/>
+                <use href={`#${prefix}-lantern`} transform="translate(32 76)"/><use href={`#${prefix}-lantern`} transform="translate(149 76)"/>
+                <path d="m88 121 6 0 33 21H55Z" fill="#f6cd9a" opacity=".33"/><path d="M45 122H136l6 5H39Z" fill="#727f99" stroke="#aebbd0" strokeWidth=".7"/>
+                <path d="M165 5q-15 11-28 15m20-9-4-6m-9 13-4 8" stroke="#332c3a" strokeWidth="1.1" fill="none" strokeLinecap="round"/><g fill="#d87b48"><circle cx="140" cy="28" r="3"/><circle cx="151" cy="16" r="2.5"/></g>
+                <g fill="#f6f0df" opacity=".64"><circle cx="10" cy="116" r=".8"/><circle cx="42" cy="43" r=".6"/><circle cx="120" cy="42" r=".85"/><circle cx="160" cy="105" r=".75"/><circle cx="153" cy="133" r="1"/><circle cx="29" cy="128" r=".8"/></g>
+            </svg>
+            <span className="relative z-10 block w-[61%] space-y-1" style={{ textShadow: '0 1px 8px #10172c' }}>
+                <span className="block text-[10px] font-semibold tracking-[6px] text-amber-200/90">除 夕</span>
+                <span className="block text-xl font-bold leading-snug text-amber-50">来我家过年</span>
+                <span className="block text-xs leading-relaxed text-indigo-100/90">一起包饺子、看春晚，<br/>等院里的第一场烟花。</span>
+            </span>
+        </button>
+    );
+}
 
 export const SpecialMomentsApp: React.FC = () => {
     const { closeApp, openApp, characters, setActiveCharacterId, addToast, updateCharacter, apiConfig, userProfile } = useOS();
@@ -1545,7 +1595,11 @@ export const SpecialMomentsApp: React.FC = () => {
         );
     }
 
-    if (showCourtyard) return <NewYearCourtyard onClose={() => setShowCourtyard(false)} />;
+    if (showCourtyard) return (
+        <React.Suspense fallback={<button type="button" className="m-6" onClick={() => setShowCourtyard(false)}>正在打开除夕小院… 点此返回</button>}>
+            <NewYearCourtyard onClose={() => setShowCourtyard(false)} />
+        </React.Suspense>
+    );
 
     if (show520Session && like520CharId) {
         return (
@@ -1571,10 +1625,7 @@ export const SpecialMomentsApp: React.FC = () => {
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-6">
-                <button type="button" onClick={() => setShowCourtyard(true)} className="mb-4 w-full rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-left text-red-900">
-                    <strong className="block">新年饺子小院</strong>
-                    <span className="mt-1 block text-sm">喊角色来串门、包饺子、贴春联</span>
-                </button>
+                <NewYearEventCover onOpen={() => setShowCourtyard(true)} />
                 {/* 七夕 */}
                 <SpecialEventCard
                     theme={THEME_QIXI}

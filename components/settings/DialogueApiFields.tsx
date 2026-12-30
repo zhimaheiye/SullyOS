@@ -44,7 +44,7 @@ export default function DialogueApiFields({ value, onChange, fetchModels, isLoad
                     </button>
                     {showApiAdvanced && (
                         <div className="mt-2 pl-2 border-l-2 border-slate-100 space-y-3 py-2">
-                            <p className="text-[10px] text-slate-300 leading-relaxed">
+                            <p className="text-xs text-slate-300 leading-relaxed">
                                 通常保持默认即可；如接口有输出额度或流式要求，可按服务商说明调整。
                             </p>
                             <label className="block text-[10px] text-slate-400">
@@ -57,7 +57,7 @@ export default function DialogueApiFields({ value, onChange, fetchModels, isLoad
                             <div className="flex items-center justify-between">
                                 <div>
                                     <span className="text-[10px] text-slate-400">流式输出 (Stream)</span>
-                                    <p className="text-[9px] text-slate-300 mt-0.5">仅在你的 API 强制要求时打开</p>
+                                    <p className="text-xs text-slate-300 mt-0.5">仅在你的 API 强制要求时打开</p>
                                 </div>
                                 <button
                                     type="button"
@@ -81,7 +81,7 @@ export default function DialogueApiFields({ value, onChange, fetchModels, isLoad
                                     onChange={(e) => setLocalTemperature(parseFloat(e.target.value))}
                                     className="w-full accent-slate-400 mt-1"
                                 />
-                                <p className="text-[9px] text-slate-300 mt-0.5">默认 0.85；用于支持此配置的角色回复</p>
+                                <p className="text-xs text-slate-300 mt-0.5">默认 0.85；用于支持此配置的角色回复</p>
                             </div>
                         </div>
                     )}

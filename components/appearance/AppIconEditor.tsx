@@ -236,7 +236,7 @@ const PwaAppIconEditor: React.FC = () => {
           >
             {processing ? '处理中…' : '点击选择图片'}
           </button>
-          <div className="text-[10px] text-slate-400 mt-1.5 text-center">
+          <div className="text-xs text-slate-400 mt-1.5 text-center">
             支持 PNG / JPEG / WebP，自动缩放到 512px
           </div>
         </div>
@@ -263,7 +263,7 @@ const PwaAppIconEditor: React.FC = () => {
               {processing ? '…' : '确认'}
             </button>
           </div>
-          <div className="text-[10px] text-slate-400 text-center">
+          <div className="text-xs text-slate-400 text-center">
             输入图床直链（PNG / JPEG），自动抓取并压缩
           </div>
         </div>

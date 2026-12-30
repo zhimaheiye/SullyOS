@@ -396,7 +396,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
               <MusicBio key={char.id} bio={profile?.bio} />
               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                 {(profile?.genreTags || []).slice(0, 4).map(tag => (
-                  <span key={tag} className="text-[9px] px-2 py-0.5 rounded-full"
+                  <span key={tag} className="text-[11px] px-2 py-0.5 rounded-full"
                     style={{ background: `${C.accent}22`, color: C.primary, border: `1px solid ${C.accent}30` }}>
                     #{tag}
                   </span>
@@ -439,7 +439,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
             style={{ boxShadow: `0 4px 20px ${C.glow}15` }}>
             <div className="flex items-center gap-2 mb-2">
               <Sparkle size={8} color={C.sakura} delay={0} />
-              <span className="text-[10px] tracking-[0.25em] uppercase" style={{ color: C.muted }}>此刻在听</span>
+              <span className="text-[11px] tracking-[0.25em] uppercase" style={{ color: C.muted }}>此刻在听</span>
             </div>
             <div className="flex items-center gap-3">
               {profile.currentListening.albumPic ? (
@@ -454,7 +454,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                 <div className="text-sm font-medium truncate" style={{ color: C.text }}>
                   {profile.currentListening.songName}
                 </div>
-                <div className="text-[10px] truncate" style={{ color: C.muted }}>
+                <div className="text-[11px] truncate" style={{ color: C.muted }}>
                   {profile.currentListening.artists}
                 </div>
               </div>
@@ -511,7 +511,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className={`text-sm font-medium ${isExpanded ? 'whitespace-normal break-words' : 'truncate'}`} style={{ color: C.text }}>{pl.title}</div>
-                        <div className={`text-[10px] mt-0.5 ${isExpanded ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate'}`} style={{ color: C.muted }}>
+                        <div className={`text-xs mt-0.5 ${isExpanded ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate'}`} style={{ color: C.muted }}>
                           {pl.description || '—'}
                         </div>
                         <div className="text-[9px] mt-0.5" style={{ color: C.faint }}>
@@ -531,7 +531,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                             <button
                               onClick={() => fillPlaylistFromTaste(pl)}
                               disabled={isFilling}
-                              className="text-[10px] px-3 py-1.5 rounded-full shizuku-glass disabled:opacity-60"
+                              className="text-xs px-3 py-1.5 rounded-full shizuku-glass disabled:opacity-60"
                               style={{ color: C.primary, border: `1px solid ${C.primary}30` }}
                             >
                               <MagnifyingGlass size={10} weight="bold" className="inline mr-1" />
@@ -608,7 +608,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                                     )}
                                     <div className="flex-1 min-w-0">
                                       <div className="text-xs truncate" style={{ color: C.text }}>{s.name}</div>
-                                      <div className="text-[9px] truncate" style={{ color: C.muted }}>{s.artists}</div>
+                                      <div className="text-[11px] truncate" style={{ color: C.muted }}>{s.artists}</div>
                                     </div>
                                     {s.fee === 1 && !selecting && (
                                       <span className="text-[8px] px-1 rounded" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
@@ -645,7 +645,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs truncate" style={{ color: C.text }}>{r.song.name}</div>
-                    <div className="text-[9px] truncate" style={{ color: C.muted }}>
+                    <div className="text-[11px] truncate" style={{ color: C.muted }}>
                       {r.song.artists} · {new Date(r.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
@@ -667,7 +667,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
             <div className="space-y-2">
               {profile!.reviews!.slice(0, 10).map(rv => (
                 <div key={rv.id} className="rounded-xl shizuku-glass p-3">
-                  <div className="text-[10px] mb-1" style={{ color: C.muted }}>
+                  <div className="text-[11px] mb-1" style={{ color: C.muted }}>
                     对 <span className="font-medium" style={{ color: C.primary }}>{rv.targetTitle}</span>
                   </div>
                   <div className="text-xs leading-relaxed" style={{ color: C.text, fontFamily: `'Noto Serif', serif` }}>
@@ -738,7 +738,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
 const StatCell: React.FC<{ label: string; value: number | string }> = ({ label, value }) => (
   <div className="flex flex-col items-center py-1">
     <div className="text-sm font-semibold" style={{ color: C.primary, fontFamily: `'Noto Serif', serif` }}>{value}</div>
-    <div className="text-[9px] mt-0.5" style={{ color: C.muted }}>{label}</div>
+    <div className="text-[11px] mt-0.5" style={{ color: C.muted }}>{label}</div>
   </div>
 );
 

@@ -154,7 +154,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="text-[9px] font-semibold tracking-[0.2em]" style={{ color: muted }}>CURRENT CAST</div>
                     <div className="mt-1 truncate text-[14px] font-medium">{visualName}</div>
-                    <div className="mt-0.5 text-[10px]" style={{ color: muted }}>{visualDetail}</div>
+                    <div className="mt-0.5 text-[11px]" style={{ color: muted }}>{visualDetail}</div>
                   </div>
                   {visualAvailable && <Check size={17} weight="bold" style={{ color: accentColor }} />}
                 </div>
@@ -174,7 +174,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                         type="button"
                         aria-pressed={active}
                         onClick={() => onChooseAvatarSource(source)}
-                        className="rounded-xl border px-2 py-2 text-[10px] font-medium transition active:scale-[.98]"
+                        className="rounded-xl border px-2 py-2 text-xs font-medium transition active:scale-[.98]"
                         style={{ borderColor: active ? `${accentColor}88` : line, color: active ? accentColor : muted, background: active ? `${accentColor}12` : undefined }}
                       >
                         {active && <Check size={10} weight="bold" className="mr-1 inline" />}{label}
@@ -192,7 +192,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                     </button>
                     <button type="button" onClick={onChooseLive2DFolder} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 border-b px-5 py-3.5 text-left active:bg-current/[.035]" style={{ borderColor: line }}>
                       <FolderOpen size={18} style={{ color: accentColor }} />
-                      <span><span className="block text-[13px] font-medium">Live2D 完整文件夹</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>选择包含 model3.json 的整个目录</span></span>
+                      <span><span className="block text-[13px] font-medium">Live2D 完整文件夹</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>选择包含 model3.json 的整个目录</span></span>
                       <ArrowRight size={14} style={{ color: muted }} />
                     </button>
                     {modelFormat === 'live2d' && onConfigureLive2D && (
@@ -206,7 +206,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                 ) : avatarSource === 'upload' ? (
                   <button type="button" onClick={onChooseStaticImage} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-4 text-left active:bg-current/[.035]">
                     <ImageSquare size={18} style={{ color: accentColor }} />
-                    <span><span className="block text-[13px] font-medium">{staticImageName ? '更换 PNG / GIF' : '导入 PNG / GIF'}</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>同一张图会同时用于陪伴桌面与视频通话</span></span>
+                    <span><span className="block text-[13px] font-medium">{staticImageName ? '更换 PNG / GIF' : '导入 PNG / GIF'}</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>同一张图会同时用于陪伴桌面与视频通话</span></span>
                     <ArrowRight size={14} style={{ color: muted }} />
                   </button>
                 ) : (
@@ -218,7 +218,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                 )}
               </section>
 
-              <p className="border-t px-5 py-3 text-[10px] leading-5" style={{ borderColor: line, color: muted }}>
+              <p className="border-t px-5 py-3 text-xs leading-5" style={{ borderColor: line, color: muted }}>
                 {avatarSource === 'model'
                   ? '导入 Live2D 后会自动进入动作与衣橱设置。衣橱动作强制仅手动；VRM 目前仍是测试功能。'
                   : avatarSource === 'date'
@@ -251,7 +251,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                   </button>
                 );
               })}
-              <p className="border-t px-5 py-3 text-[10px] leading-5" style={{ borderColor: line, color: muted }}>
+              <p className="border-t px-5 py-3 text-xs leading-5" style={{ borderColor: line, color: muted }}>
                 本地情绪只注入“识别到的情绪”文字，不上传摄像头画面；每轮快照会在点击发送时截取一帧，并仅在本机记录保留最近 3 轮。静态机位永远不随消息发送。
               </p>
             </section>

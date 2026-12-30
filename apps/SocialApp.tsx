@@ -1069,7 +1069,7 @@ ${buildSparkCommentHistory(post)}
                                         </div>
                                     ))}
                                     {(characterHandles[c.id]?.length || 0) === 0 && (
-                                        <div className="text-[10px] text-red-400 italic flex items-center gap-1"><Warning size={12} weight="bold" /> 请至少保留一个身份</div>
+                                        <div className="text-xs text-red-400 italic flex items-center gap-1"><Warning size={12} weight="bold" /> 请至少保留一个身份</div>
                                     )}
                                 </div>
                             </div>

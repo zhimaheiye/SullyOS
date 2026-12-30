@@ -88,7 +88,7 @@ const NPCEditorPanel: React.FC<{
                         </div>
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', marginBottom: 4 }}>名字</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 4 }}>名字</div>
                     <input
                         value={name}
                         onChange={event => setName(event.target.value)}
@@ -105,7 +105,7 @@ const NPCEditorPanel: React.FC<{
                         }}
                     />
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性别</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性别</div>
                     <div className="flex gap-1.5 flex-wrap">
                         {GENDER_OPTIONS.map(option => (
                             <button
@@ -127,7 +127,7 @@ const NPCEditorPanel: React.FC<{
                         ))}
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性格</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性格</div>
                     <div className="flex flex-wrap gap-1">
                         {PERSONALITY_OPTIONS.map(item => {
                             const active = personality.includes(item);
@@ -152,7 +152,7 @@ const NPCEditorPanel: React.FC<{
                         })}
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>简介</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>简介</div>
                     <textarea
                         value={bio}
                         onChange={event => setBio(event.target.value)}
@@ -171,7 +171,7 @@ const NPCEditorPanel: React.FC<{
                         }}
                     />
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>背景</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>背景</div>
                     <textarea
                         value={backstory}
                         onChange={event => setBackstory(event.target.value)}

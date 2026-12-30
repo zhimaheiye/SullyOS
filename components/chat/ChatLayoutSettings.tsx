@@ -317,11 +317,11 @@ const ChoiceGroup: React.FC<{
     onPick: (value: string) => void;
 }> = ({ title, items, value, onPick }) => (
     <div>
-        <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{title}</div>
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">{title}</div>
         <div className="flex flex-wrap gap-2">
             {items.map((item) => (
                 <button key={item.value} onClick={() => onPick(item.value)} className={cardButton(value === item.value)}>
-                    <div className="text-[11px] font-bold">{item.label}</div>
+                    <div className="text-xs font-bold">{item.label}</div>
                     {item.desc && <div className="mt-0.5 text-[9px] opacity-70">{item.desc}</div>}
                 </button>
             ))}
@@ -359,7 +359,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                                 className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left transition-all hover:border-primary/30 hover:bg-white active:scale-[0.98]"
                             >
                                 <div className="text-xs font-bold text-slate-700">{preset.name}</div>
-                                <div className="mt-1 text-[10px] text-slate-400">{preset.desc}</div>
+                                <div className="mt-1 text-xs text-slate-400">{preset.desc}</div>
                             </button>
                         ))}
                     </div>
@@ -383,7 +383,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 </div>
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2.5">
                     <div className="min-w-0 pr-3">
-                        <div className="text-[11px] font-bold text-slate-700">显示情绪栏</div>
+                        <div className="text-xs font-bold text-slate-700">显示情绪栏</div>
                         <div className="mt-0.5 text-[10px] text-slate-400">角色名下方的情绪 buff 胶囊；关掉后顶栏更干净（位置/样式也可在「进阶」里用 .sully-chat-buffs 调）。</div>
                     </div>
                     <button
@@ -414,7 +414,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 </div>
                 <div className="mt-4">
                     <ChoiceGroup title="时间位置" items={choices.timestampPosition} value={timestampPosition} onPick={(value) => updateTheme({ chatTimestampPosition: value as OSTheme['chatTimestampPosition'] })} />
-                    <p className="mt-1.5 text-[10px] text-slate-400">具体字号、胶囊底色或装饰可在「白框」里用 .sully-chat-time-divider 与 .sully-chat-timestamp 自定义。</p>
+                    <p className="mt-1.5 text-xs text-slate-400">具体字号、胶囊底色或装饰可在「白框」里用 .sully-chat-time-divider 与 .sully-chat-timestamp 自定义。</p>
                 </div>
                 </div></details>
 <details className="chat-decoration-layout-group" open><summary>细节微调</summary><div><ChatFineTunePanel value={theme} onChange={updateTheme}/><button className="chat-decoration-link" onClick={()=>updateTheme({...FINE_TUNE_DEFAULTS})}>微调恢复默认</button></div></details>

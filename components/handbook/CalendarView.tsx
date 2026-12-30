@@ -133,7 +133,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                         {year}<span className="mx-1" style={{ color: accentColor }}>·</span>{pad2(month + 1)}
                     </div>
                     {title && (
-                        <div className="text-[11px] mt-1" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                        <div className="text-xs mt-1" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
                             {title}
                         </div>
                     )}
@@ -164,7 +164,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 {WEEK_LABELS.map((w, i) => (
                     <div
                         key={i}
-                        className="text-center text-[10px] py-1 tracking-widest"
+                        className="text-center text-[11px] py-1 tracking-widest"
                         style={{
                             ...CUTE_STACK,
                             color: i === 0 || i === 6 ? accentColor : PAPER_TONES.inkSoft,
@@ -225,7 +225,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
             {/* 底部小提示 */}
             <div
-                className="text-[10px] text-center mt-3 italic"
+                className="text-xs text-center mt-3 italic"
                 style={{ ...CUTE_STACK, color: PAPER_TONES.inkFaint }}
             >
                 点哪天 · 写哪天 ♡

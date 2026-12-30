@@ -46,7 +46,7 @@ export default function FullscreenSettings() {
                 className="w-full rounded-xl bg-primary/10 text-primary py-3 text-sm font-bold disabled:opacity-50">
                 {pending ? '正在切换…' : active ? '退出全屏' : '进入全屏'}
             </button>
-            <p className="mt-3 text-[10px] leading-relaxed text-slate-400">
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">
                 {available || active ? '刷新或重新打开后，可在这里再次开启。电脑上也可按 Esc 退出。' : '当前浏览器不支持此全屏方式，可尝试添加到主屏幕。'}
             </p>
             {error && <p role="status" className="mt-2 text-xs text-slate-500">{error}</p>}

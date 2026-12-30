@@ -64,7 +64,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                             请养成定期导出的习惯，把 ZIP 存到网盘 / 电脑 / 云备份，给自己留条后路 💛
                         </p>
                     </div>
-                    <p className="text-[10.5px] text-slate-400 text-center leading-relaxed">
+                    <p className="text-xs text-slate-400 text-center leading-relaxed">
                         当前每 {interval} 天提醒一次，可在「设置 → 备份与恢复」里调整频率
                     </p>
                 </div>

@@ -100,7 +100,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
             {/* Top row: NOW badge + time */}
             <div className="sully-schedule-header absolute top-0 left-0 right-0 flex items-center justify-between pl-3 pr-11 pt-3 z-10">
                 <span
-                    className="text-[8.5px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
+                    className="text-[9px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
                     style={{
                         background: currentSlot ? accentSoft : 'rgba(255,255,255,0.14)',
                         color: currentSlot ? accentHsl : contentColor,
@@ -614,7 +614,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                     compact={true}
                     onPlayTheater={onPlayTheater}
                 />
-                <div className="text-[10px] text-center opacity-40 mt-4 tracking-widest">
+                <div className="text-xs text-center opacity-40 mt-4 tracking-widest">
                     TAP OUTSIDE TO CLOSE · 点空白处关闭
                 </div>
             </div>

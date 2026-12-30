@@ -62,7 +62,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                 {c.name}
             </span>
             <span
-                className="text-[10px] tracking-widest font-bold"
+                className="text-xs tracking-widest font-bold"
                 style={{ ...CUTE_STACK, color: excluded ? PAPER_TONES.inkSoft : accent }}
             >
                 {excluded ? '已 排 除' : '入 册 ♡'}
@@ -113,7 +113,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                     <div className="flex items-center gap-2 mb-3">
                         <div style={{ flex: 1, height: 1, background: PAPER_TONES.accentRose, opacity: 0.4 }} />
                         <span
-                            className="text-[11px] tracking-[0.3em] font-bold"
+                            className="text-xs tracking-[0.3em] font-bold"
                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                         >
                             我 的 一 天 · 取 材 自
@@ -141,7 +141,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                     <div className="flex items-center gap-2 mb-3">
                         <div style={{ flex: 1, height: 1, background: PAPER_TONES.accentBlue, opacity: 0.4 }} />
                         <span
-                            className="text-[11px] tracking-[0.3em] font-bold"
+                            className="text-xs tracking-[0.3em] font-bold"
                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                         >
                             让 ta 在 这 页 也 写 一 笔
@@ -158,7 +158,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                         }}
                     >
                         <div
-                            className="text-[10px] tracking-widest mb-2"
+                            className="text-xs tracking-widest mb-2"
                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                         >
                             ◆ 深度档位 · 想看 ta 怎样的一天

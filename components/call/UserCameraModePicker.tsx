@@ -69,7 +69,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
               <span className="text-[9px] font-semibold tracking-[0.24em] opacity-40">USER CAMERA / PRIVACY</span>
               <h2 id="user-camera-mode-title" className="mt-1 text-[18px] font-semibold">选择你的画面方式</h2>
             </div>
-            <button type="button" onClick={onClose} disabled={busy} className="rounded-full border border-current/10 px-3 py-1.5 text-[11px] opacity-55 transition active:scale-95">完成</button>
+            <button type="button" onClick={onClose} disabled={busy} className="rounded-full border border-current/10 px-3 py-1.5 text-xs opacity-55 transition active:scale-95">完成</button>
           </div>
           <p className="mt-2 text-[11px] leading-5 opacity-48">模式默认关闭；假摄像头静态图绝不会发送。只有你主动选择的情绪文字或单帧快照会进入当前请求；快照会在本机记录中保留最近 3 轮。</p>
         </div>
@@ -108,7 +108,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
         </div>
 
         {hasFakeImage && (
-          <div className="flex items-center justify-end gap-4 px-5 pt-3 text-[10px]">
+          <div className="flex items-center justify-end gap-4 px-5 pt-3 text-xs">
             <button type="button" onClick={onChooseFakeImage} className="opacity-55 transition active:opacity-35">更换静态图片</button>
             <button type="button" onClick={onRemoveFakeImage} className="text-rose-400/75 transition active:opacity-45">移除图片</button>
           </div>

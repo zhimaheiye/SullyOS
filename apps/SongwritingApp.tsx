@@ -1735,7 +1735,7 @@ const SongwritingApp: React.FC = () => {
                         <div>
                             <div className="flex items-center gap-3 mb-4 px-1">
                                 <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                                <h2 className="text-[10px] font-medium text-stone-400 uppercase tracking-[0.2em]">草稿</h2>
+                                <h2 className="text-[11px] font-medium text-stone-400 uppercase tracking-[0.2em]">草稿</h2>
                                 <div className="flex-1 h-[1px] bg-stone-200/80" />
                             </div>
                             <div className="space-y-3">
@@ -1762,11 +1762,11 @@ const SongwritingApp: React.FC = () => {
                                                     <h3 className="font-semibold text-sm text-stone-700 truncate" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>{song.title}</h3>
                                                     {song.subtitle && <p className="text-[11px] text-stone-400 truncate mt-0.5 italic">{song.subtitle}</p>}
                                                     <div className="flex items-center gap-2 mt-2">
-                                                        <span className="text-[10px] text-stone-400">{genreInfo?.label}</span>
+                                                        <span className="text-[11px] text-stone-400">{genreInfo?.label}</span>
                                                         <span className="text-stone-300">·</span>
-                                                        <span className="text-[10px] text-stone-400">{song.lines.filter(l => !l.isDraft).length} 行</span>
+                                                        <span className="text-[11px] text-stone-400">{song.lines.filter(l => !l.isDraft).length} 行</span>
                                                         {song.lines.some(l => l.isDraft) && (
-                                                            <span className="text-[10px] text-stone-300">{song.lines.filter(l => l.isDraft).length} 草稿</span>
+                                                            <span className="text-[11px] text-stone-300">{song.lines.filter(l => l.isDraft).length} 草稿</span>
                                                         )}
                                                         {char && (
                                                             <>
@@ -1790,7 +1790,7 @@ const SongwritingApp: React.FC = () => {
                         <div>
                             <div className="flex items-center gap-3 mb-4 px-1">
                                 <div className="w-1.5 h-1.5 rounded-full bg-stone-400" />
-                                <h2 className="text-[10px] font-medium text-stone-400 uppercase tracking-[0.2em]">已完成</h2>
+                                <h2 className="text-[11px] font-medium text-stone-400 uppercase tracking-[0.2em]">已完成</h2>
                                 <div className="flex-1 h-[1px] bg-stone-200/80" />
                             </div>
                             <div className="space-y-3">
@@ -1811,13 +1811,13 @@ const SongwritingApp: React.FC = () => {
                                                 <div className="flex-1 p-3.5 min-w-0">
                                                     <h3 className="font-semibold text-sm text-stone-700 truncate" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>{song.title}</h3>
                                                     <div className="flex items-center gap-2 mt-1.5">
-                                                        <span className="text-[10px] text-stone-400">{genreInfo?.label}</span>
+                                                        <span className="text-[11px] text-stone-400">{genreInfo?.label}</span>
                                                         <span className="text-stone-300">·</span>
-                                                        <span className="text-[10px] text-stone-400">{moodInfo?.icon} {moodInfo?.label}</span>
+                                                        <span className="text-[11px] text-stone-400">{moodInfo?.icon} {moodInfo?.label}</span>
                                                     </div>
                                                     <div className="flex items-center gap-2 mt-1">
                                                         {char && <TokenImg value={char.avatar} className="w-4 h-4 rounded-full object-cover" />}
-                                                        <span className="text-[10px] text-stone-400">与 {char?.name} 创作</span>
+                                                        <span className="text-[11px] text-stone-400">与 {char?.name} 创作</span>
                                                     </div>
                                                 </div>
                                                 <button
@@ -1943,7 +1943,7 @@ const SongwritingApp: React.FC = () => {
                                     <button
                                         key={g.id}
                                         onClick={() => setTempGenre(g.id)}
-                                        className="px-2 py-2 rounded-xl text-[11px] transition-all active:scale-95 flex items-center justify-center"
+                                        className="px-2 py-2 rounded-xl text-xs transition-all active:scale-95 flex items-center justify-center"
                                         style={active ? {
                                             background: `linear-gradient(135deg, ${MusicC.primary}, ${MusicC.accent})`,
                                             color: 'white',
@@ -1985,7 +1985,7 @@ const SongwritingApp: React.FC = () => {
                                     <button
                                         key={category.id}
                                         onClick={() => setTempLyricStyleCategory(category.id)}
-                                        className="px-1 py-1.5 rounded-lg text-[9px] font-semibold transition-all truncate"
+                                        className="px-1 py-1.5 rounded-lg text-xs font-semibold transition-all truncate"
                                         style={active
                                             ? { color: 'white', background: MusicC.primary, boxShadow: `0 2px 8px ${MusicC.glow}35` }
                                             : { color: MusicC.muted }}
@@ -2005,7 +2005,7 @@ const SongwritingApp: React.FC = () => {
                                     <button
                                         key={style.id}
                                         onClick={() => setTempLyricStyle(style.id)}
-                                        className="px-2 py-2 rounded-xl text-[10px] font-medium transition-all active:scale-95 truncate"
+                                        className="px-2 py-2 rounded-xl text-xs font-medium transition-all active:scale-95 truncate"
                                         style={active ? {
                                             background: `linear-gradient(135deg, ${MusicC.sakura}, ${MusicC.lavender})`,
                                             color: 'white',
@@ -2024,7 +2024,7 @@ const SongwritingApp: React.FC = () => {
                             })}
                         </div>
                         <div
-                            className="rounded-xl px-3 py-2.5 text-[10px] leading-relaxed"
+                            className="rounded-xl px-3 py-2.5 text-xs leading-relaxed"
                             style={{
                                 color: MusicC.muted,
                                 background: `linear-gradient(135deg, ${MusicC.glow}16, rgba(255,255,255,.55))`,
@@ -2054,7 +2054,7 @@ const SongwritingApp: React.FC = () => {
                                     <button
                                         key={m.id}
                                         onClick={() => setTempMood(m.id)}
-                                        className="px-2 py-2 rounded-xl text-[11px] transition-all active:scale-95 flex items-center justify-center"
+                                        className="px-2 py-2 rounded-xl text-xs transition-all active:scale-95 flex items-center justify-center"
                                         style={active ? {
                                             background: `linear-gradient(135deg, ${MusicC.sakura}, ${MusicC.lavender})`,
                                             color: 'white',
@@ -2106,12 +2106,12 @@ const SongwritingApp: React.FC = () => {
                                             <span className="text-[14px] leading-none" style={{ color: active ? MusicC.accent : MusicC.primary, fontFamily: 'Georgia, serif' }}>{t.icon}</span>
                                             <span className="text-[12px] font-bold" style={{ color: MusicC.primary }}>{t.label}</span>
                                             {totalLines > 0 && (
-                                                <span className="text-[9px] ml-auto" style={{ color: MusicC.muted }}>
+                                                <span className="text-[11px] ml-auto" style={{ color: MusicC.muted }}>
                                                     {totalLines} 句
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="text-[10px] leading-snug" style={{ color: MusicC.muted }}>
+                                        <div className="text-xs leading-snug" style={{ color: MusicC.muted }}>
                                             {t.desc}
                                         </div>
                                     </button>
@@ -2132,11 +2132,11 @@ const SongwritingApp: React.FC = () => {
                                 <div className="flex items-center gap-1.5 mb-1">
                                     <span className="text-[14px] leading-none" style={{ color: MusicC.accent }}>⌘</span>
                                     <span className="text-[12px] font-bold" style={{ color: MusicC.primary }}>高级自定义</span>
-                                    <span className="text-[9px] ml-auto" style={{ color: MusicC.muted }}>
+                                    <span className="text-[11px] ml-auto" style={{ color: MusicC.muted }}>
                                         {tempCustomSections.reduce((sum, section) => sum + section.lines, 0)} 句
                                     </span>
                                 </div>
-                                <div className="text-[10px] leading-snug" style={{ color: MusicC.muted }}>
+                                <div className="text-xs leading-snug" style={{ color: MusicC.muted }}>
                                     自己决定段落、句数与每句字数
                                 </div>
                             </button>
@@ -2151,7 +2151,7 @@ const SongwritingApp: React.FC = () => {
                                         <select
                                             value={section.section}
                                             onChange={event => updateCustomTemplateSection(index, { section: event.target.value as SongLine['section'] })}
-                                            className="min-w-0 rounded-lg bg-white/80 px-2 py-2 text-[11px] outline-none"
+                                            className="min-w-0 rounded-lg bg-white/80 px-2 py-2 text-xs outline-none"
                                             style={{ color: MusicC.primary, border: `1px solid ${MusicC.faint}45` }}
                                         >
                                             {Object.entries(SECTION_LABELS)
@@ -2165,16 +2165,16 @@ const SongwritingApp: React.FC = () => {
                                                 max={16}
                                                 value={section.lines}
                                                 onChange={event => updateCustomTemplateSection(index, { lines: Math.max(1, Math.min(16, Number(event.target.value) || 1)) })}
-                                                className="w-full rounded-lg bg-white/80 pl-2 pr-5 py-2 text-[11px] outline-none"
+                                                className="w-full rounded-lg bg-white/80 pl-2 pr-5 py-2 text-xs outline-none"
                                                 style={{ color: MusicC.primary, border: `1px solid ${MusicC.faint}45` }}
                                             />
-                                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px]" style={{ color: MusicC.muted }}>句</span>
+                                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px]" style={{ color: MusicC.muted }}>句</span>
                                         </label>
                                         <input
                                             value={section.chars}
                                             onChange={event => updateCustomTemplateSection(index, { chars: event.target.value })}
                                             placeholder="如 7-10"
-                                            className="w-full rounded-lg bg-white/80 px-2 py-2 text-[11px] outline-none"
+                                            className="w-full rounded-lg bg-white/80 px-2 py-2 text-xs outline-none"
                                             style={{ color: MusicC.primary, border: `1px solid ${MusicC.faint}45` }}
                                             aria-label="每句字数"
                                         />
@@ -2191,7 +2191,7 @@ const SongwritingApp: React.FC = () => {
                                 ))}
                                 <button
                                     onClick={() => setTempCustomSections(prev => [...prev, { section: 'verse', lines: 4, chars: '8-12' }])}
-                                    className="w-full flex items-center justify-center gap-1.5 py-2 text-[10px] rounded-xl"
+                                    className="w-full flex items-center justify-center gap-1.5 py-2 text-xs rounded-xl"
                                     style={{ color: MusicC.primary, border: `1px dashed ${MusicC.faint}70` }}
                                 >
                                     <Plus size={12} /> 添加一个段落
@@ -2276,7 +2276,7 @@ const SongwritingApp: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-[11px] text-center pb-3 px-6 z-10 relative" style={{ color: MusicC.muted }}>选一个伙伴，陪你一起创作吧</p>
+                <p className="text-xs text-center pb-3 px-6 z-10 relative" style={{ color: MusicC.muted }}>选一个伙伴，陪你一起创作吧</p>
 
                 <div className="flex-1 overflow-y-auto px-5 pb-32 space-y-5 no-scrollbar relative z-10">
                     {/* 分组筛选（没建分组时不渲染），浅色梦幻底 */}
@@ -2306,7 +2306,7 @@ const SongwritingApp: React.FC = () => {
                                     </div>
                                     <div className="text-left flex-1 min-w-0">
                                         <div className="font-bold text-[13px]" style={{ color: MusicC.primary }}>{c.name}</div>
-                                        <div className="text-[10px] truncate leading-snug mt-0.5" style={{ color: MusicC.muted }}>{c.description || '将作为你的音乐共创搭档'}</div>
+                                        <div className="text-xs truncate leading-snug mt-0.5" style={{ color: MusicC.muted }}>{c.description || '将作为你的音乐共创搭档'}</div>
                                     </div>
                                     {active && (
                                         <div className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
@@ -2353,7 +2353,7 @@ const SongwritingApp: React.FC = () => {
                                             }}
                                             title={s.label}
                                         />
-                                        <span className="text-[8.5px]" style={{ color: active ? MusicC.primary : MusicC.muted }}>{s.label}</span>
+                                        <span className="text-[10px]" style={{ color: active ? MusicC.primary : MusicC.muted }}>{s.label}</span>
                                     </div>
                                 );
                             })}
@@ -2371,7 +2371,7 @@ const SongwritingApp: React.FC = () => {
                                     }}
                                     title="自定义"
                                 />
-                                <span className="text-[8.5px]" style={{ color: isCustomCoverStyle(tempCoverStyle) ? MusicC.primary : MusicC.muted }}>自定义</span>
+                                <span className="text-[10px]" style={{ color: isCustomCoverStyle(tempCoverStyle) ? MusicC.primary : MusicC.muted }}>自定义</span>
                             </div>
                         </div>
                     </div>
@@ -2391,7 +2391,7 @@ const SongwritingApp: React.FC = () => {
                                     { label: '终点色', color: customCoverTo,  position: 'to'   }
                                 ] as const).map(item => (
                                     <label key={item.label} className="space-y-1.5">
-                                        <span className="block text-[10px]" style={{ color: MusicC.muted }}>{item.label}</span>
+                                        <span className="block text-[11px]" style={{ color: MusicC.muted }}>{item.label}</span>
                                         <div className="rounded-lg overflow-hidden" style={{ height: 28, background: item.color, border: `1px solid ${MusicC.faint}40`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.2)` }}>
                                             <input
                                                 type="color"
@@ -2495,7 +2495,7 @@ const SongwritingApp: React.FC = () => {
                                 {showSection && (
                                     <div className="mt-8 mb-4 first:mt-0 flex items-center gap-3">
                                         <div className="w-6 h-[1px]" style={{ background: paper.rule }} />
-                                        <span className="text-[9px] uppercase tracking-[0.2em] font-medium" style={{ color: paper.muted }}>{SECTION_LABELS[line.section]?.label || line.section}</span>
+                                        <span className="text-[11px] uppercase tracking-[0.2em] font-medium" style={{ color: paper.muted }}>{SECTION_LABELS[line.section]?.label || line.section}</span>
                                         <div className="flex-1 h-[1px]" style={{ background: paper.rule }} />
                                     </div>
                                 )}
@@ -2822,7 +2822,7 @@ const SongwritingApp: React.FC = () => {
                                             style={{ background: `linear-gradient(135deg, ${MusicC.bgDeep}, ${MusicC.soft})`, color: MusicC.primary }}
                                         >
                                             <UploadSimple size={24} />
-                                            <span className="text-[11px]">上传图片</span>
+                                            <span className="text-xs">上传图片</span>
                                         </button>
                                     )
                                 )}
@@ -2902,7 +2902,7 @@ const SongwritingApp: React.FC = () => {
                         {coverMode === 'upload' && uploadedCoverUrl && (
                             <button
                                 onClick={() => coverUploadRef.current?.click()}
-                                className="w-full text-[10px] py-1.5 underline underline-offset-4"
+                                className="w-full text-xs py-1.5 underline underline-offset-4"
                                 style={{ color: MusicC.muted }}
                             >
                                 换一张图片
@@ -2910,7 +2910,7 @@ const SongwritingApp: React.FC = () => {
                         )}
 
                         {/* 元信息 */}
-                        <div className="rounded-xl px-3 py-2 text-[11px] leading-relaxed"
+                        <div className="rounded-xl px-3 py-2 text-xs leading-relaxed"
                             style={{
                                 background: `linear-gradient(135deg, ${MusicC.glow}15, ${MusicC.sakura}10)`,
                                 border: `1px solid ${MusicC.glow}25`,
@@ -2925,7 +2925,7 @@ const SongwritingApp: React.FC = () => {
                         <div className="flex gap-2">
                             <button
                                 onClick={() => setShowCoverConfirm(false)}
-                                className="flex-1 py-3 rounded-xl text-[11px] font-medium tracking-wider transition-all active:scale-[0.98]"
+                                className="flex-1 py-3 rounded-xl text-xs font-medium tracking-wider transition-all active:scale-[0.98]"
                                 style={{
                                     background: 'rgba(255,255,255,0.7)',
                                     color: MusicC.muted,
@@ -2937,7 +2937,7 @@ const SongwritingApp: React.FC = () => {
                             {isLikedToMusic && (
                                 <button
                                     onClick={handleRemoveFromAlbum}
-                                    className="flex-1 py-3 rounded-xl text-[11px] font-medium tracking-wider transition-all active:scale-[0.98]"
+                                    className="flex-1 py-3 rounded-xl text-xs font-medium tracking-wider transition-all active:scale-[0.98]"
                                     style={{
                                         background: 'rgba(255,255,255,0.7)',
                                         color: MusicC.danger,
@@ -3063,11 +3063,11 @@ const SongwritingApp: React.FC = () => {
                                                 >
                                                     <div className="flex items-center gap-1.5 mb-0.5">
                                                         <Ico size={14} weight={isActive ? 'fill' : 'duotone'} />
-                                                        <span className="text-[10.5px] font-bold leading-none">{opt.title}</span>
+                                                        <span className="text-xs font-bold leading-none">{opt.title}</span>
                                                     </div>
-                                                    <div className="text-[9px] opacity-80 leading-tight">{opt.sub}</div>
+                                                    <div className="text-xs opacity-80 leading-tight">{opt.sub}</div>
                                                     {!opt.available && (
-                                                        <div className="text-[8.5px] mt-0.5 leading-tight" style={{ color: MusicC.danger }}>需填 {opt.needs}</div>
+                                                        <div className="text-xs mt-0.5 leading-tight" style={{ color: MusicC.danger }}>需填 {opt.needs}</div>
                                                     )}
                                                 </button>
                                             );
@@ -3075,7 +3075,7 @@ const SongwritingApp: React.FC = () => {
                                     </div>
                                 );
                             })()}
-                            <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
+                            <p className="text-xs leading-relaxed pl-1" style={{ color: MusicC.muted }}>
                                 {provider === 'ace-step'
                                     ? '完整长歌（最长 4 分钟）— 自费走 Replicate，约 ¥0.1-0.3/首'
                                     : provider === 'minimax-paid'
@@ -3100,7 +3100,7 @@ const SongwritingApp: React.FC = () => {
                                         <button
                                             key={preset.id}
                                             onClick={() => { applyVoicePreset(preset.id); trackEvent('选择声线预设', { preset: preset.id }); }}
-                                            className="text-[11px] py-2.5 rounded-xl border transition-all active:scale-95 flex flex-col items-center justify-center gap-1 relative overflow-hidden"
+                                            className="text-xs py-2.5 rounded-xl border transition-all active:scale-95 flex flex-col items-center justify-center gap-1 relative overflow-hidden"
                                             style={isActive ? {
                                                 background: `linear-gradient(135deg, ${MusicC.primary}, ${MusicC.accent})`,
                                                 color: 'white',
@@ -3125,7 +3125,7 @@ const SongwritingApp: React.FC = () => {
                             <div className="flex items-center gap-2 pl-1">
                                 <span className="font-bold italic" style={{ fontFamily: 'Georgia, serif', color: MusicC.accent, fontSize: 15, letterSpacing: '0.05em' }}>II</span>
                                 <CrossStar size={7} color={MusicC.sakura} delay={0.4} />
-                                <label className="text-[10px] font-bold uppercase tracking-[0.25em]" style={{ color: MusicC.primary }}>或描述更细的风格</label>
+                                <label className="text-[11px] font-bold uppercase tracking-[0.25em]" style={{ color: MusicC.primary }}>或描述更细的风格</label>
                                 <div className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${MusicC.sakura}55, transparent)` }} />
                             </div>
                             <textarea
@@ -3165,7 +3165,7 @@ const SongwritingApp: React.FC = () => {
                                     </>
                                 )}
                             </button>
-                            <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
+                            <p className="text-xs leading-relaxed pl-1" style={{ color: MusicC.muted }}>
                                 AI 会读{collaborator ? `「${collaborator.name}」` : '这首歌'}的人设，**自己拿主意**——你不用懂音乐。
                             </p>
                         </div>
@@ -3176,7 +3176,7 @@ const SongwritingApp: React.FC = () => {
                                 <div className="flex items-center gap-2 min-w-0 flex-1">
                                     <span className="font-bold italic shrink-0" style={{ fontFamily: 'Georgia, serif', color: MusicC.accent, fontSize: 15, letterSpacing: '0.05em' }}>III</span>
                                     <CrossStar size={7} color={MusicC.lavender} delay={0.8} />
-                                    <label className="text-[10px] font-bold uppercase tracking-[0.25em] truncate" style={{ color: MusicC.primary }}>最终风格描述（发给 AI）</label>
+                                    <label className="text-[11px] font-bold uppercase tracking-[0.25em] truncate" style={{ color: MusicC.primary }}>最终风格描述（发给 AI）</label>
                                 </div>
                                 <button
                                     onClick={handleResetCustomPrompt}
@@ -3200,7 +3200,7 @@ const SongwritingApp: React.FC = () => {
                                     border: `1px solid ${MusicC.primary}40`,
                                 }}
                             />
-                            <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
+                            <p className="text-xs leading-relaxed pl-1" style={{ color: MusicC.muted }}>
                                 {provider === 'ace-step'
                                     ? '逗号分隔的英文 tag。常用 vocal 类：female/male vocal、breathy/husky/sweet；风格：pop/rock/jazz/lo-fi；情绪：dreamy/upbeat/melancholy。'
                                     : '逗号分隔的中文描述（MiniMax 中文模型，自然中文最好用）。例：女声 / 气声 / 慵懒哼唱 / 爵士 / 钢琴 / 黑胶噪点 / 60bpm / e 小调。'}
@@ -3209,7 +3209,7 @@ const SongwritingApp: React.FC = () => {
 
                         {/* Hint strip — content depends on provider */}
                         <div
-                            className="rounded-xl px-3 py-2 flex items-center gap-2 text-[10.5px] leading-relaxed"
+                            className="rounded-xl px-3 py-2 flex items-center gap-2 text-xs leading-relaxed"
                             style={{
                                 background: `linear-gradient(135deg, ${MusicC.glow}15, ${MusicC.sakura}10)`,
                                 border: `1px solid ${MusicC.glow}25`,
@@ -3330,7 +3330,7 @@ const SongwritingApp: React.FC = () => {
                         </div>
                         <button
                             onClick={handleComplete}
-                            className="px-3 py-1.5 rounded-full text-[11px] font-semibold active:scale-95 transition-transform"
+                            className="px-3 py-1.5 rounded-full text-xs font-semibold active:scale-95 transition-transform"
                             style={{ color: paper.ink, border: `1px solid ${paper.rule}`, background: paper.sheet }}
                         >
                             收录
@@ -3342,8 +3342,8 @@ const SongwritingApp: React.FC = () => {
                             <div className="flex items-center gap-2 min-w-0 flex-1">
                                 <TokenImg value={collaborator.avatar} className="w-7 h-7 rounded-full object-cover" alt="" />
                                 <div className="min-w-0">
-                                    <div className="text-[10px] truncate" style={{ color: paper.muted }}>{collaborator.name} 正在看这本歌词</div>
-                                    <div className="text-[9px] truncate opacity-70">{activeSong.subtitle || '每次只改你点到的那一句'}</div>
+                                    <div className="text-[11px] truncate" style={{ color: paper.muted }}>{collaborator.name} 正在看这本歌词</div>
+                                    <div className="text-[11px] truncate opacity-70">{activeSong.subtitle || '每次只改你点到的那一句'}</div>
                                 </div>
                             </div>
                         )}
@@ -3355,7 +3355,7 @@ const SongwritingApp: React.FC = () => {
                                 setShowLyricStylePicker(prev => !prev);
                                 setShowStructureGuide(false);
                             }}
-                            className="text-[10px] px-2.5 py-1.5 rounded-full shrink-0"
+                            className="text-xs px-2.5 py-1.5 rounded-full shrink-0"
                             style={{ color: paper.muted, border: `1px solid ${paper.rule}` }}
                             title="切换 C 写歌词时采用的风格规则"
                         >
@@ -3366,7 +3366,7 @@ const SongwritingApp: React.FC = () => {
                                 setShowStructureGuide(prev => !prev);
                                 setShowLyricStylePicker(false);
                             }}
-                            className="text-[10px] px-2.5 py-1.5 rounded-full shrink-0"
+                            className="text-xs px-2.5 py-1.5 rounded-full shrink-0"
                             style={{ color: paper.muted, border: `1px solid ${paper.rule}` }}
                         >
                             模板
@@ -3380,7 +3380,7 @@ const SongwritingApp: React.FC = () => {
                         >
                             <button
                                 onClick={() => setWorkMode('notebook')}
-                                className="flex items-center justify-center gap-2 py-2 rounded-xl text-[11px] font-semibold transition-all duration-300"
+                                className="flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-semibold transition-all duration-300"
                                 style={workMode === 'notebook'
                                     ? { background: paper.sheet, color: paper.ink, boxShadow: '0 2px 10px rgba(0,0,0,.08)' }
                                     : { color: paper.muted }}
@@ -3390,7 +3390,7 @@ const SongwritingApp: React.FC = () => {
                             </button>
                             <button
                                 onClick={() => setWorkMode('chat')}
-                                className="flex items-center justify-center gap-2 py-2 rounded-xl text-[11px] font-semibold transition-all duration-300"
+                                className="flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-semibold transition-all duration-300"
                                 style={workMode === 'chat'
                                     ? { background: paper.sheet, color: paper.ink, boxShadow: '0 2px 10px rgba(0,0,0,.08)' }
                                     : { color: paper.muted }}
@@ -3434,7 +3434,7 @@ const SongwritingApp: React.FC = () => {
                                     <button
                                         key={style.id}
                                         onClick={() => updateActiveLyricStyle(style.id)}
-                                        className="shrink-0 px-3 py-1.5 rounded-full text-[9px] transition-all"
+                                        className="shrink-0 px-3 py-1.5 rounded-full text-xs transition-all"
                                         style={active
                                             ? { color: '#fff', background: paper.accent, border: '1px solid transparent' }
                                             : { color: paper.muted, border: `1px solid ${paper.rule}` }}
@@ -3444,7 +3444,7 @@ const SongwritingApp: React.FC = () => {
                                 );
                             })}
                         </div>
-                        <p className="text-[9px] leading-relaxed px-1" style={{ color: paper.muted }}>
+                        <p className="text-xs leading-relaxed px-1" style={{ color: paper.muted }}>
                             <span className="font-semibold" style={{ color: paper.ink }}>{coWritingStyle.label}</span>
                             {' · '}
                             {coWritingStyle.desc}
@@ -3458,7 +3458,7 @@ const SongwritingApp: React.FC = () => {
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         {isFreeNotebook ? (
-                            <span className="text-[10px]" style={{ color: paper.muted }}>自由模板 · 随时添加新句</span>
+                            <span className="text-xs" style={{ color: paper.muted }}>自由模板 · 随时添加新句</span>
                         ) : (
                             (activeSong.lyricTemplate === 'custom'
                                 ? activeSong.customLyricTemplate || []
@@ -3466,7 +3466,7 @@ const SongwritingApp: React.FC = () => {
                             ).map((section, index) => (
                                 <span
                                     key={`${section.section}-${index}`}
-                                    className="shrink-0 px-2.5 py-1 rounded-full text-[9px]"
+                                    className="shrink-0 px-2.5 py-1 rounded-full text-[11px]"
                                     style={{ color: paper.muted, border: `1px solid ${paper.rule}` }}
                                 >
                                     {SECTION_LABELS[section.section]?.label} · {section.lines}句 × {section.chars}字
@@ -3532,7 +3532,7 @@ const SongwritingApp: React.FC = () => {
                                                 className="group grid grid-cols-[28px_1fr_42px] gap-2 items-center px-2 min-h-[54px]"
                                                 style={{ borderBottom: `1px solid ${paper.rule}` }}
                                             >
-                                                <div className="text-[10px] tabular-nums text-center" style={{ color: paper.muted }}>
+                                                <div className="text-[11px] tabular-nums text-center" style={{ color: paper.muted }}>
                                                     {String(slot.index + 1).padStart(2, '0')}
                                                 </div>
                                                 <div className="relative min-w-0">
@@ -3596,7 +3596,7 @@ const SongwritingApp: React.FC = () => {
                                 <div className="h-full flex flex-col items-center justify-center text-center px-10 pb-16">
                                     {collaborator && <TokenImg value={collaborator.avatar} className="w-14 h-14 rounded-full object-cover mb-5 opacity-90" alt="" />}
                                     <p className="text-[14px]" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>这里专心讨论，不会碰你的歌词</p>
-                                    <p className="text-[10px] mt-2 leading-5" style={{ color: paper.muted }}>可以问结构、请点评、讨论押韵，写词请回到「写歌词」。</p>
+                                    <p className="text-xs mt-2 leading-5" style={{ color: paper.muted }}>可以问结构、请点评、讨论押韵，写词请回到「写歌词」。</p>
                                 </div>
                             )}
                             <div className="space-y-4 max-w-2xl mx-auto">
@@ -3689,7 +3689,7 @@ const SongwritingApp: React.FC = () => {
                                 {isCompleting ? '正在思考……' : completionReview}
                             </p>
                         </div>
-                        <p className="text-[11px] text-stone-400 leading-5">完成后歌曲将存为乐谱，同时在聊天中发送通知。你也可以随时把乐谱分享给其他角色。</p>
+                        <p className="text-xs text-stone-400 leading-5">完成后歌曲将存为乐谱，同时在聊天中发送通知。你也可以随时把乐谱分享给其他角色。</p>
                         {!isCompleting && (
                             <button onClick={confirmComplete} className="w-full py-3 bg-stone-700 text-stone-50 font-medium rounded-lg text-sm">
                                 完成并收录

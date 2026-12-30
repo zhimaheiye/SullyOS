@@ -261,7 +261,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                     {tracker.schema.map(field => (
                         <div key={field.key}>
                             <div
-                                className="text-[11px] mb-2 tracking-widest"
+                                className="text-xs mb-2 tracking-widest"
                                 style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                             >
                                 {field.required ? '◆ ' : ''}{field.label}

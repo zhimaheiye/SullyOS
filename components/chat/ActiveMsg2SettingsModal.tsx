@@ -939,7 +939,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                       </div>
                     </div>
                     {/* 状态拆成可换行的小标签，不截断：「发没发」排最前，是用户最想先看到的。 */}
-                    <div className="flex flex-wrap gap-1 mt-1.5 text-[10px]">
+                    <div className="flex flex-wrap gap-1 mt-1.5 text-xs">
                       {(() => {
                         const tone = progress === '发送失败' ? 'bg-red-50 text-red-500'
                           : isPausedProgress ? 'bg-amber-50 text-amber-700'

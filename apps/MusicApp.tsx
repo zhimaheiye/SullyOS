@@ -192,7 +192,7 @@ const MusicApp: React.FC = () => {
         <div className="px-5 -mt-1 mb-1.5 flex items-center gap-1.5 relative z-10">
           <button
             onClick={() => setView('profile')}
-            className="inline-flex items-center gap-2 pl-0.5 pr-3 py-0.5 rounded-full text-[10px] shizuku-glass cursor-pointer"
+            className="inline-flex items-center gap-2 pl-0.5 pr-3 py-0.5 rounded-full text-xs shizuku-glass cursor-pointer"
             style={{ color: C.muted }}
           >
             {profile.avatarUrl ? (
@@ -297,10 +297,10 @@ const MusicApp: React.FC = () => {
               >
                 <div className="text-center space-y-1.5 px-3">
                   <div className="w-7 h-7 mx-auto border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <div className="text-[10px] tracking-[0.2em] text-white font-semibold" style={{ fontFamily: 'Georgia, serif' }}>
+                  <div className="text-xs tracking-[0.2em] text-white font-semibold" style={{ fontFamily: 'Georgia, serif' }}>
                     正在重录
                   </div>
-                  <div className="text-[9px] text-white/80 truncate max-w-[120px]" style={{ fontFamily: 'monospace' }}>
+                  <div className="text-[11px] text-white/80 truncate max-w-[120px]" style={{ fontFamily: 'monospace' }}>
                     {regeneratingStatus || '处理中…'}
                   </div>
                 </div>
@@ -328,7 +328,7 @@ const MusicApp: React.FC = () => {
               style={{ color: C.primary, fontFamily: `'Noto Serif','Georgia',serif`, fontSize: '22px' }}>
               {current.name}
             </h2>
-            <p className="text-[10px] uppercase opacity-70"
+            <p className="text-[11px] uppercase opacity-70"
               style={{ color: C.muted, fontFamily: `'Space Grotesk','SF Mono',monospace`, letterSpacing: '0.2em' }}>
               {current.artists}
             </p>
@@ -345,7 +345,7 @@ const MusicApp: React.FC = () => {
             {lyric.length === 0 ? (
               <div className="pt-6 flex flex-col items-center gap-2" style={{ color: C.faint }}>
                 <Sparkle size={12} color={C.glow} />
-                <span className="text-[11px] italic tracking-wider" style={{ fontFamily: `'Noto Serif','Georgia',serif` }}>
+                <span className="text-xs italic tracking-wider" style={{ fontFamily: `'Noto Serif','Georgia',serif` }}>
                   {loadingSong ? 'loading...' : 'no lyrics'}
                 </span>
               </div>
@@ -482,7 +482,7 @@ const MusicApp: React.FC = () => {
         <MizuHeader title="设置" onBack={() => setView('search')} />
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 text-sm relative z-10 shizuku-scrollbar">
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
-            <div className="text-[10px] mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
+            <div className="text-xs mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
               <span className="flex items-center gap-1.5"><Sparkle size={6} color={C.glow} delay={0} /> 服务地址</span>
               {!followsCentral && (
                 <button onClick={() => setDraft({ workerUrl: '' })}
@@ -499,7 +499,7 @@ const MusicApp: React.FC = () => {
             </div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
-            <div className="text-[10px] mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
+            <div className="text-xs mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
               <span className="flex items-center gap-1.5">
                 <Sparkle size={6} color={C.sakura} delay={0.5} /> 会员 Cookie
               </span>
@@ -510,13 +510,13 @@ const MusicApp: React.FC = () => {
               ) : null}
             </div>
             {cfg.cookie.trim() && !showMusicCookie ? (
-              <div className="w-full rounded-xl px-3 py-2.5 text-[11px] shizuku-glass flex items-center justify-between" style={{ color: C.muted }}>
+              <div className="w-full rounded-xl px-3 py-2.5 text-xs shizuku-glass flex items-center justify-between" style={{ color: C.muted }}>
                 <span>已填写（{cfg.cookie.trim().length} 字符，已隐藏）</span>
                 <button type="button" onClick={() => setShowMusicCookie(true)} className="text-[10px] font-medium shrink-0 ml-2" style={{ color: C.primary }}>显示 / 编辑</button>
               </div>
             ) : (
               <textarea
-                className="w-full rounded-xl px-3 py-2 outline-none text-[10px] shizuku-glass"
+                className="w-full rounded-xl px-3 py-2 outline-none text-xs shizuku-glass"
                 rows={3}
                 value={cfg.cookie}
                 onFocus={() => setShowMusicCookie(true)}
@@ -534,13 +534,13 @@ const MusicApp: React.FC = () => {
             </div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
-            <div className="text-[10px] mb-2 tracking-wider flex items-center gap-1.5" style={{ color: C.muted }}>
+            <div className="text-xs mb-2 tracking-wider flex items-center gap-1.5" style={{ color: C.muted }}>
               <Sparkle size={6} color={C.lavender} delay={1} /> 音质
             </div>
             <div className="grid grid-cols-5 gap-1.5">
               {(['standard', 'higher', 'exhigh', 'lossless', 'hires'] as const).map(q => (
                 <button key={q} onClick={() => { setDraft({ quality: q }); trackEvent('切换音质档位', { quality: q }); }}
-                  className="py-2 rounded-xl text-[10px] transition-all"
+                  className="py-2 rounded-xl text-xs transition-all"
                   style={{
                     background: cfg.quality === q ? `linear-gradient(135deg, ${C.primary}, ${C.accent})` : C.glass,
                     color: cfg.quality === q ? 'white' : C.muted,
@@ -673,12 +673,12 @@ const MusicApp: React.FC = () => {
             <div className="relative z-10 shizuku-glass-strong"
               style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--safe-top)' }}>
               <div className="flex items-center justify-between h-12 px-4">
-                <button onClick={() => setShowLyricSync(false)} className="text-[11px] px-2 py-1 rounded-full" style={{ color: C.muted }}>取消</button>
+                <button onClick={() => setShowLyricSync(false)} className="text-xs px-2 py-1 rounded-full" style={{ color: C.muted }}>取消</button>
                 <div className="flex items-center gap-1.5">
                   <Crosshair size={13} weight="duotone" color={C.primary} />
                   <span className="text-[12px] tracking-[0.25em]" style={{ color: C.primary, fontFamily: 'Georgia, serif' }}>歌词对轴</span>
                 </div>
-                <button onClick={saveSync} className="text-[11px] font-bold px-3 py-1 rounded-full"
+                <button onClick={saveSync} className="text-xs font-bold px-3 py-1 rounded-full"
                   style={{
                     background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`,
                     color: 'white',
@@ -701,7 +701,7 @@ const MusicApp: React.FC = () => {
                   {playing ? <PauseIcon size={14} weight="fill" /> : <PlayIcon size={14} weight="fill" />}
                 </button>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between text-[10px] mb-1" style={{ color: C.muted, fontFamily: 'monospace' }}>
+                  <div className="flex items-center justify-between text-[11px] mb-1" style={{ color: C.muted, fontFamily: 'monospace' }}>
                     <span style={{ color: C.primary, fontWeight: 600 }}>{fmt(progress)}</span>
                     <span>{fmt(duration)}</span>
                   </div>
@@ -723,7 +723,7 @@ const MusicApp: React.FC = () => {
                 <button onClick={resetAuto} className="text-[10px] underline" style={{ color: C.muted }}>
                   重置为均匀分布
                 </button>
-                <p className="text-[10px] flex-1 text-right" style={{ color: C.muted }}>
+                <p className="text-xs flex-1 text-right" style={{ color: C.muted }}>
                   播放时点 ⊙ 把当前时间设给那一句
                 </p>
               </div>
@@ -767,7 +767,7 @@ const MusicApp: React.FC = () => {
                             {l.text}
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[9px] tabular-nums" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmt(t)}</span>
+                            <span className="text-[11px] tabular-nums" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmt(t)}</span>
                             <button
                               onClick={() => setLineTime(i, t - 0.2)}
                               className="text-[9px] px-1 rounded"

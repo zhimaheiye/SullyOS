@@ -1,0 +1,135 @@
+.eve-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #fff1d7;
+}
+
+.eve-art.eve-art-drawing {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.eve-art .eve-art-word {
+  font-family: "STKaiti", "Kaiti SC", KaiTi, "Songti SC", SimSun, serif;
+}
+
+.eve-art .eve-art-hotspot { cursor: pointer; touch-action: manipulation; }
+.eve-art .eve-art-hotspot:focus { outline: none; }
+.eve-art .eve-art-hotspot:focus-visible > rect {
+  stroke: #ffdd9b;
+  stroke-width: 1.8;
+  stroke-dasharray: 3 2;
+}
+
+.eve-art .eve-art-door { animation: eveArtOpen .98s .14s cubic-bezier(.23,.64,.2,1) both; }
+.eve-art .eve-art-door.eve-art-shut { animation: eveArtShut .7s cubic-bezier(.31,.07,.5,.94) both; }
+.eve-art .eve-art-fold-up { animation: eveArtPinching .55s ease-in-out both; transform-origin: 200px 292px; }
+.eve-art .eve-art-join { animation: eveArtMake .76s ease-in-out both; transform-origin: 200px 292px; }
+.eve-art .eve-art-give-bite { animation: eveArtGiveBite .8s cubic-bezier(.28,.65,.25,1) both; }
+.eve-art .eve-art-taste-bite { animation: eveArtTasteBite .8s cubic-bezier(.28,.65,.25,1) both; }
+.eve-art .eve-art-signal { transform-origin: 181px 261px; animation: eveArtSwitch .43s ease-out both; }
+.eve-art .eve-art-on-station { animation: eveArtBloom .25s .18s both; }
+.eve-art .eve-art-enter { animation: eveArtAppear .62s both; }
+.eve-art .eve-art-snow { animation: eveArtFall 9s linear infinite; }
+.eve-art .eve-art-sway { transform-origin: 0 0; animation: eveArtRock 4s ease-in-out infinite alternate; }
+.eve-art .eve-art-fold { animation: eveArtFold .52s both; transform-origin: 200px 297px; }
+.eve-art .eve-art-act { animation: eveArtBow 1.9s ease-in-out infinite; transform-origin: 200px 310px; }
+.eve-art .eve-art-count { transform-origin: 200px 218px; animation: eveArtPulse 1s ease-out both; }
+.eve-art .eve-art-glow { animation: eveArtGlow 2s ease-in-out infinite alternate; }
+.eve-art .eve-art-sparks { animation: eveArtBurst 2.9s ease-out infinite both; }
+.eve-art .eve-art-tail { stroke-dasharray: 1; animation: eveArtLine 1.7s linear both; }
+.eve-art .eve-art-string { animation: eveArtPop 1.25s ease-out both; }
+.eve-art .eve-art-wisp { animation: eveArtWisp 3.8s linear infinite both; }
+.eve-art.eve-art-paused * { animation-play-state: paused; }
+
+@keyframes eveArtOpen {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(.21); }
+}
+@keyframes eveArtShut {
+  from { transform: scaleX(.21); }
+  to { transform: scaleX(1); }
+}
+@keyframes eveArtPinching {
+  0% { transform: scale(1,1); }
+  69% { opacity: 1; }
+  100% { opacity: 0; transform: scale(.82,.24) translate(-34px,-96px); }
+}
+@keyframes eveArtMake {
+  0%,45% { opacity: 0; transform: scale(.8,.38); }
+  80% { opacity: 1; transform: scale(1.02,1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes eveArtGiveBite {
+  from { transform: translate(-79px,89px); }
+  to { transform: translate(0,0); }
+}
+@keyframes eveArtTasteBite {
+  from { transform: translate(36px,-125px); }
+  to { transform: translate(0,0); }
+}
+@keyframes eveArtSwitch {
+  0% { opacity: 1; transform: scale(1,1); }
+  35% { opacity: 1; transform: scale(1,.025); }
+  100% { opacity: 0; transform: scale(.96,1); }
+}
+@keyframes eveArtBloom { from { opacity: 0; } to { opacity: 1; } }
+@keyframes eveArtAppear {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes eveArtFall {
+  from { transform: translate(-7px,-30px); opacity: 0; }
+  20%,80% { opacity: 1; }
+  to { transform: translate(28px,100px); opacity: 0; }
+}
+@keyframes eveArtRock { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes eveArtFold {
+  from { transform: scale(.83,.46); opacity: .3; }
+  to { transform: scale(1,1); opacity: 1; }
+}
+@keyframes eveArtBow {
+  0%,44%,100% { transform: rotate(0); }
+  20% { transform: rotate(3deg) translateY(-5px); }
+  72% { transform: rotate(-3deg); }
+}
+@keyframes eveArtPulse {
+  0% { opacity: 0; transform: scale(.65); }
+  22%,72% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+@keyframes eveArtBurst {
+  0% { opacity: 0; transform: scale(.02); }
+  6% { opacity: 1; }
+  48% { opacity: 1; transform: scale(.95); }
+  81%,100% { opacity: 0; transform: translateY(19px) scale(1.06); }
+}
+@keyframes eveArtLine { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes eveArtPop {
+  0% { opacity: 1; }
+  25% { opacity: 1; transform: rotate(11deg); }
+  60% { opacity: .8; transform: translate(-4px,12px) rotate(-9deg); }
+  100% { opacity: 0; transform: translate(0,45px) rotate(33deg); }
+}
+@keyframes eveArtGlow { from { opacity: .38; } to { opacity: 1; } }
+@keyframes eveArtWisp {
+  from { opacity: 0; transform: translate(0,11px); }
+  45% { opacity: .5; }
+  to { opacity: 0; transform: translate(6px,-34px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eve-art *, .eve-art *::before, .eve-art *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .eve-art .eve-art-string, .eve-art .eve-art-signal, .eve-art .eve-art-fold-up {
+    opacity: 0;
+  }
+  .eve-art .eve-art-door:not(.eve-art-shut) { transform: scaleX(.21); }
+  .eve-art .eve-art-tail { stroke-dasharray: none; }
+}

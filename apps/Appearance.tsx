@@ -298,7 +298,7 @@ const PresetPreview: React.FC<{ preset: AppearancePreset }> = ({ preset }) => {
                 <div className="w-4 h-4 rounded-full" style={{ backgroundColor: contentColor || '#fff' }} />
             </div>
             {desktopDecorations && desktopDecorations.length > 0 && (
-                <div className="absolute bottom-1.5 right-3 text-[8px] text-white/80 bg-black/30 px-1.5 py-0.5 rounded-full backdrop-blur-sm">
+                <div className="absolute bottom-1.5 right-3 text-[11px] text-white/80 bg-black/30 px-1.5 py-0.5 rounded-full backdrop-blur-sm">
                     {desktopDecorations.length} 装饰
                 </div>
             )}
@@ -374,7 +374,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
             {/* Save Current */}
             <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                 <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-3">保存当前外观</h2>
-                <p className="text-[10px] text-slate-400 mb-3">将当前的主题色、壁纸、字体、图标、装饰等完整外观保存为预设，方便随时切换。</p>
+                <p className="text-xs text-slate-400 mb-3">将当前的主题色、壁纸、字体、图标、装饰等完整外观保存为预设，方便随时切换。</p>
                 <div className="flex gap-2">
                     <input
                         value={newName}
@@ -393,7 +393,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
             {/* Import */}
             <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                 <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-3">导入外观预设</h2>
-                <p className="text-[10px] text-slate-400 mb-3">支持 PNG 分享原图、ZIP 和旧版 JSON。系统整合备份也会包含当前外观设置，单独预设文件更适合分享。</p>
+                <p className="text-xs text-slate-400 mb-3">支持 PNG 分享原图、ZIP 和旧版 JSON。系统整合备份也会包含当前外观设置，单独预设文件更适合分享。</p>
                 <input type="file" ref={importRef} className="hidden" accept=".png,.zip,.json,image/png,application/zip,application/json" onChange={handleImport} />
                 <button onClick={() => importRef.current?.click()}
                     className="w-full py-2.5 bg-gradient-to-r from-blue-50 to-cyan-50 text-blue-500 font-bold text-xs rounded-xl border border-blue-200 active:scale-95 transition-transform flex items-center justify-center gap-2">
@@ -411,7 +411,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                             <Sparkle size={48} weight="fill" className="mx-auto text-slate-300" />
                         </div>
                         <p className="text-xs text-slate-400">还没有外观预设</p>
-                        <p className="text-[10px] text-slate-300 mt-1">保存当前外观或导入预设文件开始使用</p>
+                        <p className="text-xs text-slate-300 mt-1">保存当前外观或导入预设文件开始使用</p>
                     </div>
                 ) : (
                     <div className="space-y-3">
@@ -432,13 +432,13 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                                                 onKeyDown={e => { if (e.key === 'Enter') handleRename(preset.id); if (e.key === 'Escape') setEditingId(null); }}
                                             />
                                             <button onClick={() => handleRename(preset.id)} className="px-3 py-1.5 bg-primary text-white text-[10px] font-bold rounded-lg">确定</button>
-                                            <button onClick={() => setEditingId(null)} className="px-3 py-1.5 bg-slate-100 text-slate-500 text-[10px] font-bold rounded-lg">取消</button>
+                                            <button onClick={() => setEditingId(null)} className="px-3 py-1.5 bg-slate-100 text-slate-500 text-xs font-bold rounded-lg">取消</button>
                                         </div>
                                     ) : (
                                         <div className="flex items-center justify-between mb-2">
                                             <div>
                                                 <div className="text-xs font-bold text-slate-700">{preset.name}</div>
-                                                <div className="text-[9px] text-slate-400">{new Date(preset.createdAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                                                <div className="text-[11px] text-slate-400">{new Date(preset.createdAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                                             </div>
                                         </div>
                                     )}
@@ -463,7 +463,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                                                     确认删除
                                                 </button>
                                                 <button onClick={() => setConfirmDeleteId(null)}
-                                                    className="px-3 py-1.5 bg-slate-100 text-slate-500 text-[10px] font-bold rounded-lg active:scale-95 transition-transform">
+                                                    className="px-3 py-1.5 bg-slate-100 text-slate-500 text-xs font-bold rounded-lg active:scale-95 transition-transform">
                                                     取消
                                                 </button>
                                             </div>
@@ -481,7 +481,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                 )}
             </section>
 
-            <div className="text-[10px] text-slate-400 text-center px-4 pb-4">
+            <div className="text-xs text-slate-400 text-center px-4 pb-4">
                 外观预设既可以单独导入/导出，也会随系统整合备份一起保存。你可以保存多个预设并随时切换。
             </div>
         </div>
@@ -941,7 +941,7 @@ const Appearance: React.FC = () => {
                                 <div key={option.key} className="flex items-center gap-3 py-3">
                                     <div className="min-w-0 flex-1">
                                         <div className="text-xs font-bold text-slate-700">{option.title}</div>
-                                        <div className="mt-0.5 text-[10px] leading-relaxed text-slate-400">{option.description}</div>
+                                        <div className="mt-0.5 text-xs leading-relaxed text-slate-400">{option.description}</div>
                                     </div>
                                     <button
                                         type="button"
@@ -964,7 +964,7 @@ const Appearance: React.FC = () => {
 
                 <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                     <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-1">桌面风格</h2>
-                    <p className="text-[10px] text-slate-400 mb-4">一键切换整机主题：壁纸、配色与图标外观联动；触感陪伴不会改动全局聊天装扮。</p>
+                    <p className="text-xs text-slate-400 mb-4">一键切换整机主题：壁纸、配色与图标外观联动；触感陪伴不会改动全局聊天装扮。</p>
                     <div className="grid grid-cols-2 gap-3">
                         {DESKTOP_SKINS.map(skin => {
                             const active = currentDesktopSkinId === skin.id;
@@ -979,7 +979,7 @@ const Appearance: React.FC = () => {
                                         {skin.name}
                                         {active && <span className="text-[9px] font-bold text-primary">· 当前</span>}
                                     </div>
-                                    <div className="text-[9px] text-slate-400 mt-0.5 leading-snug">{skin.desc}</div>
+                                    <div className="text-xs text-slate-400 mt-0.5 leading-snug">{skin.desc}</div>
                                 </button>
                             );
                         })}
@@ -996,10 +996,10 @@ const Appearance: React.FC = () => {
                                 {NOSTALGIA_SKIN.name}
                                 {currentDesktopSkinId === 'nostalgia' && <span className="ml-1 text-[9px] font-bold text-primary">· 当前</span>}
                             </div>
-                            <div className="text-[9px] text-slate-400 mt-0.5 leading-snug">{NOSTALGIA_SKIN.desc}</div>
+                            <div className="text-xs text-slate-400 mt-0.5 leading-snug">{NOSTALGIA_SKIN.desc}</div>
                         </div>
                         {currentDesktopSkinId !== 'nostalgia' && (
-                            <span className="shrink-0 text-[9px] font-semibold text-slate-400">一键切换</span>
+                            <span className="shrink-0 text-xs font-semibold text-slate-400">一键切换</span>
                         )}
                     </button>
 
@@ -1043,7 +1043,7 @@ const Appearance: React.FC = () => {
                                     <h2 className="text-sm font-bold text-slate-700">陪伴形象</h2>
                                     <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[8px] font-bold tracking-wide text-violet-500">PNG / GIF</span>
                                 </div>
-                                <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                                <p className="mt-1 text-xs leading-relaxed text-slate-400">
                                     桌面与视频通话共用这里的选择。单图保持原样；见面立绘会按 AI 情绪切换同套表情。
                                 </p>
                                 <button
@@ -1096,8 +1096,8 @@ const Appearance: React.FC = () => {
                                                 <div className="flex h-16 items-center justify-center overflow-hidden rounded-xl bg-white">
                                                     <CompanionPortraitPreview value={outfit.preview} alt={outfit.name} />
                                                 </div>
-                                                <div className="mt-1.5 truncate text-[9px] font-bold text-slate-600">{outfit.name}</div>
-                                                <div className={`mt-0.5 text-[8px] ${outfit.expressionCount >= 5 ? 'text-emerald-500' : 'text-amber-500'}`}>{outfit.expressionCount}/5 表情</div>
+                                                <div className="mt-1.5 truncate text-[11px] font-bold text-slate-600">{outfit.name}</div>
+                                                <div className={`mt-0.5 text-[11px] ${outfit.expressionCount >= 5 ? 'text-emerald-500' : 'text-amber-500'}`}>{outfit.expressionCount}/5 表情</div>
                                             </button>
                                         );
                                     })}
@@ -1127,7 +1127,7 @@ const Appearance: React.FC = () => {
                                 className="flex flex-col items-center gap-1.5 shrink-0 group"
                             >
                                 <div className="w-10 h-10 rounded-full shadow-sm border-2 border-white ring-1 ring-black/5 transition-transform group-active:scale-95" style={{ backgroundColor: preset.color }}></div>
-                                <span className="text-[10px] text-slate-500 font-medium">{preset.name}</span>
+                                <span className="text-xs text-slate-500 font-medium">{preset.name}</span>
                             </button>
                         ))}
                     </div>
@@ -1209,7 +1209,7 @@ const Appearance: React.FC = () => {
                                 {theme.customFont && theme.customFont.startsWith('data:') ? (
                                     <>
                                         <span className="text-lg font-bold text-slate-700">Abc 字体预览</span>
-                                        <span className="text-[10px] text-slate-400">已应用本地字体</span>
+                                        <span className="text-xs text-slate-400">已应用本地字体</span>
                                     </>
                                 ) : (
                                     <>
@@ -1234,7 +1234,7 @@ const Appearance: React.FC = () => {
                             <button onClick={applyWebFont} className="w-full py-2 bg-primary text-white font-bold text-xs rounded-xl shadow-md active:scale-95 transition-transform">
                                 应用网络字体
                             </button>
-                            <div className="text-[10px] text-slate-400 px-1">
+                            <div className="text-xs text-slate-400 px-1">
                                 {theme.customFont && theme.customFont.startsWith('http') ? (
                                     <span className="text-green-500">当前使用: {theme.customFont}</span>
                                 ) : '提示: 请确保链接直通字体文件 (.ttf/.woff)'}
@@ -1269,12 +1269,12 @@ const Appearance: React.FC = () => {
                                 >
                                     <div className="text-lg leading-none mb-1.5" aria-hidden="true">{option.icon}</div>
                                     <div className="text-xs font-bold whitespace-nowrap">{option.label}</div>
-                                    <div className="text-[9px] mt-1 leading-tight opacity-70">{option.hint}</div>
+                                    <div className="text-xs mt-1 leading-tight opacity-70">{option.hint}</div>
                                 </button>
                             );
                         })}
                     </div>
-                    <p className="mt-3 text-[10px] leading-relaxed text-slate-400">
+                    <p className="mt-3 text-xs leading-relaxed text-slate-400">
                         有刘海或灵动岛优先用“紧凑显示”：时间、电量进入顶部安全区，按钮仍从遮挡区下方开始；若系统已显示时间，可选“隐藏时间”。
                     </p>
                 </section>
@@ -1337,7 +1337,7 @@ const Appearance: React.FC = () => {
                          </div>
                     </LongPressArea>
                     <input type="file" ref={wallpaperInputRef} className="hidden" accept="image/*" onChange={(e) => e.target.files?.[0] && handleWallpaperUpload(e.target.files[0])} />
-                    <p className="text-center text-[10px] text-slate-400 mb-4">点击上传 / 长按恢复默认壁纸 (支持原画质)</p>
+                    <p className="text-center text-xs text-slate-400 mb-4">点击上传 / 长按恢复默认壁纸 (支持原画质)</p>
 
                     <div className="border-t border-slate-100 pt-4 space-y-2">
                         <p className="text-[11px] font-bold text-slate-500">从 URL 导入</p>
@@ -1355,7 +1355,7 @@ const Appearance: React.FC = () => {
                         >
                             应用网络壁纸
                         </button>
-                        <p className="text-[10px] text-slate-400">直接引用网络图片，不占用本地存储</p>
+                        <p className="text-xs text-slate-400">直接引用网络图片，不占用本地存储</p>
                     </div>
                 </section>
 
@@ -1367,7 +1367,7 @@ const Appearance: React.FC = () => {
                             {theme.lockWallpaper ? '独立设置' : '跟随桌面'}
                         </span>
                     </div>
-                    <p className="text-[10px] text-slate-400 mb-4">单独设置锁屏画面，不会修改桌面壁纸。</p>
+                    <p className="text-xs text-slate-400 mb-4">单独设置锁屏画面，不会修改桌面壁纸。</p>
                     <LongPressArea
                         className="aspect-[9/16] w-1/2 mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
                         onClick={() => lockWallpaperInputRef.current?.click()}
@@ -1406,7 +1406,7 @@ const Appearance: React.FC = () => {
                             e.target.value = '';
                         }}
                     />
-                    <p className="text-center text-[10px] text-slate-400 mb-4">点击上传 / 长按恢复跟随桌面</p>
+                    <p className="text-center text-xs text-slate-400 mb-4">点击上传 / 长按恢复跟随桌面</p>
 
                     <div className="border-t border-slate-100 pt-4 space-y-2">
                         <p className="text-[11px] font-bold text-slate-500">从 URL 导入</p>
@@ -1454,7 +1454,7 @@ const Appearance: React.FC = () => {
                                         <>
                                             <TokenImg value={img} className="w-full h-full object-cover" />
                                             <div className="absolute inset-0 bg-black/0 hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 hover:opacity-100">
-                                                <span className="text-white text-[10px] font-bold bg-black/40 px-2 py-0.5 rounded-full">更换</span>
+                                                <span className="text-white text-[11px] font-bold bg-black/40 px-2 py-0.5 rounded-full">更换</span>
                                             </div>
                                         </>
                                     ) : (
@@ -1472,7 +1472,7 @@ const Appearance: React.FC = () => {
                 {/* Page 2 Widget Images */}
                 <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                     <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">桌面小组件</h2>
-                    <p className="text-[10px] text-slate-400 mb-4">上传小组件图片（如时钟截图、推图等），长按移除</p>
+                    <p className="text-xs text-slate-400 mb-4">上传小组件图片（如时钟截图、推图等），长按移除</p>
                     <input type="file" ref={widgetInputRef} className="hidden" accept="image/*" onChange={(e) => e.target.files?.[0] && handleWidgetUpload(e.target.files[0])} />
                     <div className="space-y-2 bg-slate-50 p-3 rounded-2xl border border-slate-100">
                         <div className="flex gap-2">
@@ -1493,13 +1493,13 @@ const Appearance: React.FC = () => {
                                             <>
                                                 <TokenImg value={img} className="w-full h-full object-cover" />
                                                 <div className="absolute inset-0 bg-black/0 hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 hover:opacity-100">
-                                                    <span className="text-white text-[10px] font-bold bg-black/40 px-2 py-0.5 rounded-full">更换</span>
+                                                    <span className="text-white text-[11px] font-bold bg-black/40 px-2 py-0.5 rounded-full">更换</span>
                                                 </div>
                                             </>
                                         ) : (
                                             <div className="text-slate-300 text-center">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 mx-auto mb-1"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                                                <span className="text-[9px]">图片</span>
+                                                <span className="text-[11px]">图片</span>
                                             </div>
                                         )}
                                     </LongPressArea>
@@ -1523,13 +1523,13 @@ const Appearance: React.FC = () => {
                                         <>
                                             <TokenImg value={img} className="w-full h-full object-cover" />
                                             <div className="absolute inset-0 bg-black/0 hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 hover:opacity-100">
-                                                <span className="text-white text-[10px] font-bold bg-black/40 px-2 py-0.5 rounded-full">更换</span>
+                                                <span className="text-white text-[11px] font-bold bg-black/40 px-2 py-0.5 rounded-full">更换</span>
                                             </div>
                                         </>
                                     ) : (
                                         <div className="text-slate-300 text-center">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 mx-auto mb-0.5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                                            <span className="text-[9px]">横幅</span>
+                                            <span className="text-[11px]">横幅</span>
                                         </div>
                                     )}
                                 </LongPressArea>
@@ -1544,7 +1544,7 @@ const Appearance: React.FC = () => {
                         <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest">桌面装饰 DIY</h2>
                         <span className="text-[10px] bg-gradient-to-r from-pink-100 to-purple-100 text-pink-500 px-2 py-0.5 rounded-full font-bold">花里胡哨模式</span>
                     </div>
-                    <p className="text-[10px] text-slate-400 mb-4">自由添加装饰贴纸，调整位置/大小/旋转/透明度，打造你的专属痛机桌面！</p>
+                    <p className="text-xs text-slate-400 mb-4">自由添加装饰贴纸，调整位置/大小/旋转/透明度，打造你的专属痛机桌面！</p>
                     <input type="file" ref={decoInputRef} className="hidden" accept="image/*" onChange={(e) => { if (e.target.files?.[0]) handleDecoUpload(e.target.files[0]); e.target.value = ''; }} />
 
                     {/* Live Preview */}
@@ -1611,20 +1611,20 @@ const Appearance: React.FC = () => {
                     {/* Preset Picker */}
                     {showPresetPicker && (
                         <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100 mb-4 animate-fade-in">
-                            <div className="text-[10px] text-slate-400 font-bold uppercase mb-3">选择预设装饰</div>
+                            <div className="text-xs text-slate-400 font-bold uppercase mb-3">选择预设装饰</div>
                             {['stars', 'hearts', 'flowers', 'ribbons', 'animals', 'shapes', 'badges'].map(cat => {
                                 const items = PRESET_DECOS.filter(p => p.category === cat);
                                 if (items.length === 0) return null;
                                 const catInfo = CATEGORY_LABELS[cat];
                                 return (
                                     <div key={cat} className="mb-3">
-                                        <div className="text-[10px] text-slate-500 mb-1.5 flex items-center gap-1">{catInfo && <TwemojiImg code={catInfo.code} className="w-3.5 h-3.5 inline-block" />} {catInfo?.label || cat}</div>
+                                        <div className="text-xs text-slate-500 mb-1.5 flex items-center gap-1">{catInfo && <TwemojiImg code={catInfo.code} className="w-3.5 h-3.5 inline-block" />} {catInfo?.label || cat}</div>
                                         <div className="flex gap-2 flex-wrap">
                                             {items.map(preset => (
                                                 <button key={preset.name} onClick={() => { addDecoration(preset.content, 'preset'); trackEvent('添加桌面装饰贴纸', { 贴纸: preset.name, 分类: preset.category }); }}
                                                     className="w-14 h-14 bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center gap-0.5 hover:border-pink-300 hover:shadow-sm active:scale-90 transition-all group">
                                                     <img src={preset.content} className="w-8 h-8 object-contain group-hover:scale-110 transition-transform" />
-                                                    <span className="text-[8px] text-slate-400">{preset.name}</span>
+                                                    <span className="text-[11px] text-slate-400">{preset.name}</span>
                                                 </button>
                                             ))}
                                         </div>
@@ -1637,7 +1637,7 @@ const Appearance: React.FC = () => {
                     {/* Decoration List & Editor */}
                     {decorations.length > 0 && (
                         <div className="space-y-2">
-                            <div className="text-[10px] text-slate-400 font-bold uppercase mb-2">已添加装饰 ({decorations.length})</div>
+                            <div className="text-xs text-slate-400 font-bold uppercase mb-2">已添加装饰 ({decorations.length})</div>
                             {decorations.map((deco, idx) => (
                                 <div key={deco.id} className={`bg-slate-50 rounded-xl border transition-all ${editingDecoId === deco.id ? 'border-pink-300 shadow-md' : 'border-slate-100'}`}>
                                     {/* Decoration header row */}
@@ -1647,7 +1647,7 @@ const Appearance: React.FC = () => {
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="text-xs font-bold text-slate-600">装饰 #{idx + 1}</div>
-                                            <div className="text-[9px] text-slate-400">位置 ({Math.round(deco.x)}, {Math.round(deco.y)}) · {deco.scale}x · {deco.rotation}°</div>
+                                            <div className="text-[11px] text-slate-400">位置 ({Math.round(deco.x)}, {Math.round(deco.y)}) · {deco.scale}x · {deco.rotation}°</div>
                                         </div>
                                         <button onClick={(e) => { e.stopPropagation(); void removeDecoration(deco.id); }} className="p-1.5 text-red-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
@@ -1663,16 +1663,16 @@ const Appearance: React.FC = () => {
                                             {/* Position X */}
                                             <div>
                                                 <div className="flex justify-between mb-1.5">
-                                                    <label className="text-[10px] font-bold text-slate-400 uppercase">水平位置 X</label>
-                                                    <span className="text-[10px] text-slate-500 font-mono">{Math.round(deco.x)}%</span>
+                                                    <label className="text-xs font-bold text-slate-400 uppercase">水平位置 X</label>
+                                                    <span className="text-xs text-slate-500 font-mono">{Math.round(deco.x)}%</span>
                                                 </div>
                                                 <input type="range" min="0" max="100" value={deco.x} onChange={(e) => updateDecoration(deco.id, { x: parseFloat(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-pink-400" />
                                             </div>
                                             {/* Position Y */}
                                             <div>
                                                 <div className="flex justify-between mb-1.5">
-                                                    <label className="text-[10px] font-bold text-slate-400 uppercase">垂直位置 Y</label>
-                                                    <span className="text-[10px] text-slate-500 font-mono">{Math.round(deco.y)}%</span>
+                                                    <label className="text-xs font-bold text-slate-400 uppercase">垂直位置 Y</label>
+                                                    <span className="text-xs text-slate-500 font-mono">{Math.round(deco.y)}%</span>
                                                 </div>
                                                 <input type="range" min="0" max="100" value={deco.y} onChange={(e) => updateDecoration(deco.id, { y: parseFloat(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-pink-400" />
                                             </div>
@@ -1680,15 +1680,15 @@ const Appearance: React.FC = () => {
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div>
                                                     <div className="flex justify-between mb-1.5">
-                                                        <label className="text-[10px] font-bold text-slate-400 uppercase">缩放</label>
-                                                        <span className="text-[10px] text-slate-500 font-mono">{deco.scale}x</span>
+                                                        <label className="text-xs font-bold text-slate-400 uppercase">缩放</label>
+                                                        <span className="text-xs text-slate-500 font-mono">{deco.scale}x</span>
                                                     </div>
                                                     <input type="range" min="0.2" max="3" step="0.1" value={deco.scale} onChange={(e) => updateDecoration(deco.id, { scale: parseFloat(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-purple-400" />
                                                 </div>
                                                 <div>
                                                     <div className="flex justify-between mb-1.5">
-                                                        <label className="text-[10px] font-bold text-slate-400 uppercase">旋转</label>
-                                                        <span className="text-[10px] text-slate-500 font-mono">{deco.rotation}°</span>
+                                                        <label className="text-xs font-bold text-slate-400 uppercase">旋转</label>
+                                                        <span className="text-xs text-slate-500 font-mono">{deco.rotation}°</span>
                                                     </div>
                                                     <input type="range" min="-180" max="180" value={deco.rotation} onChange={(e) => updateDecoration(deco.id, { rotation: parseInt(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-purple-400" />
                                                 </div>
@@ -1696,8 +1696,8 @@ const Appearance: React.FC = () => {
                                             {/* Opacity */}
                                             <div>
                                                 <div className="flex justify-between mb-1.5">
-                                                    <label className="text-[10px] font-bold text-slate-400 uppercase">透明度</label>
-                                                    <span className="text-[10px] text-slate-500 font-mono">{Math.round(deco.opacity * 100)}%</span>
+                                                    <label className="text-xs font-bold text-slate-400 uppercase">透明度</label>
+                                                    <span className="text-xs text-slate-500 font-mono">{Math.round(deco.opacity * 100)}%</span>
                                                 </div>
                                                 <input type="range" min="0.1" max="1" step="0.05" value={deco.opacity} onChange={(e) => updateDecoration(deco.id, { opacity: parseFloat(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-blue-400" />
                                             </div>
@@ -1797,7 +1797,7 @@ const Appearance: React.FC = () => {
                                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6 text-white"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" /></svg>
                                  </div>
                              </div>
-                             <span className="text-[10px] text-slate-500 font-medium">{app.name}</span>
+                             <span className="text-xs text-slate-500 font-medium">{app.name}</span>
                              {customUrl && (
                                  <button onClick={async () => {
                                      const ok = await requestConfirm({

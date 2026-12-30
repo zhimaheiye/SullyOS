@@ -46,7 +46,7 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                         </div>
                     )}
                     {commonPrefix && (
-                        <div className="text-[10px] text-slate-400 px-1 flex items-center gap-1 flex-wrap">
+                        <div className="text-xs text-slate-400 px-1 flex items-center gap-1 flex-wrap">
                             <span>共同前缀:</span>
                             <code className="font-mono bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded break-all">{commonPrefix}</code>
                             <span className="text-slate-300">(下方已弱化显示)</span>

@@ -124,7 +124,7 @@ const UserApp: React.FC = () => {
                         </span>
                         <h2 className="text-sm font-bold text-slate-700">关于我 / 设定</h2>
                     </div>
-                    <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
+                    <p className="text-xs text-slate-400 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
                     <textarea
                         value={userProfile.bio}
                         onChange={(e) => updateUserProfile({ bio: e.target.value })}

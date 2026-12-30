@@ -215,7 +215,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                         onClick={() => setDraft(current => ({ ...current, preset: preset.id }))}
                                     >
                                         <span className="block text-sm font-black" style={{ color: palette.accent }}>{preset.name}</span>
-                                        <span className="block text-[10px] mt-1 opacity-60">{preset.description}</span>
+                                        <span className="block text-xs mt-1 opacity-60">{preset.description}</span>
                                         <span className="absolute right-3 bottom-3 flex gap-1">
                                             <i className="w-3 h-3 rounded-full border border-black/10" style={{ background: palette.text }} />
                                             <i className="w-3 h-3 rounded-full border border-black/10" style={{ background: palette.accent }} />
@@ -233,7 +233,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                 onClick={() => setDraft(current => ({ ...current, preset: 'custom' }))}
                             >
                                 <span className="block text-sm font-black text-slate-700">自定义配色</span>
-                                <span className="block text-[10px] text-slate-400 mt-1">背景 · 文字 · 强调色</span>
+                                <span className="block text-xs text-slate-400 mt-1">背景 · 文字 · 强调色</span>
                             </button>
                         </div>
                     </section>
@@ -282,7 +282,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                                                 }))}
                                                 className="w-7 h-7 rounded border-0 bg-transparent p-0"
                                             />
-                                            <span className="font-mono text-[9px]">{value}</span>
+                                            <span className="font-mono text-[10px]">{value}</span>
                                         </span>
                                     </label>
                                 ))}
@@ -298,7 +298,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                             </div>
                             <button
                                 onClick={copyPrompt}
-                                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-600 text-[11px] font-bold"
+                                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-600 text-xs font-bold"
                             >
                                 {copied ? <Check size={13} /> : <Copy size={13} />}
                                 {copied ? '已复制' : '复制 AI 提示词'}
@@ -308,14 +308,14 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                             {CSS_TEMPLATES.map(template => (
                                 <button
                                     key={template.name}
-                                    className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-600"
+                                    className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600"
                                     onClick={() => setDraft(current => ({ ...current, customCss: template.code }))}
                                 >
                                     {template.name}
                                 </button>
                             ))}
                             <button
-                                className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-400"
+                                className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-400"
                                 onClick={() => setDraft(current => ({ ...current, customCss: '' }))}
                             >
                                 清空 CSS
@@ -330,11 +330,11 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                             placeholder=".sully-schedule-root {&#10;  border-radius: 20px !important;&#10;}"
                         />
                         {!validation.isValid && (
-                            <div className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">
+                            <div className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-600">
                                 {validation.errors[0]}
                             </div>
                         )}
-                        <details className="mt-3 text-[11px] text-slate-500">
+                        <details className="mt-3 text-xs text-slate-500">
                             <summary className="cursor-pointer font-bold">查看可用 CSS 钩子</summary>
                             <p className="mt-2 leading-5">
                                 root、card、widget、header、cover、list、item、item-current、time、

@@ -426,7 +426,7 @@ const HandbookApp: React.FC = () => {
                     >
                         {headerExpanded ? (
                             <>
-                                <span style={{ fontSize: 9, letterSpacing: '0.3em', color: PAPER_TONES.inkSoft }}>
+                                <span style={{ fontSize: 11, letterSpacing: '0.3em', color: PAPER_TONES.inkSoft }}>
                                     {monthEn(activeDate)}
                                 </span>
                                 <span style={{ fontSize: 12, fontWeight: 700 }}>

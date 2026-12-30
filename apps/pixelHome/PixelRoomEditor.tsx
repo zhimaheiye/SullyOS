@@ -956,7 +956,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                   backgroundSize: `${texturePreview.tileSize}px ${texturePreview.tileSize}px`, backgroundRepeat: 'repeat',
                   imageRendering: 'pixelated' as any,
                 }} />
-                <span className="text-[9px] text-slate-400">像素化</span>
+                <span className="text-[11px] text-slate-400">像素化</span>
               </div>
               <div className="flex-1 text-center">
                 <div className="aspect-square rounded border border-slate-600 overflow-hidden mb-1" style={{
@@ -969,22 +969,22 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
             </div>
             <div className="flex gap-1">
               <button onClick={() => setTextureUseOriginal(false)}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${!textureUseOriginal ? 'bg-amber-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${!textureUseOriginal ? 'bg-amber-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
                 像素化
               </button>
               <button onClick={() => setTextureUseOriginal(true)}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${textureUseOriginal ? 'bg-emerald-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${textureUseOriginal ? 'bg-emerald-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
                 直接用原图
               </button>
             </div>
             {/* 平铺 vs 拉伸 */}
             <div className="flex gap-1">
               <button onClick={() => setTexturePreview(prev => prev ? { ...prev, fillMode: 'tile' } : null)}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${texturePreview.fillMode === 'tile' ? 'bg-sky-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${texturePreview.fillMode === 'tile' ? 'bg-sky-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
                 循环平铺
               </button>
               <button onClick={() => setTexturePreview(prev => prev ? { ...prev, fillMode: 'stretch' } : null)}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${texturePreview.fillMode === 'stretch' ? 'bg-sky-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${texturePreview.fillMode === 'stretch' ? 'bg-sky-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
                 整张铺满
               </button>
             </div>
@@ -1019,7 +1019,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               <span className="text-xs text-slate-200 font-bold">
                 {selectedSlotDef?.name || (selectedFurniture.assetId ? assets.find(a => a.id === selectedFurniture.assetId)?.name : '家具')}
               </span>
-              {selectedSlotDef && <span className="text-[10px] text-slate-400 italic">{selectedSlotDef.category}</span>}
+              {selectedSlotDef && <span className="text-[11px] text-slate-400 italic">{selectedSlotDef.category}</span>}
             </div>
             <SliderRow label="大小" min={0.3} max={10} step={0.1} value={selectedFurniture.scale}
               onChange={v => updateFurniture(selectedSlot!, { scale: v })} display={selectedFurniture.scale.toFixed(1)} />
@@ -1027,7 +1027,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               onChange={v => updateFurniture(selectedSlot!, { rotation: v })} display={`${selectedFurniture.rotation}°`} />
             {/* 前后遮挡手动覆盖 */}
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-slate-400 w-8">遮挡</span>
+              <span className="text-xs text-slate-400 w-8">遮挡</span>
               <div className="flex-1 flex gap-1">
                 <ZOrderBtn label="置底" active={selectedFurniture.zOrder === 'back'}
                   onClick={() => updateFurniture(selectedSlot!, { zOrder: selectedFurniture.zOrder === 'back' ? 'auto' : 'back' })} />
@@ -1039,14 +1039,14 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
             </div>
             <div className="flex gap-2">
               <button onClick={() => onOpenLibrary(selectedSlot)}
-                className="flex-1 py-1.5 bg-amber-600 text-white text-[10px] font-bold rounded-lg active:scale-95">替换素材</button>
+                className="flex-1 py-1.5 bg-amber-600 text-white text-xs font-bold rounded-lg active:scale-95">替换素材</button>
               {selectedFurniture.isDefault === false && (
                 <button onClick={() => void deleteFurniture(selectedSlot!)}
                   className="px-3 py-1.5 bg-red-600 text-white text-[10px] font-bold rounded-lg active:scale-95">删除</button>
               )}
               {selectedFurniture.assetId && selectedFurniture.isDefault !== false && (
                 <button onClick={() => void resetFurnitureSlot(selectedSlot!)}
-                  className="px-3 py-1.5 bg-slate-600 text-slate-200 text-[10px] font-bold rounded-lg active:scale-95">还原</button>
+                  className="px-3 py-1.5 bg-slate-600 text-slate-200 text-xs font-bold rounded-lg active:scale-95">还原</button>
               )}
             </div>
           </div>
@@ -1056,7 +1056,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
         {showMemory && (
           <div className="p-2.5 bg-slate-900/80 rounded-xl border border-slate-700/50">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">
+              <span className="text-[11px] font-bold text-slate-300 uppercase tracking-widest">
                 {roomDisplayName}的记忆 ({memories.length})
               </span>
               <button onClick={loadMemories} className="text-[9px] text-slate-400 hover:text-slate-200">刷新</button>
@@ -1079,16 +1079,16 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                             <div key={i} className="w-1.5 h-1.5" style={{ backgroundColor: moodColor, imageRendering: 'pixelated' as any }} />
                           ))}
                         </div>
-                        <span className="text-[7px] text-slate-500">{mem.importance}</span>
+                        <span className="text-[10px] text-slate-500">{mem.importance}</span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[10px] text-slate-300 leading-tight line-clamp-2">{mem.content}</p>
+                        <p className="text-xs text-slate-300 leading-tight line-clamp-2">{mem.content}</p>
                         <div className="flex items-center gap-1 mt-0.5">
-                          <span className="text-[8px] px-1 rounded" style={{ backgroundColor: moodColor + '30', color: moodColor }}>{mem.mood}</span>
+                          <span className="text-[10px] px-1 rounded" style={{ backgroundColor: moodColor + '30', color: moodColor }}>{mem.mood}</span>
                           {mem.tags.slice(0, 2).map(t => (
-                            <span key={t} className="text-[8px] text-slate-500">#{t}</span>
+                            <span key={t} className="text-[10px] text-slate-500">#{t}</span>
                           ))}
-                          <span className="text-[8px] text-slate-600 ml-auto">{age}天前</span>
+                          <span className="text-[10px] text-slate-600 ml-auto">{age}天前</span>
                         </div>
                       </div>
                     </div>
@@ -1129,14 +1129,14 @@ const ToolBtn: React.FC<{ label: string; color: string; onClick: () => void }> =
 
 const ZOrderBtn: React.FC<{ label: string; active: boolean; onClick: () => void }> = ({ label, active, onClick }) => (
   <button onClick={onClick}
-    className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${active ? 'bg-amber-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
+    className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${active ? 'bg-amber-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
     {label}
   </button>
 );
 
 const SliderRow: React.FC<{ label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; display: string }> = ({ label, min, max, step, value, onChange, display }) => (
   <div className="flex items-center gap-2">
-    <span className="text-[10px] text-slate-400 w-8">{label}</span>
+    <span className="text-xs text-slate-400 w-8">{label}</span>
     <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(parseFloat(e.target.value))} className="flex-1 h-1 accent-amber-500" />
     <span className="text-[10px] text-slate-400 w-8 text-right">{display}</span>
   </div>

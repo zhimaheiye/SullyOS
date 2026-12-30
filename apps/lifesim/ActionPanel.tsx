@@ -110,13 +110,13 @@ const ActionPanel: React.FC<{
                                 </p>
                             </div>
 
-                            <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>搅局方式</p>
+                            <p style={{ fontSize: 12, fontWeight: 700, color: '#666' }}>搅局方式</p>
                             <div className="grid grid-cols-3 gap-1">
                                 {EVENT_TYPES.map(et => (
                                     <button key={et.type} onClick={() => setEventType(et.type)}
                                         className="retro-btn flex items-center justify-center gap-1"
                                         style={{
-                                            padding: '5px 4px', fontSize: 10,
+                                            padding: '5px 4px', fontSize: 12,
                                             ...(eventType === et.type ? {
                                                 background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                                 color: 'white', borderColor: '#8b7bb8',
@@ -130,7 +130,7 @@ const ActionPanel: React.FC<{
                             <input value={eventDesc} onChange={e => setEventDesc(e.target.value)}
                                 placeholder="描述剧情（可选）"
                                 style={{
-                                    width: '100%', padding: '5px 8px', fontSize: 10,
+                                    width: '100%', padding: '5px 8px', fontSize: 12,
                                     background: 'white', border: '2px solid rgba(0,0,0,0.15)',
                                     borderRadius: 4, outline: 'none', color: '#333',
                                     boxShadow: 'inset 1px 1px 3px rgba(0,0,0,0.08)',
@@ -146,17 +146,17 @@ const ActionPanel: React.FC<{
 
                     {mode === 'add' && (
                         <div className="space-y-2">
-                            <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>名字</p>
+                            <p style={{ fontSize: 12, fontWeight: 700, color: '#666' }}>名字</p>
                             <input value={npcName} onChange={e => setNpcName(e.target.value)}
                                 placeholder="给TA取个名字"
                                 style={{
-                                    width: '100%', padding: '5px 8px', fontSize: 10,
+                                    width: '100%', padding: '5px 8px', fontSize: 12,
                                     background: 'white', border: '2px solid rgba(0,0,0,0.15)',
                                     borderRadius: 4, outline: 'none', color: '#333',
                                     boxShadow: 'inset 1px 1px 3px rgba(0,0,0,0.08)',
                                 }} />
 
-                            <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>头像风格</p>
+                            <p style={{ fontSize: 12, fontWeight: 700, color: '#666' }}>头像风格</p>
                             <div className="flex flex-wrap gap-1">
                                 {NPC_STYLE_OPTIONS.map(e => (
                                     <button key={e} onClick={() => setNpcEmoji(e)}
@@ -178,7 +178,7 @@ const ActionPanel: React.FC<{
                                         <button key={p} onClick={() => setPersonalities(
                                             sel ? personalities.filter(x => x !== p) : [...personalities, p]
                                         )} className="retro-btn" style={{
-                                            padding: '2px 8px', fontSize: 9,
+                                            padding: '2px 8px', fontSize: 12,
                                             ...(sel ? {
                                                 background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                                 color: 'white', borderColor: '#8b7bb8',
@@ -190,13 +190,13 @@ const ActionPanel: React.FC<{
                                 })}
                             </div>
 
-                            <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>入住公寓</p>
+                            <p style={{ fontSize: 12, fontWeight: 700, color: '#666' }}>入住公寓</p>
                             <div className="grid grid-cols-2 gap-1">
                                 {gameState.families.map(f => (
                                     <button key={f.id} onClick={() => setFamilyId(f.id)}
                                         className="retro-btn flex items-center justify-center gap-1"
                                         style={{
-                                            padding: '4px 6px', fontSize: 10,
+                                            padding: '4px 6px', fontSize: 12,
                                             ...(familyId === f.id ? {
                                                 background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                                 color: 'white', borderColor: '#8b7bb8',

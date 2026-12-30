@@ -40,7 +40,7 @@
 .sar-room-hotspot span{display:flex;align-items:center;gap:4px;background:#fffaf0f5;border:1px solid #d5c2a9;border-radius:5px;padding:4px 7px;color:#69513b;font-size:10px;font-weight:500;box-shadow:0 2px 0 #8d6d4a2e}
 .sar-room-hotspot span svg{flex-shrink:0;opacity:.85}
 .sar-room-hotspot:hover span,.sar-room-hotspot:focus-visible span{background:#f2e5d0;border-color:#b99c78}
-.sar-room-person__name{top:calc(100% + 2px);border-radius:2px;padding:1px 4px;background:#fffdf4a6;color:#413f37;font-size:9px;font-weight:500;text-shadow:0 1px 2px #fff;line-height:1.45}
+.sar-room-person__name{top:calc(100% + 2px);border-radius:2px;padding:1px 4px;background:#fffdf4a6;color:#413f37;font-size:10px;font-weight:500;text-shadow:0 1px 2px #fff;line-height:1.45}
 .sar-room-person__title{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:106px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 8px;color:#8b6229;font:500 9px/15px 'Noto Serif SC',serif;letter-spacing:.02em;text-shadow:0 1px 2px #fff,0 -1px 2px #fff;background:linear-gradient(90deg,#fffaf000,#fffaf0e8 18%,#fffaf0e8 82%,#fffaf000);border-bottom:1px solid #bb91594d;pointer-events:none}
 
 .sar-room-ui-hidden .sar-room-person__name,.sar-room-ui-hidden .sar-room-person__title,.sar-room-ui-hidden .sar-room-person__quest,.sar-room-ui-hidden .sar-room-hotspots,.sar-room-ui-hidden .sar-room-roster{display:none}

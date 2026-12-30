@@ -254,7 +254,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
     <div className={`flex items-start gap-2 bg-white border border-slate-200 rounded-xl px-2 py-1.5 ${className}`}>
       {/* body 全局 user-select:none，这里得单独放开，否则连手动复制都做不到 */}
       <p
-        className="flex-1 font-mono text-[10px] leading-relaxed text-slate-500 break-all"
+        className="flex-1 font-mono text-xs leading-relaxed text-slate-500 break-all"
         style={{ userSelect: 'all', WebkitUserSelect: 'all' }}
       >
         {value}
@@ -1546,7 +1546,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       <div className="flex items-center gap-2">
                         <span className={`shrink-0 w-1.5 h-1.5 rounded-full ${style.dot}`} />
                         <span className="flex-1 text-xs font-bold text-slate-600">{row.label}</span>
-                        <span className={`shrink-0 text-[11px] font-bold ${style.text}`}>{style.word}</span>
+                        <span className={`shrink-0 text-xs font-bold ${style.text}`}>{style.word}</span>
                       </div>
                       {/* 正常的行不展开说明：全绿时这一列要短到能一眼扫完。 */}
                       {row.level === 'ok' ? null : (
@@ -1564,7 +1564,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                               {item.raw ? (
                                 <details className="mt-0.5">
                                   <summary className="cursor-pointer text-[10px] font-bold text-slate-400">原文</summary>
-                                  <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
+                                  <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                                     {item.raw}
                                   </pre>
                                 </details>
@@ -1605,7 +1605,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           </p>
 
           <div className="amsg-permissions space-y-1.5">
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-slate-500">
               <strong>Create Token</strong> → Policies 里点 <strong>Start from scratch</strong> → <strong>Start with an Account policy</strong>，
               账号保持 All accounts，在搜索框里依次搜出下面三项勾上：
             </p>
@@ -1614,7 +1614,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               <li><code className="font-mono">D1</code> : Read 和 Edit 都勾</li>
               <li><code className="font-mono">Account Settings</code> : 只勾 Read</li>
             </ul>
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-slate-500">
               有效期和 IP 限制不用动，点 <strong>Continue to summary</strong>，确认列出这五项后 <strong>Create Token</strong>，复制那串（只显示一次）。
             </p>
             <div className="flex flex-wrap gap-x-4 mt-1">
@@ -1677,7 +1677,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 autoComplete="off"
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
               />
-              <p className="text-[11px] leading-relaxed text-slate-400">
+              <p className="text-xs leading-relaxed text-slate-400">
                 后端地址会长这样：<code className="font-mono">sullyos-amsg.你填的.workers.dev</code>。
                 这个名字定了就是这个账号所有 Worker 共用的，之后不好改。
               </p>
@@ -1717,7 +1717,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             </button>
           ) : null}
 
-          <p className="text-[10px] leading-relaxed text-slate-400">
+          <p className="text-xs leading-relaxed text-slate-400">
             Token 会经本站中转一次，部署完存进<strong>你自己的</strong> Worker，以后更新后端也用它；
             本页不保存。介意的话可以手动配置。
           </p>
@@ -1738,7 +1738,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           {manualSetupOpen && !replacementPlan ? (
             <div className="space-y-2.5">
-              <p className="text-[11px] leading-relaxed text-slate-500">
+              <p className="text-xs leading-relaxed text-slate-500">
                 手动配置要自己在 Cloudflare 后台建数据库和 Worker、填密钥，步骤比较多，照着教程一步步来。
                 下面是教程里要用到的几样东西。
               </p>
@@ -1768,7 +1768,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <li>部署完在 Settings → Variables and secrets 按下面的清单填密钥，再 Deploy 一次。</li>
               </ol>
 
-              <p className="text-[11px] leading-relaxed text-slate-400">
+              <p className="text-xs leading-relaxed text-slate-400">
                 D1 绑定和「每分钟检查一次」的定时触发器都写在仓库里，会自动带上，不用手动加。
                 以后想更新，回你 fork 的仓库点一下 <strong>Sync fork</strong>，拉取本项目的审核版本，CF 会自动重新部署。
               </p>
@@ -1810,7 +1810,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-[11px] text-slate-600">AMSG_MASTER_KEY</code>
+                    <code className="font-mono text-xs text-slate-600">AMSG_MASTER_KEY</code>
                     <button
                       type="button"
                       onClick={() => void handleGenerateMasterKey()}
@@ -1822,7 +1822,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   {generatedMasterKey ? (
                     <SecretReveal value={generatedMasterKey} />
                   ) : (
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-xs text-slate-400">
                       加密任务内容用的密钥，只存在 Worker 侧。本页不保存。
                       {copyWholeEnvLine
                         ? <>复制出来是 <code className="font-mono">变量名=值</code> 整行，粘进 CF 的 Variables 会自动分好两栏。</>
@@ -1833,7 +1833,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-[11px] text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
+                    <code className="font-mono text-xs text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
                     {onOpenVapid ? (
                       <button
                         type="button"
@@ -1844,15 +1844,15 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       </button>
                     ) : null}
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-xs text-slate-400">
                     必须和「推送凭据 (VAPID)」面板里的是<strong>同一对</strong>——
                     整个站点只有一个浏览器推送订阅，Worker 用别的密钥对签推送会 403。
                   </p>
                 </div>
 
                 <div className="space-y-1">
-                  <code className="font-mono text-[11px] text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
-                  <p className="text-[11px] text-slate-400">
+                  <code className="font-mono text-xs text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
+                  <p className="text-xs text-slate-400">
                     防止别人滥用你的 Worker。值 = 下面「共享密钥」（点「展开」才出现）填的那串，两边一致即可；不配则端点全开。
                   </p>
                 </div>
@@ -2096,7 +2096,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               {attachOpen ? (
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
                   <p className="text-[11px] font-bold text-slate-600">给这台后端补一把更新用的钥匙</p>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
+                  <p className="text-xs leading-relaxed text-slate-500">
                     建一枚只有 <strong>Workers Scripts</strong> 权限（Read 和 Edit 都勾）的 Cloudflare API Token
                     粘进来，SullyOS·糯米机 会把它写进你这台 Worker。
                     做完一次以后更新就都是点上面那个按钮了。
@@ -2160,7 +2160,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     <p className="text-[11px] leading-relaxed text-rose-600 whitespace-pre-line">{attachError}</p>
                   ) : null}
 
-                  <p className="text-[10px] leading-relaxed text-slate-400">
+                  <p className="text-xs leading-relaxed text-slate-400">
                     这一步只往你的 Worker 里加这一条密钥，不动代码、不动数据库、不动已有的密钥。
                     Token 写进去之后就留在你自己的 Worker 里，本页不保存。
                   </p>
@@ -2489,7 +2489,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       {instantChatBlockedReason ? (
         <p className="text-xs leading-relaxed text-amber-600">{instantChatBlockedReason}</p>
       ) : (
-        <p className="text-[11px] leading-relaxed text-slate-400">
+        <p className="text-xs leading-relaxed text-slate-400">
           开着时没有逐字吐出，生成期间显示「正在输入…」；云端明确报错才会提示重发，只要还在生成或重试就一直等（LLM 慢不算失败）。
         </p>
       )}
@@ -2514,14 +2514,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   <span className="font-mono text-violet-600">{maskActiveMsgUserId(config.userId)}</span>
                 </div>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500">
+              <p className="text-xs leading-relaxed text-slate-500">
                 发布的 Worker 代码默认 CORS 全开
                 （<code className="font-mono">origin: '*'</code>），想收紧就把它改成自己站点的域名再部署。
               </p>
               {onOpenCloudData ? (
                 <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
                   <div className="font-semibold text-slate-700">云端数据</div>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
+                  <p className="text-xs leading-relaxed text-slate-500">
                     直接查看 Worker 保存的任务、上下文、凭据和结果，按实际范围清理。
                     本机未关联的角色也会显示；其他设备可能还在使用。
                   </p>
@@ -2715,7 +2715,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <>
       {globalSwitchCard}
       {!globallyPaused && cronPaused && <p className="text-xs leading-relaxed text-amber-700">后台任务已暂停，到点的消息不会发。恢复后只补发晚到一小时以内的。</p>}
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         <span className={isConnected ? 'text-slate-500' : 'text-amber-700'}>后端{globallyPaused ? '已暂停' : isConnected ? '已连接' : '未连接'}</span>
         <span className={pushStatusClass}>通知{pushStatusText}</span>
       </div>

@@ -102,7 +102,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 <button onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                 <div>
                     <h2 className="font-serif text-lg font-bold tracking-wide leading-tight">自定义素材工坊</h2>
-                    <p className="text-[10px] tracking-[3px] text-indigo-300/60">CUSTOM PARTS</p>
+                    <p className="text-[11px] tracking-[3px] text-indigo-300/60">CUSTOM PARTS</p>
                 </div>
             </div>
 
@@ -141,7 +141,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                     </button>
 
                     {psdWarnings.map((w, i) => (
-                        <div key={i} className="text-[10px] text-amber-200/80 flex gap-1"><Warning size={12} className="shrink-0 mt-0.5" />{w}</div>
+                        <div key={i} className="text-xs text-amber-200/80 flex gap-1"><Warning size={12} className="shrink-0 mt-0.5" />{w}</div>
                     ))}
 
                     {psdParts.length > 0 && (
@@ -154,14 +154,14 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                                     <div className="flex-1 min-w-0 space-y-1.5">
                                         <div className="flex gap-1.5">
                                             <select value={p.categoryKey || ''} onChange={e => updatePsdPart(idx, { categoryKey: e.target.value || null })}
-                                                className={`text-[10.5px] rounded px-1.5 py-1 bg-white/10 [color-scheme:dark] outline-none ${p.categoryKey ? 'text-white' : 'text-red-300 border border-red-400/50'}`}>
+                                                className={`text-xs rounded px-1.5 py-1 bg-white/10 [color-scheme:dark] outline-none ${p.categoryKey ? 'text-white' : 'text-red-300 border border-red-400/50'}`}>
                                                 <option value="" className="bg-slate-900 text-white">类目?</option>
                                                 {CC_CATEGORIES.map(c => <option key={c.key} value={c.key} className="bg-slate-900 text-white">{c.label}</option>)}
                                             </select>
                                             <input value={p.name} onChange={e => updatePsdPart(idx, { name: e.target.value })}
-                                                className="flex-1 min-w-0 text-[10.5px] rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
+                                                className="flex-1 min-w-0 text-xs rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
                                         </div>
-                                        <div className="flex items-center gap-2.5 text-[10px] text-indigo-100/70">
+                                        <div className="flex items-center gap-2.5 text-xs text-indigo-100/70">
                                             <label className="flex items-center gap-1">
                                                 <input type="checkbox" checked={p.tintable} onChange={e => updatePsdPart(idx, { tintable: e.target.checked })} className="accent-amber-400 w-3 h-3" />
                                                 可换色
@@ -193,7 +193,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                                         <div key={p.id} className="relative rounded-lg overflow-hidden border border-white/10 aspect-square flex items-center justify-center"
                                             style={{ background: 'repeating-conic-gradient(#ffffff10 0% 25%, transparent 0% 50%) 50% / 14px 14px' }}>
                                             <img src={p.src} alt={p.name} className="max-h-full max-w-full object-contain" />
-                                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[8px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}</span>
+                                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[11px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}</span>
                                             <button onClick={() => void removePart(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90 text-white"><Trash size={10} weight="bold" /></button>
                                         </div>
                                     ))}

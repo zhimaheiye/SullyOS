@@ -1514,7 +1514,7 @@ ${isInitialGeneration ? `
                                        </button>
                                    </div>
                                    {formData.timeAwarenessEnabled === false && formData.activeMsg2Config?.enabled === true && (
-                                       <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                                       <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs leading-relaxed text-amber-800">
                                            当前仍开着主动消息 2.0：后台定时与角色作息继续按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
                                        </p>
                                    )}
@@ -1602,7 +1602,7 @@ ${isInitialGeneration ? `
                                        <div key={field} className="flex items-center justify-between gap-3">
                                            <div className="min-w-0">
                                                <p className="text-xs font-bold text-slate-700">{label}</p>
-                                               <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">{desc}</p>
+                                               <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{desc}</p>
                                            </div>
                                            <button
                                                onClick={() => handleChange(field, formData[field] === false)}
@@ -1761,7 +1761,7 @@ ${isInitialGeneration ? `
                                        })}
                                        className="w-full accent-primary"
                                    />
-                                   <p className="text-[10px] text-slate-400">
+                                   <p className="text-xs text-slate-400">
                                        {apiConfig.ttsProvider === 'elevenlabs' && isElevenLabsV4Model(apiConfig.elevenLabsModel)
                                            ? '当前 ElevenLabs v4 不支持数值语速，这个值会保留给其他模型。v4 请用 [measured]、[Quick, light, playful pace] 等 Audio Tags 控制节奏。'
                                            : '越小越慢、越像娓娓道来。1.0 正常；觉得“赶”就拉到 0.85–0.95。MiniMax、鱼声与支持语速参数的 ElevenLabs 模型共用该角色的语速。'}
@@ -1779,7 +1779,7 @@ ${isInitialGeneration ? `
                                            if (!list.length) return null;
                                            return (
                                                <div key={source}>
-                                                   <div className="text-[10px] text-slate-400 mb-1">{label}</div>
+                                                   <div className="text-xs text-slate-400 mb-1">{label}</div>
                                                    <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
                                                        {list.slice(0, 50).map((v) => (
                                                            <button
@@ -1788,7 +1788,7 @@ ${isInitialGeneration ? `
                                                                className="w-full text-left px-2 py-1 rounded-xl text-xs border border-slate-200 hover:border-emerald-200 hover:bg-emerald-50/40"
                                                            >
                                                                <div className="font-medium text-slate-700 truncate">{v.voice_name || '未命名音色'}</div>
-                                                               <div className="text-[10px] text-slate-400 truncate">{v.voice_id}</div>
+                                                               <div className="text-[11px] text-slate-400 truncate">{v.voice_id}</div>
                                                            </button>
                                                        ))}
                                                    </div>
@@ -1833,7 +1833,7 @@ ${isInitialGeneration ? `
                                                            setExpandedMountedBookIds(prev => { const next = new Set(prev); if (open) next.add(wb.id); else next.delete(wb.id); return next; });
                                                        }}>
                                                            <summary className="cursor-pointer text-xs text-slate-600 break-words">{wb.title}</summary>
-                                                           {expandedMountedBookIds.has(wb.id) && <p className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-slate-500">{wb.content}</p>}
+                                                           {expandedMountedBookIds.has(wb.id) && <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-500">{wb.content}</p>}
                                                        </details>
                                                        <button type="button" aria-label={'取消挂载 ' + wb.title} onClick={() => unmountWorldbook(wb.id)} className="shrink-0 px-2 text-slate-400">×</button>
                                                    </div>)}
@@ -1860,7 +1860,7 @@ ${isInitialGeneration ? `
                                    </svg>
                                    分享 / 导出角色卡
                                </button>
-                               <p className="text-[10px] text-slate-400 text-center mt-2">导出内容不包含记忆库和聊天记录</p>
+                               <p className="text-xs text-slate-400 text-center mt-2">导出内容不包含记忆库和聊天记录</p>
                            </div>
                        </div>
                    )}
@@ -2037,7 +2037,7 @@ ${isInitialGeneration ? `
                    <div className="flex-1"><label className="text-[10px] uppercase text-slate-400 font-bold">开始日期 (可选)</label><input type="date" value={batchRange.start} onChange={e => setBatchRange({...batchRange, start: e.target.value})} className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs" /></div>
                    <div className="flex-1"><label className="text-[10px] uppercase text-slate-400 font-bold">结束日期 (可选)</label><input type="date" value={batchRange.end} onChange={e => setBatchRange({...batchRange, end: e.target.value})} className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs" /></div>
                </div>
-               <div className="text-[10px] text-slate-400 bg-slate-50 p-2.5 rounded-xl leading-relaxed">
+               <div className="text-xs text-slate-400 bg-slate-50 p-2.5 rounded-xl leading-relaxed">
                    支持变量: <code>{'${dateStr}'}</code>, <code>{'${char.name}'}</code>, <code>{'${userProfile.name}'}</code>, <code>{'${rawLog}'}</code>
                </div>
            </div>
@@ -2071,7 +2071,7 @@ ${isInitialGeneration ? `
                    readOnly={editingPrompt?.id.startsWith('preset_')}
                />
                {editingPrompt?.id.startsWith('preset_') && (
-                   <p className="text-[10px] text-slate-400 text-center">预设模板不可编辑（仅查看）</p>
+                   <p className="text-xs text-slate-400 text-center">预设模板不可编辑（仅查看）</p>
                )}
            </div>
        </Modal>
@@ -2116,7 +2116,7 @@ ${isInitialGeneration ? `
                                             >
                                                 <div className="flex justify-between items-center gap-2">
                                                     <span className="font-bold text-slate-700 text-sm truncate">{wb.title}</span>
-                                                    {isMounted && <span className="text-[10px] text-slate-400 shrink-0">已挂载</span>}
+                                                    {isMounted && <span className="text-[11px] text-slate-400 shrink-0">已挂载</span>}
                                                 </div>
                                                 <div className="text-[10px] text-slate-400 truncate mt-0.5">{wb.category || '未分类设定 (General)'}</div>
                                             </button>
@@ -2124,7 +2124,7 @@ ${isInitialGeneration ? `
                                     })
                                 )}
                                 {wbModalSearchResults.total > wbModalSearchResults.books.length && (
-                                    <div className="text-center text-[10px] text-slate-400 py-1">
+                                    <div className="text-center text-xs text-slate-400 py-1">
                                         共 {wbModalSearchResults.total} 条匹配，仅显示前 {wbModalSearchResults.books.length} 条，请继续输入缩小范围。
                                     </div>
                                 )}
@@ -2143,7 +2143,7 @@ ${isInitialGeneration ? `
                                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" /></svg>
                                             </span>
                                             <h4 className="flex-1 min-w-0 text-xs font-bold text-slate-500 truncate">{category}</h4>
-                                            <span className="text-[10px] text-slate-400 shrink-0">{books.length}</span>
+                                            <span className="text-[11px] text-slate-400 shrink-0">{books.length}</span>
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); mountCategory(category); }}
                                                 className="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded font-bold hover:bg-indigo-100 shrink-0"
@@ -2164,7 +2164,7 @@ ${isInitialGeneration ? `
                                                         >
                                                             <div className="flex justify-between items-center gap-2">
                                                                 <span className="font-bold text-slate-700 text-sm truncate">{wb.title}</span>
-                                                                {isMounted && <span className="text-[10px] text-slate-400 shrink-0">已挂载</span>}
+                                                                {isMounted && <span className="text-[11px] text-slate-400 shrink-0">已挂载</span>}
                                                             </div>
                                                         </button>
                                                     );

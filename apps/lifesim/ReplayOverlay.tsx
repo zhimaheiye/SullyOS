@@ -68,10 +68,10 @@ const NarrativeReplayOverlay: React.FC<{
                     <span>replay.exe - {currentIndex + 1}/{actions.length}</span>
                     <div className="flex items-center gap-1.5">
                         {storyLabel && (
-                            <span style={{ fontSize: 8, opacity: 0.9 }}>[ {storyLabel} ]</span>
+                            <span style={{ fontSize: 10, opacity: 0.9 }}>[ {storyLabel} ]</span>
                         )}
                         {toneStyle && (
-                            <span style={{ fontSize: 8, opacity: 0.8 }}>[ {toneStyle.label} ]</span>
+                            <span style={{ fontSize: 10, opacity: 0.8 }}>[ {toneStyle.label} ]</span>
                         )}
                     </div>
                 </div>
@@ -151,12 +151,12 @@ const NarrativeReplayOverlay: React.FC<{
                             <p style={{ fontSize: 9, fontWeight: 600, color: '#888', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                                 <BookOpen size={10} weight="bold" /> 场景
                             </p>
-                            <p style={{ fontSize: 10, color: '#555', lineHeight: 1.5 }}>{narrative.dialogue}</p>
+                            <p style={{ fontSize: 12, color: '#555', lineHeight: 1.5 }}>{narrative.dialogue}</p>
                         </div>
                     )}
 
                     {/* Action description */}
-                    <p style={{ fontSize: 11, color: '#333', lineHeight: 1.5, marginBottom: 8, fontWeight: 500 }}>
+                    <p style={{ fontSize: 12, color: '#333', lineHeight: 1.5, marginBottom: 8, fontWeight: 500 }}>
                         {displayDescription}
                     </p>
 
@@ -165,7 +165,7 @@ const NarrativeReplayOverlay: React.FC<{
                         <p style={{ fontSize: 9, fontWeight: 600, color: '#888', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                             <Lightning size={10} weight="bold" /> 结果
                         </p>
-                        <p style={{ fontSize: 11, color: '#444', lineHeight: 1.4 }}>{action.immediateResult}</p>
+                        <p style={{ fontSize: 12, color: '#444', lineHeight: 1.4 }}>{action.immediateResult}</p>
                     </div>
 
                     <StoryAttachments attachments={action.attachments} />

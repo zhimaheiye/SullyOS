@@ -180,7 +180,7 @@ const CharCreatorDevApp: React.FC = () => {
                 {/* 提示 */}
                 <div className="rounded-xl p-3 border border-amber-400/30 bg-amber-400/10 flex gap-2">
                     <Warning size={16} weight="fill" className="text-amber-300 mt-0.5 shrink-0" />
-                    <div className="text-[10.5px] text-amber-100/90 leading-relaxed">
+                    <div className="text-xs text-amber-100/90 leading-relaxed">
                         部件须是<b>透明背景 PNG</b>，且与捏人器画布<b>同尺寸、同锚点</b>（整幅图按位置叠层），否则会错位。
                         新部件会注入到「特别时光」和「彼方」的捏人器里——<b>下次打开捏人器</b>时生效。
                     </div>
@@ -225,7 +225,7 @@ const CharCreatorDevApp: React.FC = () => {
                         {psdParsing ? '解析中…' : '选择 .psd 文件'}
                     </button>
                     {psdWarnings.map((w, i) => (
-                        <div key={i} className="text-[10px] text-amber-200/80 flex gap-1"><Warning size={12} className="shrink-0 mt-0.5" />{w}</div>
+                        <div key={i} className="text-xs text-amber-200/80 flex gap-1"><Warning size={12} className="shrink-0 mt-0.5" />{w}</div>
                     ))}
                     {psdParts.length > 0 && (
                         <div className="space-y-2">
@@ -239,12 +239,12 @@ const CharCreatorDevApp: React.FC = () => {
                                     <div className="flex-1 min-w-0 space-y-1">
                                         <div className="flex gap-1.5">
                                             <select value={p.categoryKey || ''} onChange={e => updatePsdPart(idx, { categoryKey: e.target.value || null })}
-                                                className={`text-[10.5px] rounded px-1.5 py-1 bg-white/10 [color-scheme:dark] outline-none ${p.categoryKey ? 'text-white' : 'text-red-300 border border-red-400/50'}`}>
+                                                className={`text-xs rounded px-1.5 py-1 bg-white/10 [color-scheme:dark] outline-none ${p.categoryKey ? 'text-white' : 'text-red-300 border border-red-400/50'}`}>
                                                 <option value="" className="bg-slate-900 text-white">类目?</option>
                                                 {CC_CATEGORIES.map(c => <option key={c.key} value={c.key} className="bg-slate-900 text-white">{c.label}</option>)}
                                             </select>
                                             <input value={p.name} onChange={e => updatePsdPart(idx, { name: e.target.value })}
-                                                className="flex-1 min-w-0 text-[10.5px] rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
+                                                className="flex-1 min-w-0 text-xs rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
                                         </div>
                                         <div className="flex items-center gap-2.5 text-[10px] text-white/70">
                                             <label className="flex items-center gap-1">
@@ -280,7 +280,7 @@ const CharCreatorDevApp: React.FC = () => {
                         <div className="flex flex-wrap gap-1.5">
                             {CC_CATEGORIES.map(c => (
                                 <button key={c.key} onClick={() => setCategoryKey(c.key)}
-                                    className={`text-[11px] rounded-full px-2.5 py-1 font-semibold ${categoryKey === c.key ? 'bg-amber-400 text-black' : 'bg-white/10 text-white/70'}`}>
+                                    className={`text-xs rounded-full px-2.5 py-1 font-semibold ${categoryKey === c.key ? 'bg-amber-400 text-black' : 'bg-white/10 text-white/70'}`}>
                                     {c.label}
                                 </button>
                             ))}
@@ -328,7 +328,7 @@ const CharCreatorDevApp: React.FC = () => {
                                         <div key={p.id} className="relative rounded-lg overflow-hidden border border-white/10 aspect-square flex items-center justify-center"
                                             style={{ background: 'repeating-conic-gradient(#ffffff10 0% 25%, transparent 0% 50%) 50% / 14px 14px' }}>
                                             <img src={p.src} alt={p.name} className="max-h-full max-w-full object-contain" />
-                                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[8.5px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}{p.shadowSrc ? ' ·影' : ''}</span>
+                                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[10px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}{p.shadowSrc ? ' ·影' : ''}</span>
                                             <button onClick={() => void remove(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90"><Trash size={11} weight="bold" /></button>
                                         </div>
                                     ))}

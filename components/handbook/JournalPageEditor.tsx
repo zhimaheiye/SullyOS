@@ -129,7 +129,7 @@ const JournalPageEditor: React.FC<Props> = ({
                         <>
                             <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
                                 <span
-                                    className="text-[10px] tracking-widest shrink-0 mr-1"
+                                    className="text-xs tracking-widest shrink-0 mr-1"
                                     style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                                 >
                                     ◆ 纸

@@ -1134,13 +1134,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   font-display: swap;
               }
               :root {
-                  --app-font: 'CustomUserFont', 'Quicksand', sans-serif;
+                  --app-font: 'CustomUserFont', 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
               }
           `;
       } else {
           style.textContent = `
               :root {
-                  --app-font: 'Quicksand', sans-serif;
+                  --app-font: 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
               }
           `;
       }

@@ -683,20 +683,20 @@ const MemoryDiveMode: React.FC<Props> = ({
           </div>
           {showResult.buffs.length > 0 && (
             <div className="space-y-2">
-              <div className="text-[10px] text-slate-500 uppercase tracking-widest">获得的印记</div>
+              <div className="text-[11px] text-slate-500 uppercase tracking-widest">获得的印记</div>
               {showResult.buffs.map(buff => (
                 <div key={buff.type}
                   className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700/50">
                   <span className="text-xl">{buff.icon}</span>
                   <div className="text-left flex-1">
                     <div className="text-sm font-bold text-slate-200">{buff.label} +{buff.value}</div>
-                    <div className="text-[10px] text-slate-400">{buff.description}</div>
+                    <div className="text-xs text-slate-400">{buff.description}</div>
                   </div>
                 </div>
               ))}
             </div>
           )}
-          <p className="text-[10px] text-slate-500 italic">
+          <p className="text-xs text-slate-500 italic">
             {charName}眨了眨眼，看起来什么都不记得了。<br/>
             但你知道，你们之间多了一些微妙的东西。
           </p>
@@ -750,14 +750,14 @@ const MemoryDiveMode: React.FC<Props> = ({
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
             </svg>
           </button>
-          <span className="text-[10px] font-bold text-violet-300 ml-0.5">
+          <span className="text-[11px] font-bold text-violet-300 ml-0.5">
             🌀 {meta.emoji} {roomDisplayName(session.currentRoom, userName)}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
           {(Object.entries(session.buffValues) as [keyof DiveBuffValues, number][]).map(([key, val]) =>
             val > 0 ? (
-              <span key={key} className="text-[9px] text-slate-400" title={BUFF_META[key].label}>
+              <span key={key} className="text-[10px] text-slate-400" title={BUFF_META[key].label}>
                 {BUFF_META[key].icon}{Math.round(val * 10) / 10}
               </span>
             ) : null

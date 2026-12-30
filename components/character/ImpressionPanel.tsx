@@ -5,7 +5,7 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 const TagGroup: React.FC<{ title: string; tags: string[]; color: string; onRemove?: (t: string) => void }> = ({ title, tags, color, onRemove }) => (
     <div className="mb-4">
-        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-2">
             <span className={`w-1.5 h-1.5 rounded-full ${color}`}></span> {title}
         </h4>
         <div className="flex flex-wrap gap-2">
@@ -34,7 +34,7 @@ const AnalysisBlock: React.FC<{ title: string; content: string; icon: React.Reac
 );
 
 const MBTIBar: React.FC<{ labelLeft: string; labelRight: string; value: number; color: string }> = ({ labelLeft, labelRight, value, color }) => (
-    <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 w-full">
+    <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500 w-full">
         <span className={`w-4 text-center ${value < 50 ? color : 'opacity-50'}`}>{labelLeft}</span>
         <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden relative">
             <div className={`absolute top-0 bottom-0 w-1.5 rounded-full ${color} transition-all duration-1000`} style={{ left: `${value}%`, transform: 'translateX(-50%)' }}></div>
@@ -111,7 +111,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
         <div className="space-y-6 animate-fade-in pb-10">
             <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
                 <div>
-                    <div className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">版本 {safeImpression.version.toFixed(1)}</div>
+                    <div className="text-[11px] text-slate-400 uppercase tracking-widest font-bold">版本 {safeImpression.version.toFixed(1)}</div>
                     <div className="text-xs text-slate-600">上次更新: {new Date(safeImpression.lastUpdated || Date.now()).toLocaleDateString()}</div>
                 </div>
                 <div className="flex gap-2">
@@ -184,7 +184,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 <TagGroup title="TA 讨厌的" tags={safeImpression.value_map.dislikes} color="bg-slate-400" onRemove={(tag) => removeTag(['value_map', 'dislikes'], tag)} />
 
                 <div className="mt-4 p-4 bg-slate-50 rounded-xl">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">核心价值观推测</div>
+                    <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">核心价值观推测</div>
                     <p className="text-sm text-slate-600">{safeImpression.value_map.core_values}</p>
                 </div>
             </div>
@@ -204,7 +204,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                             </ul>
                         </div>
                         <div>
-                            <div className="text-[10px] font-bold text-red-400 uppercase tracking-widest mb-2">压力/雷区</div>
+                            <div className="text-xs font-bold text-red-400 uppercase tracking-widest mb-2">压力/雷区</div>
                             <ul className="list-disc list-inside text-xs text-slate-600 space-y-1">
                                 {safeImpression.emotion_schema.triggers.negative.map((tag, index) => <li key={`${tag}-${index}`}>{tag}</li>)}
                             </ul>
@@ -219,7 +219,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
 
             {safeImpression.observed_changes && safeImpression.observed_changes.length > 0 && (
                 <div className="bg-amber-50 p-4 rounded-2xl border border-amber-100">
-                    <h4 className="text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-2">最近观察到的变化</h4>
+                    <h4 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-2">最近观察到的变化</h4>
                     <ul className="space-y-2">
                         {safeImpression.observed_changes.map((change, index) => (
                             <li key={`${change}-${index}`} className="text-xs text-amber-900 flex items-start gap-2">

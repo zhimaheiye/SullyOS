@@ -272,7 +272,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                         {title}
                                         <Sparkle size={11} weight="fill" className="text-violet-300" />
                                     </h3>
-                                    <p className="text-[10px] text-slate-400 truncate">{ROOM_HINT[room]}</p>
+                                    <p className="text-xs text-slate-400 truncate">{ROOM_HINT[room]}</p>
                                 </div>
                                 <span className="shrink-0 text-[11px] font-bold text-violet-300">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
                             </div>

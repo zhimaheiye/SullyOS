@@ -21,7 +21,7 @@ type Props = {
 export default function LauncherAppGrid({ items, offset = 0, columns = 4, dense = false, editing, folderApps, folderName, openApp, openFolder }: Props) {
     const { theme, customIcons } = useOS();
     const color = theme.skin === 'animalcrossing' ? '#725d42' : theme.contentColor || '#ffffff';
-    return <div className={`grid place-items-center relative gap-x-2 ${dense ? 'gap-y-3' : 'gap-y-6'}`} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+    return <div className={`grid place-items-center relative gap-x-2 ${columns === 4 ? 'launcher-icon-grid shrink-0' : ''} ${dense ? 'gap-y-3' : 'gap-y-6'}`} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {items.map((id, index) => {
             const app = INSTALLED_APPS.find(app => app.id === id);
             return <div key={id || `empty-${offset + index}`} data-launcher-item={id || `${LAUNCHER_EMPTY_SLOT_PREFIX}${offset + index}`} data-launcher-kind="app"

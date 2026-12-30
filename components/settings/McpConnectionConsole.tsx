@@ -195,7 +195,7 @@ const McpConnectionConsole: React.FC<{
             <header className="border-b border-violet-100 bg-violet-50/60 px-4 py-4">
                 <div className="flex items-start justify-between gap-4">
                     <div>
-                        <h3 className="text-sm font-bold text-slate-800">MCP 工具服务器</h3>
+                        <h3 className="text-[15px] font-bold text-slate-800">MCP 工具服务器</h3>
                         <p className="mt-1 max-w-[250px] text-[10px] leading-relaxed text-slate-500">
                             连接 MCP，让角色在聊天时使用你接入的工具。
                             <span className="mt-1 block text-slate-400">支持 Streamable HTTP 与本机 stdio</span>
@@ -222,7 +222,7 @@ const McpConnectionConsole: React.FC<{
                         原生 tools 工具调用
                         <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[8px] font-bold text-emerald-700">推荐</span>
                     </div>
-                    <p className="mt-0.5 text-[9px] leading-relaxed text-slate-400">
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
                         默认使用 tools / function calling；只有中转明确不支持时才关闭。
                     </p>
                 </div>
@@ -267,7 +267,7 @@ const McpConnectionConsole: React.FC<{
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-xs font-bold text-slate-700">{server.name || '未命名服务器'}</span>
-                                        <span className="mt-0.5 block truncate text-[9px] text-slate-400">
+                                        <span className="mt-0.5 block truncate text-xs text-slate-400">
                                             {live ? '已启用' : ready ? '已连接，未启用' : '尚未测试'}
                                             {` · ${stdio ? 'stdio' : 'HTTP'}`}
                                             {ready ? ` · ${server.tools?.length} 个工具` : ''}
@@ -431,7 +431,7 @@ const McpConnectionConsole: React.FC<{
 
                                     {ready && (
                                         <div className="mt-4 border-t border-slate-200 pt-3">
-                                            <div className="flex items-center justify-between text-[9px] font-bold text-slate-400">
+                                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
                                                 <span>工具列表</span>
                                                 <span>{formatTestTime(server.lastConnection?.testedAt)}</span>
                                             </div>

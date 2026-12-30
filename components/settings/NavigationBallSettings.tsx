@@ -66,7 +66,7 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
         return <button type="button" key={index} aria-label={`配置悬浮球槽位 ${index + 1}`} onClick={() => setEditingSlot(index)}
           className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-slate-50 px-3 py-3 text-left hover:bg-slate-100">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-xs text-slate-400">{index + 1}</span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-600">{label.name}</span><span className="mt-1 block truncate text-[10px] text-slate-400">{label.detail}</span></span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-600">{label.name}</span><span className="mt-1 block truncate text-[11px] text-slate-400">{label.detail}</span></span>
           <span className="text-slate-400" aria-hidden="true">›</span>
         </button>;
       })}

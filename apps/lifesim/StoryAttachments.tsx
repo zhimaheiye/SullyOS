@@ -148,7 +148,7 @@ const StoryAttachments: React.FC<{
                                 />
                             )}
 
-                            <div style={{ fontSize: 10, color: '#6e6780', fontWeight: 700, marginBottom: 4 }}>
+                            <div style={{ fontSize: 11, color: '#6e6780', fontWeight: 700, marginBottom: 4 }}>
                                 {KIND_META[active.kind].label} · {(active.rarity || 'common').toUpperCase()}
                             </div>
 
@@ -158,7 +158,7 @@ const StoryAttachments: React.FC<{
                                         <div style={{ fontSize: 10, color: '#777', fontWeight: 700, marginBottom: 4 }}>
                                             原文
                                         </div>
-                                        <div style={{ fontSize: 11, color: '#4f4b58', lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                        <div style={{ fontSize: 12, color: '#4f4b58', lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                                             {active.detail}
                                         </div>
                                     </div>
@@ -176,7 +176,7 @@ const StoryAttachments: React.FC<{
                                             <div style={{ fontSize: 10, color: '#777', fontWeight: 700, marginBottom: 4 }}>
                                                 展开内容
                                             </div>
-                                            <div style={{ fontSize: 11, color: '#4f4b58', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                            <div style={{ fontSize: 12, color: '#4f4b58', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                                                 {active.detail}
                                             </div>
                                         </div>

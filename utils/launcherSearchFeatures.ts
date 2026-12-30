@@ -15,7 +15,7 @@ type FeatureSelection = { entryId: string; name?: string; aliases?: readonly str
 type FeatureDestination = FeatureSelection & { name: string; needsCharacter: boolean };
 
 export const SETTINGS_SEARCH_ENTRIES = [
-    { entryId: 'navigation', name: '悬浮球设置', aliases: ['快捷导航', '悬浮窗设置', '自定义快捷入口'] },
+    { entryId: 'navigation', name: '悬浮球设置', aliases: ['快捷导航', '悬浮窗设置', '自定义快捷入口', '悬浮球自定义'] },
     { entryId: 'api', name: 'API 配置', aliases: ['模型配置', '接口配置', 'API设置', 'API'] },
     { entryId: 'backup', name: '备份与恢复', aliases: ['数据恢复', '备份恢复'] },
     { entryId: 'vision', name: '识图 API', aliases: ['视觉理解'] },

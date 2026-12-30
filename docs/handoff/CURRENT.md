@@ -2,6 +2,10 @@
 
 本仓库是基于 [qegj567-cloud/SullyOS](https://github.com/qegj567-cloud/SullyOS) 的个人二改。维护者已确认取得分享仓库链接和公开在线实例的授权；根目录 LICENSE、原作署名与第三方许可继续有效。
 
+## 2026-12-30 公开版 v3.26
+
+基于 `ce5744bc2` 补齐[首页搜索](../features/launcher-folder.md)和[七段除夕活动](../features/new-year-dumpling-courtyard.md)，同步上游桌面尺寸及共用页面的小字号调整。搜索复用原有最近使用记录，除夕活动沿用小院表和备份字段，无需升级数据库。本次发布目标为公开 GitHub Pages 与公开 Netlify。
+
 ## 2026-12-23 公开仓库迁入与存档盘点
 
 基于公开 `master` 的 `be05f879`，按功能迁入，[公开范围](../public-release.md#2026-12-23-公开仓库更新)与[玩家日志](../../public/changelogs/personal-2026-12-23.html)同步。新增个人空间，应用版本 v3.25，主库从 v101 升至 v102。本批不部署站点或 Worker。

@@ -146,7 +146,7 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
                     {/* ── 样式选择 ── */}
                     <div>
                         <div className="flex items-center justify-between mb-2">
-                            <h4 className="text-[11px] font-bold text-slate-500">面板样式</h4>
+                            <h4 className="text-xs font-bold text-slate-500">面板样式</h4>
                             <button onClick={() => void resetAll()} className="text-[10px] font-bold text-primary/80 hover:text-primary px-2 py-0.5 rounded-full bg-primary/5 active:scale-95 transition-transform">一键重置</button>
                         </div>
                         <div className="grid grid-cols-5 gap-1.5">
@@ -162,12 +162,12 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
                                 </button>
                             ))}
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-1.5 leading-snug">{OBSERVE_STYLES.find(s => s.id === style)?.desc}</p>
+                        <p className="text-xs text-slate-400 mt-1.5 leading-snug">{OBSERVE_STYLES.find(s => s.id === style)?.desc}</p>
                     </div>
 
                     {/* ── 实时预览 ── */}
                     <div>
-                        <h4 className="text-[11px] font-bold text-slate-500 mb-2">预览</h4>
+                        <h4 className="text-xs font-bold text-slate-500 mb-2">预览</h4>
                         <div className="rounded-xl p-4 flex justify-center" style={{ background: style === 'ink' ? '#e9e0cd' : 'radial-gradient(circle at 30% 20%, #1e2433, #0a0d16)' }}>
                             <div className="w-full max-w-[260px]">
                                 <ObserveHUD observation={previewObs} variant="card" charName={char.name} config={char.dateObserve} />
@@ -186,7 +186,7 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
                                 return (
                                     <div key={dim.key} className={`rounded-xl border p-2.5 transition-opacity ${on ? 'border-slate-200 bg-slate-50/60' : 'border-slate-100 bg-slate-50/30 opacity-60'}`}>
                                         <div className="flex items-center justify-between mb-2">
-                                            <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5"><span className="text-slate-400">{dim.glyph}</span>{dim.label}</span>
+                                            <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5"><span className="text-slate-400">{dim.glyph}</span>{dim.label}</span>
                                             <button
                                                 onClick={() => patchField(dim.key, { enabled: !on })}
                                                 className={`w-9 h-5 rounded-full transition-colors relative shrink-0 ${on ? 'bg-primary' : 'bg-slate-300'}`}
@@ -222,7 +222,7 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
                     {/* ── 追加自定义维度 ── */}
                     <div>
                         <div className="flex items-center justify-between mb-1">
-                            <h4 className="text-[11px] font-bold text-slate-500">追加维度</h4>
+                            <h4 className="text-xs font-bold text-slate-500">追加维度</h4>
                             <button
                                 onClick={addCustom}
                                 disabled={customs.length >= MAX_CUSTOM}
