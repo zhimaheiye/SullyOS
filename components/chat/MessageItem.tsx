@@ -5,6 +5,7 @@ import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anni
 
 
 
+import LocalAgentReport from './LocalAgentReport';
 import React, { useEffect, useRef, useState } from 'react';
 import type { FeedAnnotation } from '../../apps/vrWorld/VRFeedDetail';
 import { createPortal } from 'react-dom';
@@ -1599,6 +1600,9 @@ const MessageItem = React.memo(({
     }
 
     // --- SYSTEM MESSAGE RENDERING ---
+    if (isSystem && m.metadata?.localAgentObservation) {
+        return <div className="mx-auto my-3 w-full max-w-sm rounded-2xl border border-slate-200 bg-white/90 p-4 text-slate-700"><details><summary className="cursor-pointer text-sm font-bold">外部 Agent 观察 · 只读结果</summary><div className="mt-3 max-h-80 overflow-y-auto"><LocalAgentReport report={m.metadata.localAgentObservation}/></div></details></div>;
+    }
     if (isSystem) {
         const isCallSummary = m.metadata?.source === 'call-end-popup';
 

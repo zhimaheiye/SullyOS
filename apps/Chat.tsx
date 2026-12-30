@@ -3,6 +3,7 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import UserMessageNoteEditor from '../components/chat/UserMessageNoteEditor';
 import { canAnnotateUserMessage, getUserMessageNote } from '../utils/userMessageNote';
 import {avatarFrameLayer} from '../utils/avatarFrameTarget';
+import LocalAgentBridgeModal from '../components/chat/LocalAgentBridgeModal';
 import VisionPreflightModal from '../components/chat/VisionPreflightModal';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { ChatSubtitleLayer } from '../components/chat/ChatSubtitleLayer';
@@ -241,6 +242,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const screenCaptureVideoRef = useRef<HTMLVideoElement | null>(null);
     const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars'>('none');
     const [cardCreationCharId, setCardCreationCharId] = useState<string | null>(null);
+    const [localAgentCharId, setLocalAgentCharId] = useState<string | null>(null);
     const [visionPreflight, setVisionPreflight] = useState<{ charId: string; emojis?: Emoji[]; targetMessage?: Message; operationId?: string } | null>(null);
     const [sideStoryCharId, setSideStoryCharId] = useState<string | null>(null);
     const [manualDiaryStatus, setManualDiaryStatus] = useState<string | null>(null);
@@ -273,7 +275,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const activeCharIdRef = useRef(activeCharacterId);
     useLayoutEffect(() => { activeCharIdRef.current = activeCharacterId; }, [activeCharacterId]);
     useEffect(() => { setCardCreationCharId(null); }, [activeCharacterId, chatView]);
-    useEffect(() => { setSideStoryCharId(null); setVisionPreflight(null); }, [activeCharacterId, chatView]);
+    useEffect(() => { setSideStoryCharId(null); setVisionPreflight(null); setLocalAgentCharId(null); }, [activeCharacterId, chatView]);
     useEffect(() => {
         const run = manualDiaryRunRef.current;
         if (run && (run.charId !== activeCharacterId || chatView !== 'conversation' || activeApp !== AppID.Chat || !!homePhone)) {
@@ -2182,6 +2184,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         switch (type) {
             case 'obsidian-diary': void handleManualObsidianDiary(); break;
             case 'export-chat': void handleExportChat(); break;
+            case 'local-agent':
+                if (char && !homePhone && activeApp === AppID.Chat && chatView === 'conversation') { setShowPanel('none'); setLocalAgentCharId(char.id); }
+                break;
             case 'collaboration': setShowPanel('none'); setCollaborationOpen(true); break;
             case 'memory-link': setShowPanel('none'); setMemoryRepairOpen(true); break;
             case 'favorites': setShowPanel('none'); setFavoritesOpen(true); break;
@@ -4219,7 +4224,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         blocked: isInputFocused || !!input.trim() || showPanel !== 'none' || modalType !== 'none'
             || inShortcutPanel || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || favoritesOpen
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
-            || mcdAppOpen || luckinAppOpen || showForwardModal,
+            || mcdAppOpen || luckinAppOpen || showForwardModal || !!localAgentCharId,
         generating: replyUiTyping,
         onGenerate: handleManualTrigger,
     });
@@ -4562,7 +4567,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             isLatestMessage={!nextMessage}
                             moduleAlign={mergedFineTune.chatModuleAlign || 'center'}
                             onLongPress={handleMessageLongPress}
-                            userMessageNote={!homePhone && !liveTrial ? getUserMessageNote(m) : ''}
+                            userMessageNote={!homePhone ? getUserMessageNote(m) : ''}
                             onReply={handleQuickReply}
                             onOpenFriendPost={homePhone ? undefined : openFriendPost}
                             selectionMode={selectionMode}
@@ -4771,6 +4776,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         if (activeCharIdRef.current === id) void reloadMessages(visibleCountRef.current);
                     }}
                 />}
+                {localAgentCharId && char?.id === localAgentCharId && !homePhone && <LocalAgentBridgeModal key={char.id} charId={char.id} charName={char.name} hasRoleApi={!!char.dialogueApi} user={userProfile} api={apiConfig} groups={groups} realtime={realtimeConfig} replyBusy={false} isCurrent={() => activeCharIdRef.current === char.id} onClose={() => setLocalAgentCharId(null)} onUpdated={() => { if (activeCharIdRef.current === char.id) void reloadMessages(visibleCountRef.current); }} />}
                 {visionPreflight && char?.id === visionPreflight.charId && <VisionPreflightModal
                     key={`vision:${visionPreflight.operationId || char.id}`}
                     char={char}

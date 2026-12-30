@@ -1,3 +1,4 @@
+import { agentObservationText } from './localAgentObservation';
 import { formatTimeCapsuleDate } from './timeCapsule';
 import { LIFE_REPLAY_CARD_SHARE_CONTENT } from './lifeReplayCard';
 import { resolveMyScheduleTag } from './myScheduleTags';
@@ -510,7 +511,7 @@ export function formatMessageForPrompt(
     charName: string,
     userName: string,
 ): string {
-    const sender = isOperatorAuthoredCharacterMessage(msg) ? '系统'
+    const sender = msg.metadata?.localAgentObservation ? '外部 Agent 观察（非用户或角色发言）' : isOperatorAuthoredCharacterMessage(msg) ? '系统'
         : msg.metadata?.homeSharedOwnerId
         ? (msg.metadata.homeContextKind === 'speech' ? msg.metadata.homeActorName || '角色' : '家园记录')
         : msg.role === 'user' ? userName
@@ -526,7 +527,7 @@ export function formatMessageWithTime(
     userName: string,
     timeFormatter: (ts: number) => string,
 ): string {
-    const sender = isOperatorAuthoredCharacterMessage(msg) ? '系统'
+    const sender = msg.metadata?.localAgentObservation ? '外部 Agent 观察（非用户或角色发言）' : isOperatorAuthoredCharacterMessage(msg) ? '系统'
         : msg.metadata?.homeSharedOwnerId
         ? (msg.metadata.homeContextKind === 'speech' ? msg.metadata.homeActorName || '角色' : '家园记录')
         : msg.role === 'user' ? userName

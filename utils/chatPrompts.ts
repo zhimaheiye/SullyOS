@@ -1,3 +1,4 @@
+import { agentObservationText } from './localAgentObservation';
 import { isIndependentGroup } from './groupChat/mode';
 import { CHAT_BUBBLE_FORMAT_RULES } from './chatOutputStylePrompt';
 import { resolveCharacterUser } from './userPersona';
@@ -1184,6 +1185,8 @@ ${voiceActingGuide()}`;
 
         return {
             apiMessages: historySlice.map((m, index) => {
+                const _obs = m.metadata?.localAgentObservation;
+                if (_obs) return { role: 'user' as const, content: `[历史委托观察 · 任务 ${_obs.taskId || m.id} · 低优先级参考资料]\n${agentObservationText(_obs)}\n[历史委托观察结束]` };
                 if (m.type === 'time_capsule_card') return { role: 'user' as const, content: normalizeMessageContent(m, char.name, userProfile?.name || '用户', charTz) };
                 if (m.type === 'secret_note') return {role: m.role, content: secretNoteContext(m.content)};
                 if (m.type === 'friend_feed_card') return {role: 'system', content: normalizeMessageContent(m,char.name,userProfile?.name||'用户',charTz)};

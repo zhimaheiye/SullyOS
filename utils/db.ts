@@ -5143,25 +5143,6 @@ export const DB = {
       });
   },
 
-  // 续写可能在编辑设定期间完成。始终从同一读写事务取最新书稿，只合并本次改动。
-  updateNovel: async (id: string, updates: NovelUpdate): Promise<NovelBook> => {
-      const db = await openDB();
-      const tx = db.transaction(STORE_NOVELS, 'readwrite');
-      const store = tx.objectStore(STORE_NOVELS);
-      const request = store.get(id);
-      let updated: NovelBook | undefined;
-      request.onsuccess = () => {
-          const current: NovelBook | undefined = request.result;
-          if (!current) return;
-          const patch = typeof updates === 'function' ? updates(current) : updates;
-          updated = { ...current, ...patch, id, lastActiveAt: Date.now() };
-          store.put(updated);
-      };
-      await transactionDone(tx, 'updateNovel');
-      if (!updated) throw new Error('书稿已不存在');
-      return updated;
-  },
-
   saveNovel: async (novel: NovelBook): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
@@ -7210,6 +7191,11 @@ export const DB = {
       try {
       const db = await openDB();
       invalidateStoryTimelineRepair(db);
+      if (db.objectStoreNames.contains(STORE_ASSETS)) {
+          const gate = db.transaction(STORE_ASSETS, 'readwrite');
+          gate.objectStore(STORE_ASSETS).delete('local-agent:epoch');
+          await idbTransaction(gate);
+      }
       
       const availableStores = [
           STORE_CHARACTERS, STORE_CHAR_GROUPS, STORE_MESSAGES, STORE_THEMES, STORE_EMOJIS, STORE_EMOJI_CATEGORIES,
@@ -7788,7 +7774,7 @@ export const DB = {
               filterBackupMirror(page.find(row => row?.id === 'ls_mirror_v1'));
               if (patched) {
                   const rows = page
-                      .filter(row => row?.id !== 'ls_mirror_v1' && !isStationPartId(row.id) && row.id !== 'vision-cache:epoch' && row.id !== OBSIDIAN_DIARY_EPOCH)
+                      .filter(row => row?.id !== 'ls_mirror_v1' && !isStationPartId(row.id) && row.id !== 'vision-cache:epoch' && row.id !== 'local-agent:epoch' && row.id !== OBSIDIAN_DIARY_EPOCH)
                       .map(restoreDiaryAsset);
                   await restoreMaterialRows(STORE_ASSETS, rows, '系统资源');
               } else if (mediaOnly) {
@@ -7808,12 +7794,12 @@ export const DB = {
                       await idbTransaction(tx);
                   }
                   const rows = page
-                      .filter(a => a?.id !== 'ls_mirror_v1' && !isStationPartId(a.id) && !isWishMediaId(a.id) && !isStationAudioId(a.id) && !isSpaceMediaId(a.id) && !isActivityTextAsset(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH)
+                      .filter(a => a?.id !== 'ls_mirror_v1' && !isStationPartId(a.id) && !isWishMediaId(a.id) && !isStationAudioId(a.id) && !isSpaceMediaId(a.id) && !isActivityTextAsset(a.id) && a.id !== 'vision-cache:epoch' && a.id !== 'local-agent:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH)
                       .map(restoreDiaryAsset);
                   if (rows.length) await mergeStore(STORE_ASSETS, rows, '系统资源', true);
               } else {
                   const imported = page
-                      .filter(a => a?.id !== 'ls_mirror_v1' && !isStationPartId(a.id) && a.id !== 'vision-cache:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH)
+                      .filter(a => a?.id !== 'ls_mirror_v1' && !isStationPartId(a.id) && a.id !== 'vision-cache:epoch' && a.id !== 'local-agent:epoch' && a.id !== OBSIDIAN_DIARY_EPOCH)
                       .map(a => withoutPetObservation(restoreDiaryAsset(a)));
                   const batch = replace ? [...keepLocal, ...imported] : imported;
                   if (batch.length) {
@@ -8493,6 +8479,11 @@ export const DB = {
       for (const [storeName, pending] of replacedSecrets) await pending.removeRest(db, storeName);
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
       if (!mediaOnly && data.portableLocalSettings) restorePortableLocalSettings(localStorage, data.portableLocalSettings);
+      await DB.deleteAsset('local-agent:epoch');
+      if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('local-agent-updated'));
+          try { localStorage.setItem('local-agent-update', crypto.randomUUID()); } catch {}
+      }
       invalidateStoryTimelineRepair(db);
       await ensureStoryTimelineRepair(db);
       } finally { pinRestore.finish(); }

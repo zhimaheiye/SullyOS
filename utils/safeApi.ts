@@ -468,10 +468,11 @@ export async function safeFetchJson(
     /** 可选：流式增量回调（请求体带 stream:true 时传入才有意义；响应不是 SSE 时静默不触发）。 */
     streamHooks?: StreamHooks,
     /** Read-only request timing hooks; never include response contents or credentials. */
-    observation?: { requestId?: string; onHeaders?: (status: number) => void; onBody?: (status: number) => void; privateTransient?: boolean; explicitVision?: ExplicitVisionPermit; businessDiagnostic?: boolean; groupHttpErrors?: boolean; rotationScope?: RotationScope },
+    observation?: { requestId?: string; onHeaders?: (status: number) => void; onBody?: (status: number) => void; privateTransient?: boolean; explicitVision?: ExplicitVisionPermit; localAgentPermit?: LocalAgentPermit; businessDiagnostic?: boolean; groupHttpErrors?: boolean; rotationScope?: RotationScope },
 ): Promise<any> {
+    options = bindLocalAgentPermit(url, options, observation?.localAgentPermit);
     options = bindExplicitVisionPermit(url, options, observation?.explicitVision);
-    if (!isExplicitVisionRequest(url, options) && isManualRelayCompletionUrl(String(url)) && options.method?.toUpperCase() === 'POST' && typeof options.body === 'string') {
+    if (!isLocalAgentRequest(url, options) && !isExplicitVisionRequest(url, options) && isManualRelayCompletionUrl(String(url)) && options.method?.toUpperCase() === 'POST' && typeof options.body === 'string') {
         let relayBody: unknown;
         try { relayBody = JSON.parse(options.body); } catch { /* leave malformed requests to the existing path */ }
         const manual = maybeInterceptTextCompletion({ body: relayBody, meta, signal: options.signal || undefined, priority: meta?.relayPriority });
@@ -497,7 +498,7 @@ export async function safeFetchJson(
     const rotationScope = useSecondary ? 'secondary' : observation?.rotationScope;
     let rotation: ReturnType<typeof planApiRotation> = null;
     if (rotationScope && (rotationScope === 'secondary' || supportsMainTextRotation(meta?.featureId, meta?.relayPriority))
-        && isChatCompletionUrl(url) && !isExplicitVisionRequest(url, options)) {
+        && isChatCompletionUrl(url) && !isLocalAgentRequest(url, options) && !isExplicitVisionRequest(url, options)) {
         try { rotation = planApiRotation(options, Date.now(), rotationScope); }
         catch (error) {
             if (rotationScope !== 'main' || !(error instanceof Error) || !error.message.includes('超出兼容文字范围')) throw error;
@@ -1027,10 +1028,11 @@ export function extractJson(raw: string, options: { allowTruncated?: boolean; si
     if (!options.silent) console.error('[extractJson] All attempts failed. Raw:', raw.slice(0, 300));
     return null;
 }
+import { bindLocalAgentPermit, checkLocalAgentPermit, isLocalAgentRequest, withLocalAgentPermit, type LocalAgentPermit } from './localAgentPermit';
 import { bindExplicitVisionPermit, isExplicitVisionRequest, type ExplicitVisionPermit } from './explicitVisionAction';
 
 
-export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
+export type SafeFetchInit = LlmRequestInit & { __sullyShownInPlace?: boolean; 
     __sullyAllowEmptyOutput?: boolean;
     __sullyTimeoutIncludesBody?: boolean;
     __sullyResponseInfo?: any;
@@ -1039,10 +1041,10 @@ export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
     __sullyDiagnostic?: any;
 };
 
-export function extractSseStreamError(raw: string): SseStreamErrorInfo | null {
+export function extractSseStreamError(raw: string): { code?: string; message: string } | null {
     const asm = new SseAssembler();
     for (const line of raw.split(/\r?\n/)) asm.feedLine(line);
-    return !asm.hasNormalFinish ? asm.streamErrorInfo : null;
+    return !(asm as any).hasNormalFinish ? ((asm as any).streamErrorInfo ?? null) : null;
 }
 
 export function hasUsableMainChatSource(api: { baseUrl?: string; apiKey?: string; model?: string } | null | undefined,

@@ -1514,7 +1514,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 }
                 if (store === 'assets') {
                     rows = (mediaOnly ? rows.filter(row => row.id !== 'ls_mirror_v1') : rows.map(withoutPetObservation))
-                        .filter(row => !isStationPartId(row.id) && row.id !== 'vision-cache:epoch' && row.id !== OBSIDIAN_DIARY_EPOCH)
+                        .filter(row => !isStationPartId(row.id) && row.id !== 'vision-cache:epoch' && row.id !== 'local-agent:epoch' && row.id !== OBSIDIAN_DIARY_EPOCH)
                         .map(restoreDiaryAsset);
                 }
                 if (store === 'messages') rows = rows.map(withoutLuckinLocation);
