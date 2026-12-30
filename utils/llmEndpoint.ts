@@ -10,6 +10,8 @@ export interface LlmRequestInit extends RequestInit {
     __sullyApiType?: LlmApiType;
     __sullySettingsModelBase?: string;
     __sullyResponseInfo?: LlmResponseInfo;
+    __sullyReselectBusySite?: boolean;
+    __sullyOnModelSend?: () => void;
 }
 
 export async function readLlmResponseText(response: Response, info?: LlmResponseInfo): Promise<string> {

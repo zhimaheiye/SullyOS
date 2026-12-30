@@ -18,6 +18,7 @@ import {
   normalizeDialogueSlot,
 } from './apiConfigNormalize';
 import { presetMatchesConfig } from './apiPresetSwitch';
+import { deriveMainTextApi } from './apiChannelRotation';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from './llmEndpoint';
 import { normalizeModelIds } from './modelList';
 
@@ -57,7 +58,7 @@ export function computeSlotPresetFp(
 }
 
 /** 从预设生成带引用 ID 与快照指纹的标准槽位。 */
-export function slotFromPreset(preset: ApiPreset): DialogueApiConfig {
+export function slotFromPreset(preset: ApiPreset, localModel?: string): DialogueApiConfig {
   const normalized = normalizeApiPreset(preset);
   const c = normalized.config;
   const base: DialogueApiConfig = {
@@ -65,7 +66,7 @@ export function slotFromPreset(preset: ApiPreset): DialogueApiConfig {
     // An older preset without apiType uses OpenAI. A merge must not retain the previous provider's protocol.
     apiType: llmApiType(c),
     apiKey: c.apiKey,
-    model: c.model,
+    model: localModel?.trim() || c.model,
     ...(typeof c.stream === 'boolean' ? { stream: c.stream } : {}),
     ...(typeof c.temperature === 'number' && Number.isFinite(c.temperature) ? { temperature: c.temperature } : {}),
     ...(typeof c.maxTokens === 'number' && Number.isSafeInteger(c.maxTokens) && c.maxTokens > 0
@@ -230,11 +231,11 @@ export function resolveGlobalMainApi(
     return globalApi;
   }
   const fromPreset = slotFromPreset(state.preset);
-  return {
+  return deriveMainTextApi({
     ...globalApi,
     ...fromPreset,
     apiType: llmApiType(fromPreset),
-  };
+  }, globalApi);
 }
 
 /**

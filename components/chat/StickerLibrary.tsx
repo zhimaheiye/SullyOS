@@ -20,6 +20,7 @@ import EmojiImage from './EmojiImage';
 import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import StickerImportPanel from './StickerImportPanel';
+import StickerOriginalBackfill from './StickerOriginalBackfill';
 import StickerPicker from './StickerPicker';
 import { GROUP_FILTER_UNGROUPED, sortCharacterGroups } from '../character/CharacterGroupFilter';
 import StickerNames from './StickerNames';
@@ -464,6 +465,8 @@ export default function StickerLibrary({
                                         : '统计中…'}
                                 </strong>
                                 <p>这里统计当前表情库保存的图片和图床缓存，同一份图片只计算一次。</p>
+                                <StickerOriginalBackfill missing={measure?.missingOriginals} onSaved={async () => { refreshScan(); await onChange(); }} />
+                                {!!measure?.missingFiles && <p>{measure.missingFiles} 张本地表情缺少文件和来源链接，需要重新导入原文件。</p>}
                                 {measure && (
                                     <>
                                         <dl>

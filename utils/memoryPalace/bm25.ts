@@ -65,11 +65,11 @@ interface BM25Result {
  * @param nodes 候选记忆节点
  * @param topK 返回最多 topK 条
  */
-export function bm25Search(
+export function bm25Search<T extends { content: string }>(
     query: string,
-    nodes: MemoryNode[],
+    nodes: T[],
     topK: number = 20,
-): BM25Result[] {
+): Array<{ node: T; score: number }> {
     if (nodes.length === 0) return [];
 
     const queryTokens = tokenize(query);
@@ -96,7 +96,7 @@ export function bm25Search(
     }
 
     // 计算每个文档的 BM25 分数
-    const results: BM25Result[] = [];
+    const results: Array<{ node: T; score: number }> = [];
 
     for (let i = 0; i < nodes.length; i++) {
         const dl = docTokens[i].length;

@@ -6,11 +6,12 @@ const COMPLETION_PATH = /\/chat\/completions\/?$/;
 const LLM_PATH = /\/(chat\/completions|models)\/?$/;
 
 export function isOpenAiReasoningModel(model: unknown): boolean {
-    return typeof model === 'string' && /\bgpt-?5|(?:^|\/)o[134](?:[-._:]|$)/i.test(model);
+    return typeof model === 'string' && /(?:\bgpt-?[56]|(?:^|[/:])o[134])(?:[-._:]|$)/i.test(model.trim());
 }
 
 export function adaptOpenAiOfficialBody(body: Record<string, any>): boolean {
     const reasoning = isOpenAiReasoningModel(body.model);
+    const latestChat = typeof body.model === 'string' && /(?:^|\/)chat-latest$/i.test(body.model.trim());
     let changed = false;
     if (body.max_completion_tokens === undefined && body.max_tokens !== undefined) {
         body.max_completion_tokens = body.max_tokens;
@@ -22,8 +23,8 @@ export function adaptOpenAiOfficialBody(body: Record<string, any>): boolean {
         changed = true;
     }
     const unsupported = ['max_tokens', 'thinking', 'extra_body', 'top_k'];
-    if (reasoning) unsupported.push('temperature', 'top_p', 'frequency_penalty', 'presence_penalty');
-    else unsupported.push('reasoning_effort');
+    if (reasoning || latestChat) unsupported.push('temperature', 'top_p', 'logprobs', 'top_logprobs', 'frequency_penalty', 'presence_penalty');
+    if (!reasoning) unsupported.push('reasoning_effort');
     if (body.stream !== true) unsupported.push('stream_options');
     for (const key of unsupported) {
         if (!Object.prototype.hasOwnProperty.call(body, key)) continue;

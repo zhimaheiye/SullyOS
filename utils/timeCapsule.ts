@@ -1,4 +1,4 @@
-import type { CharacterProfile, TimeCapsuleEntry, TimeCapsuleInviteBatch, TimeCapsuleSettings, TimeCapsuleSource } from '../types';
+import type { CharacterProfile, TimeCapsuleEntry, TimeCapsuleInviteBatch, TimeCapsuleInviteItem, TimeCapsuleRecord, TimeCapsuleSettings, TimeCapsuleSource } from '../types';
 
 export const DEFAULT_TIME_CAPSULE_SETTINGS: TimeCapsuleSettings = {
   id: 'settings', kind: 'settings', enabled: false, visitorCharIds: [], intervalMinutes: 1440, nextVisitorIndex: 0,
@@ -106,15 +106,42 @@ export function formatTimeCapsuleDistance(unlockAt: number, now = Date.now()): s
   return `还有 ${Math.max(1, Math.ceil(diff / 60_000))} 分钟`;
 }
 
-/** Only identity/prompt fields used by this invitation, not credentials or unrelated counters. */
-export const timeCapsuleCharacterSignature=(char:Pick<CharacterProfile,'id'|'name'|'avatar'|'systemPrompt'|'description'>)=>JSON.stringify([char.id,char.name,char.avatar,char.systemPrompt,char.description]);
+type InviteCharacter = Pick<CharacterProfile, 'id' | 'name' | 'systemPrompt' | 'description'>;
 
-/** Stable non-secret identity revision. Batch rows never persist prompts or context. */
-export function timeCapsuleCharacterSignatureHash(char:Pick<CharacterProfile,'id'|'name'|'avatar'|'systemPrompt'|'description'>):string {
-  const input=timeCapsuleCharacterSignature(char);
-  let hash=2166136261;
-  for(let index=0;index<input.length;index+=1){hash^=input.charCodeAt(index);hash=Math.imul(hash,16777619);}
-  return `v1-${(hash>>>0).toString(16).padStart(8,'0')}`;
+export function timeCapsuleCharacterSignature(char: InviteCharacter): string {
+  return JSON.stringify([char.id, char.name, char.systemPrompt ?? '', char.description ?? '']);
+}
+
+function hashSignature(input: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index++) {
+    hash = Math.imul(hash ^ input.charCodeAt(index), 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function timeCapsuleCharacterSignatureHash(char: InviteCharacter): string {
+  return `v2-${hashSignature(timeCapsuleCharacterSignature(char))}`;
+}
+
+export function matchesTimeCapsuleInviteCharacter(item: TimeCapsuleInviteItem, char: CharacterProfile): boolean {
+  if (item.charId !== char.id) return false;
+  if (item.characterSignature?.startsWith('v1-')) {
+    // Old invites hashed the avatar too. Use its original value to check the same persona.
+    const legacyHash = (avatar?: string) => 'v1-' + hashSignature(JSON.stringify([
+      char.id, char.name, avatar, char.systemPrompt, char.description,
+    ]));
+    return item.characterSignature === legacyHash(item.charAvatar)
+      || (item.charAvatar !== char.avatar && item.characterSignature === legacyHash(char.avatar));
+  }
+  return item.characterSignature === timeCapsuleCharacterSignatureHash(char);
+}
+
+export function currentTimeCapsuleInvite(records: TimeCapsuleRecord[], now = Date.now()): TimeCapsuleInviteBatch | undefined {
+  const batches = records.filter((row): row is TimeCapsuleInviteBatch => row.kind === 'invite_batch')
+    .sort((a, b) => b.createdAt - a.createdAt);
+  return batches.find(batch => batch.items.some(item => item.status === 'running' && (item.leaseUntil ?? 0) > now))
+    ?? batches[0];
 }
 
 export function createTimeCapsuleInviteBatch(chars:CharacterProfile[],now=Date.now()):TimeCapsuleInviteBatch {

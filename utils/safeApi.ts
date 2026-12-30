@@ -1,3 +1,4 @@
+import { isMainTextApi, mainApiRotationEnabled } from './apiChannelRotation';
 import { findSavedChatApiType } from './openaiOfficialApi';
 import { planApiRotation, rotationAttempt, canFailoverRotation, failRotationCandidate, succeedRotation, supportsMainTextRotation, type RotationScope } from './apiChannelRotation';
 import { beginApiDiagnostic, noteApiDiagnosticError, type ApiDiagnosticAttempt } from './apiCallDiagnostics';
@@ -1042,4 +1043,11 @@ export function extractSseStreamError(raw: string): SseStreamErrorInfo | null {
     const asm = new SseAssembler();
     for (const line of raw.split(/\r?\n/)) asm.feedLine(line);
     return !asm.hasNormalFinish ? asm.streamErrorInfo : null;
+}
+
+export function hasUsableMainChatSource(api: { baseUrl?: string; apiKey?: string; model?: string } | null | undefined,
+    options: { inheritsMain?: boolean; requiresKey?: boolean; priority?: 'user' | 'background'; allowRotation?: boolean; allowRelay?: boolean } = {}): boolean {
+    const inheritsMain = options.inheritsMain ?? isMainTextApi(api);
+    if (inheritsMain && options.allowRotation !== false && options.priority !== 'background' && mainApiRotationEnabled()) return true;
+    return options.allowRelay === true || !!(api?.baseUrl?.trim() && api.model?.trim() && (!options.requiresKey || api.apiKey?.trim()));
 }

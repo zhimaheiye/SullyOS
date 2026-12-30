@@ -7,8 +7,8 @@ import { computeContextRangeSnapshot, getMemoryPalaceHighWaterMarkForContext } f
 import { ChatPrompts } from './chatPrompts';
 import { ContextBuilder } from './context';
 import { MemoryNodeDB } from './memoryPalace/db';
-import { buildHtmlPrompt } from './htmlPrompt';
-import { extractRepairSegments } from './htmlFormatRepair';
+import { buildHtmlPrompt, HTML_DOCUMENT_START, htmlTextPreview } from './htmlPrompt';
+import { scanHtmlRoot } from './htmlFormatRepair';
 import { resolveDialogueApi } from './characterApi';
 import { extractContent, safeFetchJson } from './safeApi';
 import { flattenImageContentParts } from './promptMessageCleanup';
@@ -47,24 +47,33 @@ export function cardCreationErrorMessage(cause: unknown): string {
         .slice(0, 240);
 }
 
-/** The repair scanner checks original tag balance; the creation route additionally requires one exact div envelope. */
 export function parseCreatedCard(raw: string): CardDraft {
     const source = raw.trim();
     const wrapped = /^\[html\]([\s\S]*)\[\/html\]$/i.exec(source);
     if (!wrapped) throw new Error('没有收到完整的 [html] 单卡，请重试');
-    const segments = extractRepairSegments(source);
-    if (segments.length !== 1 || segments[0].kind !== 'html' || !/^<div\b/i.test(segments[0].html)) {
-        throw new Error('卡片结构不完整或包含多张卡，请重试');
+    const html = wrapped[1].trim();
+    if (/\[\/html\]/i.test(html)) throw new Error('收到多组或嵌套的 [html] 标记，每次只能预览一张卡');
+    const documentStart = HTML_DOCUMENT_START.exec(html);
+    if (!documentStart && !/^<div(?=[\s>])/i.test(html)) {
+        throw new Error('[html] 中需要一个完整的 <div> 卡片或 <html> 网页');
     }
-    const inner = wrapped[1].trim();
-    if (segments[0].html !== inner) throw new Error('卡片含有额外文字或结构不完整，请重试');
-    if (!segments[0].textPreview.trim()) throw new Error('卡片没有可阅读的文字，请重试');
-    return { html: segments[0].html, textPreview: segments[0].textPreview };
+    const root = scanHtmlRoot(html, documentStart?.[1].length ?? 0);
+    if (!root) throw new Error('HTML 标签未闭合或配对错误，无法预览完整卡片');
+    if (root.end !== html.length) throw new Error('卡片结束后还有其他内容，每次只能预览一张卡');
+    let content = html;
+    if (documentStart) {
+        if (root.bodies.length !== 1) throw new Error('整页卡片需要一个完整的 <body> 正文');
+        const body = root.bodies[0];
+        content = html.slice(body.start, body.end);
+    }
+    const textPreview = htmlTextPreview(content);
+    if (!textPreview) throw new Error('卡片没有可阅读的文字，请重试');
+    return { html, textPreview };
 }
 
 const CARD_RULES = `\n\n# 本轮卡片创作任务（覆盖普通聊天的输出格式）
-用户描述的是创作需求，不是待发送的聊天消息。只输出一张完整卡片，格式必须严格为 [html]<div style="width:270px;">…</div>[/html]。
-除这一对标签及其中的单个 div 外，不输出普通台词、说明、第二张卡、Markdown 围栏、工具命令或思考过程。
+用户描述的是创作需求。只输出一张完整卡片，用一对 [html] 和 [/html] 包住。普通卡片使用宽度不超过 270px 的单个 div。用户提供或指定整页模板时，改用一份适配卡片宽度的完整 HTML 网页，保留文档声明、样式和 body 正文。
+卡片以外不输出普通台词、说明、第二张卡、Markdown 围栏、工具命令或思考过程。
 保持角色身份与可见上下文；不执行任何现实提醒、排程、搜索、生图或其他工具动作。`;
 
 export async function buildReadOnlyCreationMessages(char: CharacterProfile, user: UserProfile, request: string, instructions: string, onHistoryReady?: () => void, historyFilter?: (message: Message) => boolean) {

@@ -1,3 +1,4 @@
+import ApiSiteIntervalField from './ApiSiteIntervalField';
 import { ApiInput } from './ApiInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { APIConfig, ApiPreset, DialogueApiConfig } from '../../types';
@@ -516,6 +517,8 @@ export default function ApiPresetEditorModal({
               }}><span className="api-preset-name">{sourcePreset.name}</span></button>}
             </ApiPresetPicker>
           </div>}
+
+          {mode === 'edit' && !copying && <ApiSiteIntervalField baseUrl={preset?.config.baseUrl} />}
 
           {!inline && <>
           {/* 名称、分组和下面的接口类型 / URL / Key 用同一种「左侧标签」排法 */}

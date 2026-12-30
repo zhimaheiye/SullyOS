@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DB } from '../../utils/db';
-import { isRemoteEmoji, stickerLink } from '../../utils/emojiOriginals';
+import { isRemoteEmoji, loadEmojiOriginal, stickerLink } from '../../utils/emojiOriginals';
 import { migrateDataUrlToRef } from '../../utils/blobRef';
 import type { Emoji, EmojiCategory } from '../../types';
 import { trackEvent } from '../../utils/analytics';
@@ -18,7 +18,7 @@ import {
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import Switch from '../os/Switch';
 
-type Draft = ImportSticker & { hash: string; size: number; compact?: { blob: Blob; hash: string }; error?: string; done?: boolean; savedName?: string; savedHash?: string };
+type Draft = ImportSticker & { hash: string; size: number; compact?: { blob: Blob; hash: string }; error?: string; done?: boolean; linkOnly?: boolean; savedName?: string; savedHash?: string };
 const createFolder = '__new_sticker_folder__';
 type Props = {
     emojis: Emoji[];
@@ -187,7 +187,7 @@ export default function StickerImportPanel({
         if (working.current || !links.trim() || creating) return;
         const lines = links.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         const remaining: string[] = [];
-        let saved = 0, invalid = 0, failed = 0;
+        let saved = 0, invalid = 0, failed = 0, linkOnly = 0;
         working.current = true;
         stopped.current = false;
         setBusy(true);
@@ -201,16 +201,19 @@ export default function StickerImportPanel({
                     invalid++; remaining.push(line); continue;
                 }
                 try {
+                    setProgress('正在保存 ' + (i + 1) + ' / ' + lines.length);
                     const stored = url.startsWith('data:') ? await migrateDataUrlToRef(url) : url;
                     await DB.saveEmoji(name, stored, destination && destination !== 'default' ? destination : undefined);
                     saved++;
+                    if (isRemoteEmoji(url) && !(await loadEmojiOriginal(url)).saved) linkOnly++;
                 } catch {
                     failed++; remaining.push(line);
                 }
             }
-            const result = !remaining.length ? '完成' : saved ? '部分完成' : stopped.current ? '取消' : '失败';
+            const result = !remaining.length && !linkOnly ? '完成' : saved ? '部分完成' : stopped.current ? '取消' : '失败';
             trackEvent('批量导入表情', { 方式: '粘贴链接', 结果: result });
-            const message = '已导入 ' + saved + ' 条表情链接。' +
+            const message = '已导入 ' + saved + ' 条，本机已有原图 ' + (saved - linkOnly) + ' 条。' +
+                (linkOnly ? linkOnly + ' 条仅存链接，可到「本机空间 → 补存原图」重试。' : '') +
                 (invalid ? invalid + ' 行格式有误，请按「名称--图片链接」填写。' : '') +
                 (failed ? failed + ' 行保存失败，可重试。' : '') + (stopped.current ? '已停止。' : '');
             if (alive.current) { setLinks(remaining.join('\n')); setSummary(message); }
@@ -220,7 +223,7 @@ export default function StickerImportPanel({
             if (alive.current) setSummary('表情列表刷新失败，重新打开表情库可查看已保存的链接。');
         } finally {
             working.current = false;
-            if (alive.current) setBusy(false);
+            if (alive.current) { setBusy(false); setProgress(''); }
         }
     }
     async function save() {
@@ -261,9 +264,11 @@ export default function StickerImportPanel({
                     );
                     if (result.duplicate) skipped++;
                     else saved++;
+                    const linkOnly = !!row.url && !(await loadEmojiOriginal(row.url)).saved;
                     next[i] = {
                         ...row,
                         done: true,
+                        linkOnly,
                         error: undefined,
                         savedName: result.duplicate ? undefined : result.name,
                         savedHash: compact?.hash || row.hash,
@@ -277,11 +282,12 @@ export default function StickerImportPanel({
                     }
                 }
             }
+            const linkOnly = next.filter(item => item.linkOnly).length;
             const result = stopped.current
                 ? saved || skipped
                     ? '部分完成'
                     : '取消'
-                : failed
+                : failed || linkOnly
                   ? saved || skipped
                       ? '部分完成'
                       : '失败'
@@ -296,7 +302,7 @@ export default function StickerImportPanel({
                         skipped +
                         ' 张，失败 ' +
                         failed +
-                        ' 张。' +
+                        ' 张。' + (linkOnly ? linkOnly + ' 张仅存链接，可到「本机空间 → 补存原图」重试。' : '') +
                         (stopped.current ? '已停止。' : '')
                 );
             }
@@ -387,7 +393,7 @@ export default function StickerImportPanel({
                         onChange={e => setLinks(e.target.value)} />
                 </label>
                 <p>每行一个「名称--图片链接」。同名表情会被覆盖。</p>
-                <p role="status">{summary}</p>
+                <p role="status">{busy ? progress : summary}</p>
                 <div className="st-actions">
                     <button disabled={busy} onClick={back}>返回导入</button>
                     <button className="st-primary" disabled={busy || creating || !links.trim()}
@@ -409,7 +415,7 @@ export default function StickerImportPanel({
                         <strong>{rows.length} 张图片</strong>
                         <span>{preview.filter((r) => r.duplicate).length} 张同名同图</span>
                     </div>
-                    <p>本批图片文件 {stickerBytes(rows.reduce((sum, row, i) => sum + (preview[i].duplicate ? 0 : (compress ? row.compact?.blob.size : undefined) ?? row.size), 0))}，外链仅保存链接。</p>
+                    <p>本批图片文件 {stickerBytes(rows.reduce((sum, row, i) => sum + (preview[i].duplicate ? 0 : (compress ? row.compact?.blob.size : undefined) ?? row.size), 0))}，图床链接会同时保存原图。</p>
                     {rows.slice(page * 24, (page + 1) * 24).map((item, n) => {
                         const i = page * 24 + n,
                             plan = preview[i];
@@ -431,7 +437,7 @@ export default function StickerImportPanel({
                                     />
                                     <small style={!item.done && item.error ? { fontSize: 12 } : undefined}>
                                         {item.done
-                                            ? '已处理'
+                                            ? item.linkOnly ? '仅存链接，原图待补存' : '已处理'
                                             : item.error ||
                                               (plan.duplicate
                                                   ? '同名同图 · 跳过'

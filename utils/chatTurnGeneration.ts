@@ -94,7 +94,7 @@ ${prompt}
         history = range.messages;
         const payload = await buildChatRequestPayload({ ...settings, scene, signal, char: { ...char, buffInjection: '', activeBuffs: [] },
             innerState: '', historyMsgs: history, contextLimit: Math.max(1, history.length), contextHighWaterMark: range.hwm,
-            recallEntryPoint: 'chat_app', onRecallReceipt: ids => { recalledIds = ids; } });
+            recallEntryPoint: 'chat_app', recallPersonalEvents: true, onRecallReceipt: ids => { recalledIds = ids; } });
         messages = [...payload.fullMessages, { role: 'user', content:
             buildChatRerollPrompt(originals, guidance, targetIds) + '\n本次是预览，只输出可展示的回复，不执行新的后台工具操作。' }];
 

@@ -1351,6 +1351,14 @@ ${voiceActingGuide()}`;
 
                     content = `${timeStr} [用户分享了 Spark 笔记]\n楼主: ${postAuthorTag}\n标题: ${post.title}\n内容: ${post.content}\n热评: ${commentsSample}${identityHint}${authorshipLine}\n(请根据你的性格对这个帖子发表看法，比如吐槽、感兴趣或者不屑)`;
                 }
+                else if (m.type === 'side_story_card') {
+                    const story = m.metadata?.sideStory;
+                    // Archive and memory consumers read the sharing event in m.content. Only the reading context includes the fiction.
+                    content = [timeStr, m.content,
+                        '把它当作以你们为主角的同人文来读。你可以聊哪句台词像自己、哪个选择你会做得不同。文中对白、行为和关系发展都是虚构的，没有在你们之间发生过。',
+                        typeof story?.text === 'string' ? `【作品正文${story.incomplete ? ' · 未完' : ''}】\n${story.text}\n【作品结束】` : '（正文不可用）',
+                    ].filter(Boolean).join('\n');
+                }
                 else if ((m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
                     content = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`;
                 }

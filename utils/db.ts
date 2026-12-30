@@ -81,7 +81,7 @@ import {
     VR_ANNOTATIONS_UPDATED,
 } from './vrWorld/libraryAnnotations';
 import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './storyTheaterTimeline';
-import { timeCapsuleCharacterSignature, timeCapsuleCharacterSignatureHash } from './timeCapsule';
+import { currentTimeCapsuleInvite, timeCapsuleCharacterSignature, timeCapsuleCharacterSignatureHash } from './timeCapsule';
 
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
 import type { InstalledCustomApp, CustomAppDataRecord, CustomAppWriteRecord } from './customApps/types';
@@ -102,7 +102,7 @@ import {
     CharacterProfile, ChatTheme, Message, UserProfile,
     MountedWorldbook,
     Task, Anniversary, DiaryEntry, RoomTodo, RoomNote, DailySchedule,
-    GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, Emoji, EmojiCategory,
+    GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, NovelBookUpdate, Emoji, EmojiCategory,
     BankTransaction, SavingsGoal, BankFullState, DollhouseState, XhsStockImage, XhsActivityRecord, XhsOwnedPost, SongSheet, QuizSession, GuidebookSession,
     LifeSimState, HandbookEntry, Tracker, TrackerEntry, HotNewsSnapshot,
     LifeRecord, MedPlan, LifeRecordSettings, CharacterGroup,
@@ -5112,6 +5112,18 @@ export const DB = {
       return transactionDone(transaction, 'saveNovel');
   },
 
+  updateNovel: async (id: string, update: NovelBookUpdate): Promise<Partial<NovelBook>> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NOVELS, 'readwrite');
+      const store = tx.objectStore(STORE_NOVELS);
+      const book = await idbRequest<NovelBook | undefined>(store.get(id));
+      if (!book) throw new Error('书稿已删除');
+      const patch = { ...(typeof update === 'function' ? update(book) : update), lastActiveAt: Date.now() };
+      store.put({ ...book, ...patch });
+      await idbTransaction(tx);
+      return patch;
+  },
+
   deleteNovel: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
@@ -6357,14 +6369,39 @@ export const DB = {
       });
   },
 
-  recoverTimeCapsuleInviteBatches: async (executorId:string, now=Date.now()):Promise<void> => {
+  changeTimeCapsuleInvite: async (change: { start: TimeCapsuleInviteBatch } | { discard: string }): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_TIME_CAPSULE, 'readwrite');
+      const store = tx.objectStore(STORE_TIME_CAPSULE);
+      const rows: TimeCapsuleRecord[] = await idbRequest(store.getAll());
+      const current = currentTimeCapsuleInvite(rows);
+      if ('start' in change) {
+          if (current) throw new Error('已有一批邀请，请先处理或丢弃当前进度');
+          store.add(change.start);
+      } else {
+          if (current && current.id !== change.discard) throw new Error('当前邀请已更换，请重新查看');
+          if (current?.items.some(item => item.status === 'running' && (item.leaseUntil ?? 0) > Date.now())) {
+              throw new Error('这批邀请仍在执行，请先停止本轮');
+          }
+          for (const row of rows) if (row.kind === 'invite_batch') store.delete(row.id);
+      }
+      await idbTransaction(tx);
+  },
+
+  recoverTimeCapsuleInviteBatches: async (executorId?:string, now=Date.now()):Promise<void> => {
       const db=await openDB();
       return new Promise((resolve,reject)=>{
           const tx=db.transaction(STORE_TIME_CAPSULE,'readwrite'),store=tx.objectStore(STORE_TIME_CAPSULE),read=store.getAll();
           read.onsuccess=()=>{
-              const capsuleIds=new Set((read.result as TimeCapsuleRecord[]).filter((row):row is TimeCapsuleEntry=>row.kind==='capsule').map(row=>row.id));
-              for(const row of read.result as TimeCapsuleRecord[]){
+              const rows = read.result as TimeCapsuleRecord[];
+              const current = currentTimeCapsuleInvite(rows, now);
+              const capsuleIds=new Set(rows.filter((row):row is TimeCapsuleEntry=>row.kind==='capsule').map(row=>row.id));
+              for(const row of rows){
                   if(row.kind!=='invite_batch')continue;
+                  if(row.id !== current?.id || row.items.every(item => item.status === 'saved')) {
+                      store.delete(row.id);
+                      continue;
+                  }
                   let changed=false;
                   const items=row.items.map(item=>{
                       if(item.status!=='running'||item.executorId!==executorId&&Number(item.leaseUntil||0)>now)return item;
@@ -7996,6 +8033,7 @@ export const DB = {
       section('时间胶囊', ['timeCapsuleRecords'], async () => {
           await clearAndAdd(STORE_TIME_CAPSULE, data.timeCapsuleRecords, '时间胶囊', false);
           data.timeCapsuleRecords = undefined as any;
+          if (hasStore(STORE_TIME_CAPSULE)) await DB.recoverTimeCapsuleInviteBatches();
       }, data.timeCapsuleRecords?.length || 0);
       section('个人空间', !mediaOnly && ['personalSpaceRecords'], async () => {
           const { restorePersonalSpaceBackup } = await import('./personalSpaceBackup');

@@ -14,7 +14,7 @@ import { DB } from '../utils/db';
 import {
   createUserTimeCapsule, DEFAULT_TIME_CAPSULE_SETTINGS, formatTimeCapsuleDate, formatTimeCapsuleDistance,
   maxTimeCapsuleUnlockAt, toLocalDateTimeInput, createTimeCapsuleInviteBatch,
-  safeTimeCapsuleInviteError, timeCapsuleCharacterSignatureHash,
+  currentTimeCapsuleInvite, safeTimeCapsuleInviteError, timeCapsuleCharacterSignatureHash,
 } from '../utils/timeCapsule';
 import {isManualRelayEnabled, subscribeManualRelay} from '../utils/manualModelRelay';
 import { requestCharacterTimeCapsule } from '../utils/timeCapsuleService';
@@ -84,9 +84,7 @@ const TimeCapsuleApp: React.FC = () => {
     .filter((item): item is TimeCapsuleEntry => item.kind === 'capsule')
     .sort((a, b) => b.createdAt - a.createdAt), [records]);
   const settings = useMemo(() => records.find((item): item is TimeCapsuleSettings => item.kind === 'settings') || DEFAULT_TIME_CAPSULE_SETTINGS, [records]);
-  const inviteBatches=useMemo(()=>records.filter((item):item is TimeCapsuleInviteBatch=>item.kind==='invite_batch').sort((a,b)=>b.updatedAt-a.updatedAt),[records]);
-  const activeInviteBatch=inviteBatches[0];
-  const shownInviteBatch=activeInviteBatch?.id===dismissedBatchId?undefined:activeInviteBatch;
+  const shownInviteBatch = useMemo(() => currentTimeCapsuleInvite(records), [records]);
   const shownFailedCount=shownInviteBatch?.items.filter(item=>item.status==='failed').length||0;
   const shownFailedPlan=failedRetryPlan?.batchId===shownInviteBatch?.id?failedRetryPlan:null;
   const eligibleCharacters=characters;
@@ -238,7 +236,13 @@ const TimeCapsuleApp: React.FC = () => {
     const selected=inviteCharIds.map(id=>eligibleCharacters.find(char=>char.id===id)).filter((char):char is CharacterProfile=>!!char);
     if(runner.current||pendingSave)return;
     if(!selected.length){addToast('请至少选择一位角色','error');return;}
-    try{const batch=createTimeCapsuleInviteBatch(selected.map(char=>structuredClone(char)));await DB.saveTimeCapsuleRecord(batch);await load();await runInvitationBatch(batch.id);}
+    try{const batch=createTimeCapsuleInviteBatch(selected.map(char=>structuredClone(char)));await DB.changeTimeCapsuleInvite({start:batch});await load();await runInvitationBatch(batch.id);}
+    catch(error){addToast(safeTimeCapsuleInviteError(error),'error');}
+  };
+
+  const discardInviteBatch=async(id:string)=>{
+    if(runner.current||pendingSave)return;
+    try{await DB.changeTimeCapsuleInvite({discard:id});setFailedRetryPlan(null);setRetryProgress(null);setDismissedBatchId('');setInviteCharIds([]);await load();addToast('已放弃当前邀请进度','success');}
     catch(error){addToast(safeTimeCapsuleInviteError(error),'error');}
   };
 
@@ -363,7 +367,8 @@ const TimeCapsuleApp: React.FC = () => {
             {shownFailedPlan&&shownFailedPlan.index<shownFailedPlan.itemIds.length&&<button data-manual-relay-action onClick={()=>void continueFailedRetry()} className="h-12 rounded-2xl bg-[#a9534d] text-sm font-black text-white">继续重试下一位（{shownFailedPlan.index+1}/{shownFailedPlan.itemIds.length}）</button>}
             {!shownFailedPlan&&shownFailedCount>0&&<button data-manual-relay-action onClick={()=>void retryAllFailed(shownInviteBatch)} className="h-12 rounded-2xl border border-[#b76559] bg-[#fff8ef] text-sm font-black text-[#9c4d45]">重试全部失败（{shownFailedCount}）</button>}
             {shownInviteBatch.items.some(item=>item.status==='waiting'||item.status==='interrupted')&&<button data-manual-relay-action onClick={()=>void runInvitationBatch(shownInviteBatch.id)} className="h-12 rounded-2xl bg-[#a9534d] text-sm font-black text-white">{isManualRelayEnabled()?'继续下一位':'继续未完成邀请'}</button>}
-            {!shownFailedPlan&&shownFailedCount===0&&!shownInviteBatch.items.some(item=>item.status==='waiting'||item.status==='interrupted')&&<button onClick={()=>{setDismissedBatchId(shownInviteBatch.id);setInviteCharIds([]);}} className="h-12 rounded-2xl bg-[#273044] text-sm font-black text-white">新建一批邀请</button>}
+            {!shownFailedPlan&&shownFailedCount===0&&!shownInviteBatch.items.some(item=>item.status==='waiting'||item.status==='interrupted')&&<button onClick={()=>void discardInviteBatch(shownInviteBatch.id)} className="h-12 rounded-2xl bg-[#273044] text-sm font-black text-white">新建一批邀请</button>}
+            {(shownFailedCount>0||shownInviteBatch.items.some(item=>item.status==='waiting'||item.status==='interrupted'))&&<button onClick={()=>void discardInviteBatch(shownInviteBatch.id)} className="h-12 rounded-2xl border border-[#d6c6b1] bg-[#fffdf8] text-sm font-bold text-[#75665a]">放弃当前进度，新建邀请</button>}
           </>}
         </div>
       </section>:<>

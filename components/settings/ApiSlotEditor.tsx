@@ -254,7 +254,7 @@ export default function ApiSlotEditor({
     setStatus(''); setTestTone(null);
     setAutoSaveHint('');
     setManualCustomOpen(false);
-    const nextSlot = slotFromPreset(preset);
+    const nextSlot = slotFromPreset(preset, slotName === '独立识图' && value?.presetId === preset.id ? value.model : undefined);
     lastCommittedSerializedRef.current = serializeComparableSlot(nextSlot);
     void Promise.resolve(onCommit(nextSlot)).then(() => setSaveRevision(value => value + 1)).catch(() => addToast('修改失败，请重试', 'error'));
     trackApiSlotCommit({ slot: slotName, mode: '绑定预设', result: '已生效' });
@@ -330,6 +330,7 @@ export default function ApiSlotEditor({
     try {
       const res = await fetchLlm(`${normalizedUrl}/models`, {
         __sullySettingsModelBase: normalizedUrl,
+        __sullyApiType: apiType,
         headers: { Authorization: `Bearer ${customDraft.apiKey.trim() || 'sk-none'}` },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -378,6 +379,7 @@ export default function ApiSlotEditor({
       }
       const res = await fetchLlm(`${target.baseUrl}/chat/completions`, {
         __sullySettingsModelBase: target.baseUrl,
+        __sullyApiType: target.apiType,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -426,6 +428,11 @@ export default function ApiSlotEditor({
   };
 
   const activePresetId = binding.status === 'bound' && !manualCustomOpen ? binding.preset.id : null;
+  const editVisionModel = slotName === '独立识图' ? (channel: ApiPreset, model: string) => {
+    void onCommit(slotFromPreset(channel, model));
+    trackApiSlotCommit({ slot: slotName, mode: '绑定预设', result: '已生效' });
+  } : undefined;
+  const modalPreset = apiPresets.find(p => p.id === presetModal.preset?.id);
   const needsFirstPreset = slotName === '主对话' && apiPresets.length === 0;
   const showCustomForm = manualCustomOpen || binding.status === 'custom' || binding.status === 'deleted_preset' || !allowFollow;
 
@@ -518,7 +525,10 @@ export default function ApiSlotEditor({
       {/* 选中预设后直接显示紧凑可编辑字段，复用相同的预设保存路径。 */}
       {binding.status === 'bound' && !manualCustomOpen && <>
         {allowFollow && <button type="button" onClick={handleSwitchToFollow} className="text-xs text-slate-500 py-2">{followButtonLabel}</button>}
-        <ApiPresetEditorModal key={binding.preset.id} inline isOpen mode="edit" preset={binding.preset} source={source} customTestRunner={customTestRunner} testSlotName={slotName} testMeta={meta} onClose={() => {}} />
+        <ApiPresetEditorModal key={binding.preset.id} inline isOpen mode="edit" preset={binding.preset} source={source}
+          slotModel={slotName === '独立识图' ? value?.model : undefined}
+          onSlotModelChange={editVisionModel}
+          customTestRunner={customTestRunner} testSlotName={slotName} testMeta={meta} onClose={() => {}} />
       </>}
 
       {/* 状态 2b：原绑定预设已被删除的提示条 */}
@@ -592,7 +602,12 @@ export default function ApiSlotEditor({
       <ApiPresetEditorModal
         isOpen={presetModal.open}
         mode={presetModal.mode}
-        preset={presetModal.preset}
+        preset={modalPreset}
+        slotModel={editVisionModel && modalPreset?.id === activePresetId ? value?.model : undefined}
+        onSlotModelChange={editVisionModel}
+        customTestRunner={customTestRunner}
+        testSlotName={slotName}
+        testMeta={meta}
         initialConfig={presetModal.seedConfig}
         source={source}
         onClose={() => setPresetModal({ open: false, mode: 'create' })}

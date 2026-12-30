@@ -70,7 +70,9 @@ const BUILTIN_HTML_PROMPT = `
 * **细节出质感**：英文小标签 / 标题加 \`letter-spacing:1~2px\` 更精致；行内文字 \`line-height:1.5~1.6\` 更舒展；适度用 emoji、CSS 形状、小圆点 / 标签胶囊点缀，但每张卡的点缀别超过 2~3 处。
 * **风格随情绪走**：温柔暧昧用粉调圆润，正式票据用素净留白，深夜 emo 用暗色低饱和。卡片的视觉气质要和你的人设、当下对话氛围对得上，而不是千篇一律。
 
-一句话：**少即是多**。一张配色和谐、留白充足、层级清晰的简洁卡片，永远比塞满元素和颜色的卡片更高级。
+一句话：**少即是多**。一张配色和谐、留白充足、层级清晰的简洁卡片，永远比塞满元素和颜色的卡片更高级。`;
+
+const CHAT_HTML_EXAMPLE = `
 
 ## 输出示例
 
@@ -81,14 +83,17 @@ const BUILTIN_HTML_PROMPT = `
 那要不？😳
 `;
 
-export function buildHtmlPrompt(custom?: string): string {
+export function buildHtmlPrompt(custom?: string, mode: 'chat' | 'creation' = 'chat'): string {
+  const prompt = mode === 'chat' ? BUILTIN_HTML_PROMPT + CHAT_HTML_EXAMPLE : BUILTIN_HTML_PROMPT;
   const c = (custom || '').trim();
-  if (!c) return BUILTIN_HTML_PROMPT;
+  if (!c) return prompt;
   // 自定义内容是**追加**而不是覆盖
-  return `${BUILTIN_HTML_PROMPT}\n\n## 用户自定义补充\n\n${c}\n`;
+  return `${prompt}\n\n## 用户自定义补充\n\n${c}\n`;
 }
 
 const HTML_BLOCK_RE = /\[html\]([\s\S]*?)\[\/html\]/gi;
+// The capture ends exactly where the opening <html> tag starts.
+export const HTML_DOCUMENT_START = /^(\s*(?:<!doctype\s+html\s*>\s*)?)<html(?=[\s>])/i;
 
 /**
  * 把 raw HTML 字符串转换成纯文字摘要（用于注入聊天上下文 / 归档摘要）。
@@ -118,6 +123,11 @@ export function htmlToText(html: string): string {
     .replace(/^\s+|\s+$/g, '');
 }
 
+export function htmlTextPreview(html: string): string {
+  const text = htmlToText(html);
+  return text.length > 120 ? text.slice(0, 120) + '…' : text;
+}
+
 export interface ParsedHtmlBlock {
   /** 原始 HTML 内容（不含外层 [html]...[/html] 标签） */
   html: string;
@@ -142,9 +152,7 @@ export function extractHtmlBlocks(content: string): {
   let cleaned = content.replace(HTML_BLOCK_RE, (_full, inner: string) => {
     const html = (inner || '').trim();
     if (!html) return '';
-    const text = htmlToText(html);
-    const preview = text.length > 120 ? text.slice(0, 120) + '…' : text;
-    blocks.push({ html, textPreview: preview });
+    blocks.push({ html, textPreview: htmlTextPreview(html) });
     return ''; // 从原文里抹掉
   });
   // 清理 [html] 标签留下的多余空行

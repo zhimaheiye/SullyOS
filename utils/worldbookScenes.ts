@@ -75,6 +75,7 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
             { id: 'apps.guidebook', label: '攻略本' },
             { id: 'apps.novel', label: '笔友会' },
             { id: 'apps.lifeSim', label: '都市人生' },
+            { id: 'apps.lifeReplay', label: '人生重映' },
             { id: 'apps.freeRoam', label: '自由活动' },
             { id: 'apps.vrFreeRoam', label: '彼方·自由活动' },
             { id: 'apps.vrTheater', label: '彼方·剧院' },

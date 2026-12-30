@@ -1190,6 +1190,7 @@ const LifeSimResetCardView: React.FC<{ card: any }> = ({ card }) => {
 };
 
 interface MessageItemProps {
+    userMessageNote?: string;
     /** Static decoration fixtures only; never enables playback or message actions. */
     previewExpanded?: boolean;
     previewTransferOpen?: boolean;
@@ -1323,6 +1324,7 @@ export function isSelectableChatMessageBody(
 }
 
 const MessageItem = React.memo(({
+    userMessageNote,
     msg: m,
     previewExpanded = false,
     previewTransferOpen = false,
@@ -1377,6 +1379,7 @@ const MessageItem = React.memo(({
     const withdrawal = getWithdrawal(m);
     const spacingClass = messageSpacing === 'compact' ? (isLastInGroup ? 'mb-3' : 'mb-0.5') : messageSpacing === 'spacious' ? (isLastInGroup ? 'mb-8' : 'mb-2.5') : (isLastInGroup ? 'mb-6' : 'mb-1.5');
     const marginBottom = spacingClass;
+    const bubbleMargin = userMessageNote ? 'mb-1' : marginBottom;
     const avatarSizeClass = avatarSize === 'small' ? 'w-7 h-7' : avatarSize === 'large' ? 'w-12 h-12' : 'w-9 h-9';
     const avatarRadiusClass = avatarShape === 'square' ? 'rounded-sm' : avatarShape === 'rounded' ? 'rounded-xl' : 'rounded-full';
     const avatarSizePx = avatarSize === 'small' ? 28 : avatarSize === 'large' ? 48 : 36;
@@ -1912,7 +1915,7 @@ const MessageItem = React.memo(({
                 isFirstInGroup ? 'sully-chat-message-group-first' : '',
                 isLastInGroup ? 'sully-chat-message-group-last' : '',
                 isModuleCard ? 'sully-chat-message-module' : '',
-                `flex items-end ${marginBottom} px-3 group select-none relative transition-[padding] duration-300`,
+                `flex items-end ${bubbleMargin} px-3 group select-none relative transition-[padding] duration-300`,
                 selectionMode ? 'pl-12' : '',
             ].filter(Boolean).join(' ')}
             style={{ '--sully-chat-message-avatar-size': `${avatarSizePx}px` } as React.CSSProperties}>
@@ -1989,6 +1992,13 @@ const MessageItem = React.memo(({
                     </div>
                 )}
             </div>
+            {userMessageNote && (
+                <div className={`sully-chat-message-note-row group flex justify-end px-3 ${spacingClass}`}>
+                    <p className="sully-chat-message-note sully-chat-message-content mr-12 max-w-[72%] min-w-0 whitespace-pre-wrap break-words px-1 text-right text-[11px] font-medium leading-relaxed text-slate-500">
+                        <span className="sr-only">消息附注：</span>{userMessageNote}
+                    </p>
+                </div>
+            )}
         </>
     );
 
@@ -4067,6 +4077,7 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.reviewStatus === next.msg.metadata?.reviewStatus &&
            prev.msg.metadata?.status === next.msg.metadata?.status &&
            prev.msg.metadata?.receipt === next.msg.metadata?.receipt &&
+           prev.userMessageNote === next.userMessageNote &&
            prev.msg.metadata?.withdrawal?.by === next.msg.metadata?.withdrawal?.by &&
            prev.msg.metadata?.withdrawal?.withdrawnAt === next.msg.metadata?.withdrawal?.withdrawnAt &&
            prev.msg.metadata?.withdrawal?.characterSawOriginal === next.msg.metadata?.withdrawal?.characterSawOriginal &&

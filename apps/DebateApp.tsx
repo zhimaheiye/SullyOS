@@ -485,12 +485,28 @@ const DebateApp: React.FC = () => {
     if (!activeSession?.team) return null;
     const recalled = new Set(activeSession.team.recalls.map(item => item.charId));
     const available = characters.filter(char => !recalled.has(char.id));
+    const nextCandidateIds = (selected: Set<string>) => available
+      .filter(char => !selected.has(char.id))
+      .slice(0, 8)
+      .map(char => char.id);
+    const selectedIds = new Set(recallSelection);
+    const batchSize = nextCandidateIds(selectedIds).length;
     const proCount = activeSession.team.recalls.filter(item => item.side === 'pro').length;
     const conCount = activeSession.team.recalls.filter(item => item.side === 'con').length;
     return <><Header title="观点召回" onBack={goBack} right={<span className="text-xs font-bold text-stone-500">正 {proCount} · 反 {conCount}</span>} />
       <main className="min-h-0 flex-1 overflow-y-auto bg-[#fffaf1] px-5 py-5" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
         <h2 className="text-xl font-black text-stone-900">你决定先问谁</h2>
         <p className="mt-2 text-sm leading-6 text-stone-600">候选人会独立选择愿意捍卫的立场。结果一边倒时，再回来召回更多人即可。</p>
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            disabled={busy || batchSize === 0}
+            onClick={() => setRecallSelection(current => [...current, ...nextCandidateIds(new Set(current))])}
+            className="min-h-11 rounded-xl bg-amber-100 px-4 text-sm font-bold text-amber-950 hover:bg-amber-200 disabled:opacity-40"
+          >
+            {batchSize ? `再选 ${batchSize} 人` : '无待选候选人'}
+          </button>
+        </div>
         {!!activeSession.team.recalls.length && <div className="mt-5 space-y-3">
           {(['pro', 'con'] as const).map(side => <section key={side}>
           <h3 className="mb-2 font-bold">{DEBATE_SIDE_LABELS[side]}候选人</h3>
@@ -501,7 +517,7 @@ const DebateApp: React.FC = () => {
         </div>}
         <h3 className="mt-7 font-bold text-stone-900">继续选择候选人</h3>
         {available.length ? <div className="mt-3 grid grid-cols-3 gap-3">{available.map(char => {
-          const selected = recallSelection.includes(char.id);
+          const selected = selectedIds.has(char.id);
           return <button key={char.id} disabled={busy} onClick={() => setRecallSelection(prev => selected ? prev.filter(id => id !== char.id) : [...prev, char.id])} className={`relative flex min-h-28 flex-col items-center justify-center rounded-2xl p-3 ${selected ? 'bg-amber-300 text-amber-950 ring-2 ring-stone-900' : 'bg-white text-stone-700'}`}><Avatar char={char} /><span className="mt-2 max-w-full truncate text-sm font-semibold">{char.name}</span>{selected && <Check className="absolute right-2 top-2" size={18} weight="bold" />}</button>;
         })}</div> : <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950/75">所有角色都已经完成观点召回。</p>}
         {busy && <div className="mt-5 flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-4 text-sm font-semibold text-white"><Broadcast size={20} className="animate-pulse" />{busyLabel}<button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div>}
@@ -518,6 +534,18 @@ const DebateApp: React.FC = () => {
 
   const renderLineup = () => {
     if (!activeSession?.team) return null;
+    const team = activeSession.team;
+    const proCharIds = [...team.proCharIds];
+    const conCharIds = [...team.conCharIds];
+    const assigned = new Set([...proCharIds, ...conCharIds]);
+    for (const { charId, side } of team.recalls) {
+      const lineup = side === 'pro' ? proCharIds : conCharIds;
+      if (lineup.length < 4 && !assigned.has(charId) && charById.has(charId)) {
+        lineup.push(charId);
+        assigned.add(charId);
+      }
+    }
+    const canFill = proCharIds.length > team.proCharIds.length || conCharIds.length > team.conCharIds.length;
     const sidePanel = (side: DebateSide) => {
       const selected = side === 'pro' ? activeSession.team!.proCharIds : activeSession.team!.conCharIds;
       const candidates = activeSession.team!.recalls.filter(item => item.side === side);
@@ -528,6 +556,19 @@ const DebateApp: React.FC = () => {
     return <><Header title="安排辩位" onBack={goBack} right={<button onClick={() => setView('recall')} className="text-xs font-bold text-stone-600">继续召回</button>} />
       <main className="min-h-0 flex-1 overflow-y-auto bg-[#fffaf1] px-5 py-5" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
         <h2 className="text-xl font-black text-stone-900">顺序就是辩位</h2><p className="mt-2 text-sm leading-6 text-stone-600">先点中的角色是一辩，随后依次为二、三、四辩；再次点按可移出重排。</p>
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            disabled={busy || !canFill}
+            onClick={() => void runAction(async () => {
+              await saveSession({ ...activeSession, stage: 'lineup', team: { ...team, proCharIds, conCharIds } });
+            })}
+            className="min-h-11 rounded-xl bg-amber-100 px-4 text-sm font-bold text-amber-950 hover:bg-amber-200 disabled:opacity-40"
+          >
+            补齐双方阵容
+          </button>
+        </div>
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {sidePanel('pro')}{sidePanel('con')}
         {missingSeats && <p role="alert" className="mt-3 text-red-700">请先移出失效角色，再补齐阵容。</p>}
         {error && <p role="alert">{error}</p>}

@@ -1,7 +1,7 @@
 import { ContextBuilder } from '../../utils/context';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { NovelBook, NovelSegment, CharacterProfile, UserProfile } from '../../types';
+import { NovelBook, NovelSegment, CharacterProfile, UserProfile, type NovelBookUpdate } from '../../types';
 import {
     NOVEL_THEMES, GenerationOptions, extractWritingTags,
     analyzeWriterPersonaSimple, generateWriterPersonaDeep,
@@ -39,7 +39,7 @@ const novelArchiveCharacter = (char: CharacterProfile): CharacterProfile => ({
 
 interface NovelWriterProps {
     activeBook: NovelBook;
-    updateNovel: (id: string, updates: Partial<NovelBook>) => Promise<void>;
+    updateNovel: (id: string, updates: NovelBookUpdate) => Promise<void>;
     characters: CharacterProfile[];
     userProfile: UserProfile;
     apiConfig: any;
@@ -186,6 +186,8 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     const [readingChapterIndex, setReadingChapterIndex] = useState<number | null>(null);
     const [margin, setMargin] = useState<{ id: string; quote: string; start?: number; charId: string; question: string } | null>(null);
     const [marginBusy, setMarginBusy] = useState(false);
+    const [deletingMargin, setDeletingMargin] = useState(false);
+    const marginLocked = marginBusy || deletingMargin;
     const marginPending = useRef(false);
     const keepScroll = useRef(false);
 
@@ -290,6 +292,42 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         if (n.charId !== margin.charId || n.quote !== margin.quote) return false;
         return n.start === margin.start || (marginPosition >= 0 && locateMarginQuote(marginSource.content, n) === marginPosition);
     }) : [];
+
+    const deleteMarginNote = async (note: NonNullable<NovelSegment['marginNotes']>[number]) => {
+        const notes = marginSource?.marginNotes;
+        if (!marginSource || !notes || marginPending.current || isTyping || isGeneratingSummary) return;
+        const signature = JSON.stringify(note);
+        const sameTurn = (entry: typeof note) => JSON.stringify(entry) === signature;
+        const copies = notes.filter(sameTurn);
+        const occurrence = copies.indexOf(note);
+        if (occurrence < 0) return;
+        marginPending.current = true;
+        setDeletingMargin(true);
+        try {
+            const confirmed = await requestConfirm({
+                title: '删除这条旁批？',
+                message: `将删除这次提问和${note.charName}的回复。`,
+                confirmText: '删除',
+                variant: 'danger',
+            });
+            if (!confirmed) return;
+            await updateNovel(activeBook.id, book => {
+                const target = book.segments.find(s => s.id === marginSource.id);
+                const matching = target?.marginNotes?.flatMap((entry, index) => sameTurn(entry) ? [index] : []);
+                if (!target?.marginNotes || matching?.length !== copies.length) {
+                    throw new Error('旁批列表已变化，请刷新后重新选择');
+                }
+                const remaining = target.marginNotes.filter((_, i) => i !== matching[occurrence]);
+                return { segments: book.segments.map(s => s === target ? { ...s, marginNotes: remaining } : s) };
+            });
+            addToast('旁批已删除', 'success');
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : '删除旁批失败，请重试', 'error');
+        } finally {
+            marginPending.current = false;
+            setDeletingMargin(false);
+        }
+    };
 
     const sendMargin = async () => {
         if (!margin || marginPending.current || !margin.question.trim()) return;
@@ -902,22 +940,28 @@ ${chapterText.substring(0, 200000)}
                     )}
                 </div>
             </Modal>
-            {margin && <Modal isOpen title="段落旁批" onClose={() => { if (!marginBusy) setMargin(null); }} footer={<>
-                <button disabled={marginBusy} onClick={() => setMargin(null)} className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-bold">收起</button>
-                <button disabled={marginBusy || !collaborators.some(c => c.id === margin.charId) || !margin.question.trim()} onClick={sendMargin} className="flex-1 rounded-xl bg-indigo-500 py-3 text-sm font-bold text-white disabled:opacity-40">{marginBusy ? '角色正在读…' : '发送提问'}</button>
+            {margin && <Modal isOpen title="段落旁批" onClose={() => { if (!marginLocked) setMargin(null); }} footer={<>
+                <button disabled={marginLocked} onClick={() => setMargin(null)} className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-bold">收起</button>
+                <button disabled={marginLocked || !collaborators.some(c => c.id === margin.charId) || !margin.question.trim()} onClick={sendMargin} className="flex-1 rounded-xl bg-indigo-500 py-3 text-sm font-bold text-white disabled:opacity-40">{marginBusy ? '角色正在读…' : '发送提问'}</button>
             </>}>
                 <div className="space-y-3 text-sm">
                     <blockquote className="max-h-32 overflow-auto whitespace-pre-wrap border-l-2 border-indigo-300 pl-3 text-slate-600">{margin.quote}</blockquote>
                     <label className="flex items-center justify-between">一起读的角色
-                        <select disabled={marginBusy} value={margin.charId} onChange={e => setMargin({ ...margin, charId: e.target.value })} className="rounded-lg border border-slate-200 p-2">
+                        <select disabled={marginLocked} value={margin.charId} onChange={e => setMargin({ ...margin, charId: e.target.value })} className="rounded-lg border border-slate-200 p-2">
                             {!collaborators.some(c => c.id === margin.charId) && <option value={margin.charId}>{collaborators.length ? '请选择共创角色' : '请先在书稿设置添加角色'}</option>}
                             {collaborators.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
                     </label>
                     {thread.map((n, i) =>
-                        <div key={i} className="space-y-1 rounded-xl bg-indigo-50 p-3 text-sm whitespace-pre-wrap"><p>我：{n.question}</p><p>{n.charName}：{n.reply}</p></div>
+                        <div key={i} className="space-y-1 rounded-xl bg-indigo-50 p-3 text-sm whitespace-pre-wrap">
+                            <div className="flex items-start justify-between gap-2">
+                                <p className="min-w-0 flex-1">我：{n.question}</p>
+                                <button type="button" disabled={marginLocked || isTyping || isGeneratingSummary} onClick={() => void deleteMarginNote(n)} className="shrink-0 text-xs font-semibold text-rose-600 disabled:opacity-40">删除</button>
+                            </div>
+                            <p>{n.charName}：{n.reply}</p>
+                        </div>
                     )}
-                    <textarea aria-label="旁批提问" disabled={marginBusy} value={margin.question} onChange={e => setMargin({ ...margin, question: e.target.value })} placeholder="读到这句，你觉得……" rows={3} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                    <textarea aria-label="旁批提问" disabled={marginLocked} value={margin.question} onChange={e => setMargin({ ...margin, question: e.target.value })} placeholder="读到这句，你觉得……" rows={3} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
                 </div>
             </Modal>}
         </div>

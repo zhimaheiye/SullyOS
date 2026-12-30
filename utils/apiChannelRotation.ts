@@ -245,7 +245,7 @@ function afterIndex<T>(items: T[], index: number): T[] {
     return [...items.slice(index + 1), ...items.slice(0, index + 1)];
 }
 
-function orderRotationCandidates(candidates: Candidate[], cursor: RotationCursor, mode: RotationMode, now: number, limit: number): Candidate[] {
+function orderRotationCandidates(candidates: Candidate[], cursor: RotationCursor, mode: RotationMode, now: number, limit: number, scope: RotationScope): Candidate[] {
     const channels = new Map<string, Candidate[]>();
     for (const candidate of candidates) {
         const models = channels.get(candidate.presetId);
@@ -265,8 +265,8 @@ function orderRotationCandidates(candidates: Candidate[], cursor: RotationCursor
     while (queues.length && ordered.length < limit) {
         const queue = queues.shift()!;
         const candidate = queue.shift()!;
-        // Only the last channel has unused models left. Save them for a new request.
-        if (ordered[ordered.length - 1]?.presetId === candidate.presetId) break;
+        // The secondary pool saves the last channel's remaining models for a new request.
+        if (scope === 'secondary' && ordered[ordered.length - 1]?.presetId === candidate.presetId) break;
         ordered.push(candidate);
         if (queue.length) queues.push(queue);
     }
@@ -305,7 +305,7 @@ export function planApiRotation(options: RequestInit, now = Date.now(), scope: R
         : { poolVersion: version, latestRequest: 0, models: new Map() };
     cursors.set(key, cursor);
     const maxAttempts = normalizeRotationMaxAttempts(group.maxAttempts);
-    const ordered = orderRotationCandidates(candidates, cursor, mode, now, maxAttempts);
+    const ordered = orderRotationCandidates(candidates, cursor, mode, now, maxAttempts, scope);
     const request = ++cursor.latestRequest;
     const reserve = (candidate: Candidate) => {
         // An older retry may advance its own channel, but never rewind a newer reservation.
@@ -354,4 +354,9 @@ export function succeedRotation(plan: RotationPlan, index: number, now = Date.no
             to: sameName ? `${candidate.name} · ${candidate.model}` : candidate.name,
         } }));
     }
+}
+
+export function deriveMainTextApi<T extends object>(derived: T, source?: object | null): T {
+    if (isMainTextApi(source)) markMainTextApi(derived);
+    return derived;
 }

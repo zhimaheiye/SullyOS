@@ -67,7 +67,7 @@ export default function ApiChannelRotationSettings({presets}:{presets:ApiPreset[
                 {Array.from({length:MAX_ROTATION_ATTEMPTS},(_,index)=>index+1).map(count=><option key={count} value={count}>{count} 次</option>)}
             </select>
         </label>
-        <p id="api-rotation-attempts-help" className="text-[11px] text-slate-500">1–10 次，含首次，默认 3 次。失败时先换渠道，每个渠道与模型组合最多尝试一次。只剩刚试过的渠道时提前停止。保存后从下一次请求生效。</p>
+        <p id="api-rotation-attempts-help" className="text-[11px] text-slate-500">每个请求单独计数，含首次，默认 3 次。同一渠道的每个实际模型 ID 最多尝试一次，达到上限或试完可用模型就停止。</p>
         {presets.map(preset => {
             const members = draft.members.filter(member => member.presetId === preset.id);
             const problem = rotationConnectionProblem(preset);
@@ -124,7 +124,7 @@ export default function ApiChannelRotationSettings({presets}:{presets:ApiPreset[
             <label className="flex items-center gap-2"><input type="checkbox" checked={settings.enabled} onChange={e=>{const enabled=e.target.checked;void persist(s=>({...s,enabled}));}}/>启用 API 轮询</label>
             <label className="block">使用模式<select aria-label="使用模式" value={settings.mode||'round-robin'} onChange={e=>{const mode=e.target.value as RotationMode;void persist(s=>({...s,mode}));}} className="mt-1 w-full min-w-0 rounded-lg border bg-white p-2">
                 <option value="failover">模式 1：仅故障切换</option><option value="round-robin">模式 2：均匀轮询</option></select></label>
-            <p className="text-[11px] text-slate-500">{settings.mode==='failover'?'每次优先使用组内第一条有效渠道。':'每次新请求轮换可用渠道。'}重试先换渠道，再次轮到同一渠道时使用它的下一个可用模型。</p>
+            <p className="text-[11px] text-slate-500">{settings.mode==='failover'?'每次优先使用组内第一条有效渠道。':'每次新请求轮换可用渠道。'}重试时优先换渠道，只剩一个渠道时继续尝试其中未试过的模型。</p>
             <p className="text-[11px] text-slate-400">选中的各供应商可能收到同一份聊天请求并各自计费，超时也可能已计费。同组模型对应关系由你确认；列表不证明版本、价格或能力相同。</p>
             <label className="block">当前轮询组
                 <select aria-label="当前轮询组" aria-describedby={groupStatus ? 'api-rotation-group-status' : undefined}

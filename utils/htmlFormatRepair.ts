@@ -1,5 +1,5 @@
 import type { Message } from '../types';
-import { htmlToText } from './htmlPrompt';
+import { htmlTextPreview } from './htmlPrompt';
 
 export type HtmlRepairSegment = { kind: 'text'; text: string } | { kind: 'html'; html: string; textPreview: string };
 export interface HtmlRepairPlan {
@@ -36,11 +36,13 @@ function tagAt(source: string, at: number): { name: string; closing: boolean; en
     return null;
 }
 
-/** Scan the original bytes. DOMParser repairs broken markup, so its output cannot prove completeness. */
-function completeRootEnd(source: string, start: number): number | null {
+/** Scan the original markup. DOMParser would silently close truncated tags. */
+export function scanHtmlRoot(source: string, start: number) {
     const first = tagAt(source, start);
-    if (!first || first.closing || !ROOT.test(source.slice(start, first.end))) return null;
+    if (!first || first.closing || first.selfClosing || !ROOT.test(source.slice(start, first.end))) return null;
     const stack: string[] = [];
+    const bodies: Array<{ start: number; end: number }> = [];
+    let bodyStart = 0;
     let pos = start;
     while (pos < source.length) {
         const next = source.indexOf('<', pos);
@@ -49,8 +51,12 @@ function completeRootEnd(source: string, start: number): number | null {
         if (!tag) return null;
         if (tag.closing) {
             if (stack.pop() !== tag.name) return null;
-            if (!stack.length) return tag.end;
+            if (!stack.length) return { end: tag.end, bodies };
+            if (first.name === 'html' && stack.length === 1 && tag.name === 'body') {
+                bodies.push({ start: bodyStart, end: next });
+            }
         } else if (!tag.selfClosing) {
+            if (first.name === 'html' && stack.length === 1 && tag.name === 'body') bodyStart = tag.end;
             stack.push(tag.name);
             if (tag.name === 'style' || tag.name === 'script') {
                 const close = new RegExp(`</${tag.name}\\s*>`, 'gi');
@@ -70,7 +76,7 @@ function completeRootEnd(source: string, start: number): number | null {
 function validWrappedHtml(inner: string): string | null {
     const html = inner.trim();
     const start = html.search(ROOT);
-    return start === 0 && completeRootEnd(html, 0) === html.length ? html : null;
+    return start === 0 && scanHtmlRoot(html, 0)?.end === html.length ? html : null;
 }
 
 /** Keeps exact ordinary text, including incomplete source, in its original order. */
@@ -104,8 +110,8 @@ export function extractRepairSegments(source: string): HtmlRepairSegment[] {
             if (html) spans.push({ start, end: endTag.lastIndex, html });
             pos = endTag.lastIndex;
         } else {
-            const end = completeRootEnd(source, start);
-            if (end !== null) spans.push({ start, end, html: source.slice(start, end) });
+            const end = scanHtmlRoot(source, start)?.end;
+            if (end !== undefined) spans.push({ start, end, html: source.slice(start, end) });
             // A broken outer root may contain a balanced inner div. Do not promote that inner
             // fragment to a card: the user's original outer structure is still incomplete.
             pos = end ?? source.length;
@@ -115,8 +121,7 @@ export function extractRepairSegments(source: string): HtmlRepairSegment[] {
     let cursor = 0;
     for (const span of spans) {
         if (span.start > cursor) segments.push({ kind: 'text', text: source.slice(cursor, span.start) });
-        const preview = htmlToText(span.html);
-        segments.push({ kind: 'html', html: span.html, textPreview: preview.length > 120 ? `${preview.slice(0, 120)}…` : preview });
+        segments.push({ kind: 'html', html: span.html, textPreview: htmlTextPreview(span.html) });
         cursor = span.end;
     }
     if (cursor < source.length) segments.push({ kind: 'text', text: source.slice(cursor) });

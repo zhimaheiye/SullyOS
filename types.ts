@@ -1603,6 +1603,7 @@ export interface NovelSegment {
     };
 }
 
+export type NovelBookUpdate = Partial<NovelBook> | ((current: NovelBook) => Partial<NovelBook>);
 export interface NovelBook {
     id: string;
     title: string;
@@ -4602,6 +4603,20 @@ export interface LifeReplayCharacterBeat {
     speech: string;
 }
 
+export interface LifeReplayCompanion {
+    id: string;
+    name: string;
+}
+
+export interface LifeReplayCompanionBeat extends LifeReplayCharacterBeat {
+    speaker: LifeReplayCompanion;
+}
+
+export interface LifeReplayKnowledge {
+    mode: 'then' | 'later';
+    laterFacts: string;
+}
+
 export interface LifeReplayNpcBeat {
     npcId: string;
     name: string;
@@ -4623,7 +4638,9 @@ export interface LifeReplayTurn {
     id: string;
     kind: 'opening' | 'interaction';
     userAction: string;
-    character: LifeReplayCharacterBeat;
+    character?: LifeReplayCharacterBeat; // 单同行者旧档
+    companionBeats?: LifeReplayCompanionBeat[];
+    pastSelfMode?: LifeReplayKnowledge['mode'];
     world: LifeReplayWorldBeat;
     createdAt: number;
 }
@@ -4641,7 +4658,9 @@ export interface LifeReplaySession {
     presetId: string;
     presetTitle: string;
     blueprint: LifeReplayBlueprint;
-    charId: string;
+    charId?: string; // 单同行者旧档
+    companions?: LifeReplayCompanion[];
+    pastSelfKnowledge?: LifeReplayKnowledge;
     status: 'active' | 'completed';
     turns: LifeReplayTurn[];
     sceneState: string;

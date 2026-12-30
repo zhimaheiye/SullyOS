@@ -2,6 +2,7 @@ import { trackEvent } from '../utils/analytics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, BookOpenText, CaretRight, ChatsCircle, ClockCounterClockwise, Compass, NotePencil, Lightning, MagnifyingGlass, Paperclip, PaperPlaneTilt, Smiley, SquaresFour, X } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
+import { hasUsableMainChatSource } from '../utils/safeApi';
 import { askSullyHelpDesk, automaticScope, helpDeskCatalog, helpTopicLabel, isAvailableHelpScope, type buildHelpDeskKnowledge, type HelpDeskScope } from '../utils/sullyHelpDesk';
 import { appendHelpRecord, CONSULTATION_IDLE_MS, currentConsultation, HELP_HISTORY_LIMIT, HELP_QUESTION_LIMIT, loadHelpHistory, newConsultation, recordConsultation, rememberConsultation, sameHelpThread, type HelpRecord, type HelpConsultation } from '../utils/sullyHelpHistory';
 import { readHelpDeskSettings } from '../utils/sullyHelpSettings';
@@ -75,7 +76,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         return recent.slice(recent.map(row => row.role).lastIndexOf('assistant') + 1).some(row => row.attachment?.kind === 'image' && row.attachment.url);
     }, [thread]);
     const topic = helpDeskCatalog.find(page => page.title === scope.topic);
-    const configured = !!os.apiConfig.baseUrl.trim() && !!os.apiConfig.model.trim();
+    const configured = hasUsableMainChatSource(os.apiConfig);
     useChatViewportAnchor(log, scope.topic + ':' + charId, !panel && ready);
 
     useEffect(() => {

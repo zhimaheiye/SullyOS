@@ -1,7 +1,7 @@
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 
 import UserMessageNoteEditor from '../components/chat/UserMessageNoteEditor';
-import { canAnnotateUserMessage } from '../utils/userMessageNote';
+import { canAnnotateUserMessage, getUserMessageNote } from '../utils/userMessageNote';
 import {avatarFrameLayer} from '../utils/avatarFrameTarget';
 import VisionPreflightModal from '../components/chat/VisionPreflightModal';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
@@ -4562,6 +4562,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             isLatestMessage={!nextMessage}
                             moduleAlign={mergedFineTune.chatModuleAlign || 'center'}
                             onLongPress={handleMessageLongPress}
+                            userMessageNote={!homePhone && !liveTrial ? getUserMessageNote(m) : ''}
                             onReply={handleQuickReply}
                             onOpenFriendPost={homePhone ? undefined : openFriendPost}
                             selectionMode={selectionMode}

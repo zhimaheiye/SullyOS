@@ -2,9 +2,11 @@ import { hashBlob } from '@rei-standard/blob-store';
 /** PRIVATE_ONLY. Content identities and context-free descriptions live in the backed-up assets store. */
 import { openDB } from './db';
 import { getBlobForRef, isBlobRef, dataUrlToBlob } from './blobRef';
+import { cachedEmojiOriginal, isRemoteEmoji } from './emojiOriginals';
 export type VisionSemantics = 'photo-v1' | 'meme-v1';
 export interface VisionAssetDescription { key: string; semantics: VisionSemantics; description: string; origin: 'model' | 'manual' | 'message'; updatedAt: number; model?: string; gif?: boolean; revision?: string }
 export const VISION_DESCRIPTION_LIMIT = 4000;
+const VISION_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 /** Legacy records have no revision. Compare their complete value, not a millisecond clock. */
 export const visionAssetVersion = (value: VisionAssetDescription | null): string | null => value ? value.revision || JSON.stringify([value.key, value.description, value.origin, value.updatedAt, value.model, value.gif]) : null;
 export const VISION_CACHE_EPOCH = 'vision-cache:epoch';
@@ -41,27 +43,43 @@ export async function findStableVisionAsset(ref: string, semantics: VisionSemant
   if (typeof alias?.key === 'string') { const value = await readVisionAsset(alias.key); if (value?.semantics === semantics) return value; }
   try { return readVisionAsset(await identifyVisionBlob(await readVisionBlob(ref), semantics)); } catch { return null; }
 }
-export async function readVisionBlob(ref: string, signal?: AbortSignal): Promise<Blob> {
-  signal?.throwIfAborted(); let blob: Blob | null;
+export async function readVisionBlob(ref: string, signal?: AbortSignal, semantics?: VisionSemantics): Promise<Blob> {
+  signal?.throwIfAborted(); let blob: Blob | null | undefined;
   if (isBlobRef(ref)) blob = await getBlobForRef(ref);
   else if (ref.startsWith('data:image/')) { if (ref.length > 17 * 1024 * 1024) throw Error('素材超过12MB'); blob = dataUrlToBlob(ref); }
-  else {
+  else if (semantics === 'meme-v1' && isRemoteEmoji(ref)) blob = await cachedEmojiOriginal(ref).catch(() => undefined);
+  if (!blob && !isBlobRef(ref) && !ref.startsWith('data:image/')) {
     const url = new URL(ref, typeof location === 'undefined' ? 'http://localhost' : location.href);
     if (!/^https?:$/.test(url.protocol)) throw Error('素材地址不可读取');
-    const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (!response.ok) throw Error('素材下载失败，可能已失效或受跨域限制');
-    if (Number(response.headers.get('content-length') || 0) > 12 * 1024 * 1024) throw Error('素材超过12MB');
+    let response: Response;
+    try {
+      response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof TypeError) throw Error('无法读取原图，请检查网络或图床跨域权限');
+      throw error;
+    }
+    if (!response.ok) throw Error(`原图读取失败（HTTP ${response.status}）`);
+    if (Number(response.headers.get('content-length')) > VISION_IMAGE_MAX_BYTES) {
+      await response.body?.cancel().catch(() => undefined);
+      throw Error('素材超过12MB');
+    }
     if (response.body?.getReader) {
       const reader = response.body.getReader(), parts: Uint8Array[] = []; let size = 0;
       try { while (true) { signal?.throwIfAborted(); const chunk = await reader.read(); if (chunk.done) break; size += chunk.value.byteLength;
-        if (size > 12 * 1024 * 1024) throw Error('素材超过12MB'); parts.push(chunk.value); }
-      } catch (error) { await reader.cancel().catch(() => undefined); throw error; }
+        if (size > VISION_IMAGE_MAX_BYTES) throw Error('素材超过12MB'); parts.push(chunk.value); }
+      } catch (error) {
+        await reader.cancel().catch(() => undefined);
+        signal?.throwIfAborted();
+        if (error instanceof TypeError) throw Error('原图下载中断，请重试');
+        throw error;
+      }
       blob = new Blob(parts as BlobPart[], { type: response.headers.get('content-type') || '' });
     } else blob = await response.blob();
   }
   signal?.throwIfAborted();
   if (!blob?.size) throw Error('原图已不可用');
-  if (blob.size > 12 * 1024 * 1024) throw Error('素材超过12MB');
+  if (blob.size > VISION_IMAGE_MAX_BYTES) throw Error('素材超过12MB');
   const magic = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
   const signature = String.fromCharCode(...magic);
   const supported = signature.startsWith('GIF8') || magic[0] === 137 && signature.slice(1, 4) === 'PNG' || magic[0] === 255 && magic[1] === 216 || signature.startsWith('RIFF') && signature.slice(8) === 'WEBP';

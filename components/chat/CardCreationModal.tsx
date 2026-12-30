@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { cardCreationErrorMessage, generateCardDraft, publishCardDraft, type CardCreationStage, type CardDraft } from '../../utils/cardCreation';
-import HtmlCard from './HtmlCard';
+import CardDraftPreview from './CardDraftPreview';
 import Modal from '../os/Modal';
 
 interface Props {
@@ -120,7 +120,7 @@ const CardCreationModal: React.FC<Props> = ({ char, user, api, isCurrentCharacte
     };
 
     return <Modal isOpen title={`${char.name} · 卡片创作`} onClose={close} footer={<div className="flex w-full flex-col gap-2">
-        {draft && <button type="button" disabled={publishing} onClick={() => void publish()} className="rounded-2xl bg-fuchsia-600 px-4 py-3 font-bold text-white disabled:opacity-50">{publishing ? '加入中…' : '加入主聊天'}</button>}
+        {draft && <button type="button" disabled={publishing || busy} onClick={() => void publish()} className="rounded-2xl bg-fuchsia-600 px-4 py-3 font-bold text-white disabled:opacity-50">{publishing ? '加入中…' : draft.length > 1 ? `加入主聊天（${draft.length} 张）` : '加入主聊天'}</button>}
         <button type="button" disabled={publishing} onClick={close} className="rounded-2xl bg-slate-100 px-4 py-3 font-bold text-slate-600 disabled:opacity-50">丢弃返回</button>
     </div>}>
         <div className="flex flex-col gap-3">
@@ -131,7 +131,7 @@ const CardCreationModal: React.FC<Props> = ({ char, user, api, isCurrentCharacte
             {busy ? <button type="button" onClick={stop} className="rounded-2xl bg-slate-100 px-4 py-3 font-bold text-slate-600">停止生成</button>
                 : <button type="button" disabled={publishing || !request.trim()} onClick={() => void generate()} className="rounded-2xl bg-fuchsia-100 px-4 py-3 font-bold text-fuchsia-700 disabled:opacity-50">{draft ? '重新生成' : '生成卡片'}</button>}
             {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-600">{error}</p>}
-            {draft && <div className="flex flex-col items-center gap-2"><HtmlCard html={draft.html} /></div>}
+            {draft && <CardDraftPreview cards={draft} />}
         </div>
     </Modal>;
 };

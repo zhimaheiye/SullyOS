@@ -3,7 +3,7 @@ import type { APIConfig, Emoji, EmojiCategory } from '../types';
 import { DB, openDB, SULLY_PRESET_EMOJIS } from './db';
 import { getBlobForRef, isBlobRef, putImageBlobDeduped } from './blobRef';
 import { withSharedAssetLock } from './sharedAssetLock';
-import { cachedEmojiOriginal, isRemoteEmoji, probeEmojiBlob, stickerLink } from './emojiOriginals';
+import { cachedEmojiOriginal, isRemoteEmoji, loadEmojiOriginal, probeEmojiBlob, stickerLink } from './emojiOriginals';
 import { createLocalId } from './localId';
 import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { emojiExtension, packManifest } from './emojiExport';
@@ -374,7 +374,7 @@ export const stickerBytes = (n: number) =>
     n < 1024 ? n + ' B' : n < 1024 * 1024 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 
 export async function measureStickerStorage(items: Emoji[]) {
-    const totals = { builtIn: 0, local: 0, cached: 0, remoteOnly: 0, links: 0, files: 0, groups: new Map<string, number>() };
+    const totals = { builtIn: 0, local: 0, cached: 0, remoteOnly: 0, links: 0, files: 0, groups: new Map<string, number>(), missingOriginals: new Map<string, Emoji[]>(), missingFiles: 0 };
     const perGroup = new Set<string>();
     const originals = new Map<string, { kind: 'builtIn' | 'local' | 'cached'; size: number }>();
     const urls = new Map<string, { hash: string; size: number } | null>();
@@ -391,7 +391,12 @@ export async function measureStickerStorage(items: Emoji[]) {
         }
         const entry = urls.get(row.url);
         if (!entry) {
-            if (link) totals.remoteOnly++;
+            if (link) {
+                totals.remoteOnly++;
+                const rows = totals.missingOriginals.get(link) || [];
+                rows.push(row);
+                totals.missingOriginals.set(link, rows);
+            } else if (isBlobRef(row.url) || !row.url) totals.missingFiles++;
             continue;
         }
         if (!link) totals.files++;
@@ -410,4 +415,28 @@ export async function measureStickerStorage(items: Emoji[]) {
     }
     for (const { kind, size } of originals.values()) totals[kind] += size;
     return totals;
+}
+
+export async function backfillStickerOriginal(url: string, rows: Emoji[]) {
+    const result = await loadEmojiOriginal(url, true);
+    if (!result.saved || !result.blob) throw Error(result.reason || '原图未能保存');
+    // Some old archives left a missing blob token alongside the original link.
+    const legacy = rows.filter(row => isBlobRef(row.url));
+    if (!legacy.length) return;
+    const hash = await hashBlob(result.blob);
+    for (const row of legacy) {
+        if (await getBlobForRef(row.url)) continue;
+        if (row.contentHash && row.contentHash !== hash || row.vision?.key && !row.vision.key.endsWith(':' + hash))
+            throw Error('图床内容已经更换，请重新导入原文件');
+        const db = await openDB();
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction('emojis', 'readwrite'), store = tx.objectStore('emojis'), read = store.get(row.name);
+            read.onsuccess = () => {
+                const current: Emoji | undefined = read.result;
+                if (current?.url === row.url && stickerLink(current) === url) store.put({ ...current, url });
+            };
+            tx.oncomplete = () => resolve();
+            tx.onerror = tx.onabort = () => reject(tx.error || Error('表情原图未能保存'));
+        });
+    }
 }

@@ -6,6 +6,7 @@ import { DB } from './db';
 import { getApiCallAmbientContext, type ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson } from './safeApi';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from './apiConfigNormalize';
+import { normalizeLlmBaseUrl } from './llmEndpoint';
 import { isBlobRef, resolveRefToDataUrl } from './blobRef';
 import { readStickerVision, readStickerVisionDescription } from './stickerVision';
 
@@ -36,9 +37,10 @@ const inFlightDescriptions = new Map<string, Promise<string>>();
 /** 把一份通用模型预设填入独立识图配置，不改变主 API 当前选择。 */
 export const visionApiConfigFromPreset = (preset: ApiPreset, enabled = true): VisionApiConfig => ({
   enabled,
-  baseUrl: normalizeApiBaseUrl(preset.config.baseUrl),
+  baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(preset.config.baseUrl), preset.config.apiType),
   apiKey: normalizeApiCredential(preset.config.apiKey),
   model: normalizeApiModel(preset.config.model),
+  ...(preset.config.apiType ? { apiType: preset.config.apiType } : {}),
 });
 
 export const isVisionApiReady = (config?: VisionApiConfig | null): config is VisionApiConfig =>
@@ -121,6 +123,7 @@ export async function describeImageWithVisionApi(
     let data: any;
     try { data = await safeFetchJson(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      __sullyApiType: config.apiType,
       signal: options?.signal,
       headers: {
         'Content-Type': 'application/json',

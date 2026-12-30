@@ -131,3 +131,8 @@ export function buildLifeReplayTranscript(turns: LifeReplayTurn[], charName: str
 }
 
 export const newestLifeReplayFirst = <T extends { updatedAt: number }>(items: T[]): T[] => [...items].sort((a, b) => b.updatedAt - a.updatedAt);
+
+export function replayBeats(turn: LifeReplayTurn, legacySpeaker: LifeReplayCompanion): LifeReplayCompanionBeat[] {
+  if (turn.companionBeats) return turn.companionBeats;
+  return turn.character ? [{ ...turn.character, speaker: legacySpeaker }] : [];
+}
