@@ -100,7 +100,7 @@ export function migrateStoryTimeline(
         };
     });
     const archiveChanged = migratedArchives.some((archive, index) => archive !== entry.archives[index]);
-    const requestedCursor = entry.timeline?.activeCursorMessageId ?? (messages.at(-1)?.id ?? null);
+    const requestedCursor = entry.timeline ? entry.timeline.activeCursorMessageId : (messages.at(-1)?.id ?? null);
     const cursor = requestedCursor === null || messageIds.has(requestedCursor) ? requestedCursor : (messages.at(-1)?.id ?? null);
     const cursorMessage = cursor === null ? undefined : messages.find(message => message.id === cursor);
     const activeBranchId = branches.some(branch => branch.id === entry.timeline?.activeBranchId)
@@ -177,17 +177,17 @@ export function canAppendToActiveStoryPath(entry: StoryTheaterEntry, messages: M
 
 export function makeStoryBranch(
     entry: StoryTheaterEntry,
-    forkMessage: Message,
+    forkMessage: Message | null,
     now: number = Date.now(),
 ): StoryTheaterEntry {
     if (!entry.timeline || entry.writesToCharacterMemory) return entry;
     const id = globalThis.crypto?.randomUUID?.() || `story-branch-${now}-${Math.random().toString(36).slice(2, 8)}`;
-    const parentBranchId = storyMessageBranchId(forkMessage) || entry.timeline.rootBranchId;
+    const parentBranchId = (forkMessage ? storyMessageBranchId(forkMessage) : undefined) || entry.timeline.rootBranchId;
     const branch: StoryTheaterBranch = {
         id,
-        name: defaultStoryBranchName(forkMessage),
+        name: defaultStoryBranchName(forkMessage ?? undefined),
         parentBranchId,
-        forkMessageId: forkMessage.id,
+        forkMessageId: forkMessage?.id ?? null,
         createdAt: now,
         updatedAt: now,
     };
@@ -196,7 +196,7 @@ export function makeStoryBranch(
         timeline: {
             ...entry.timeline,
             activeBranchId: id,
-            activeCursorMessageId: forkMessage.id,
+            activeCursorMessageId: forkMessage?.id ?? null,
             branches: [...entry.timeline.branches, branch],
         },
         updatedAt: now,
@@ -211,6 +211,13 @@ export function switchStoryTimelineTo(entry: StoryTheaterEntry, message: Message
         timeline: { ...entry.timeline, activeBranchId: branchId, activeCursorMessageId: message.id },
         updatedAt: now,
     };
+}
+
+export function switchStoryEmptyBranch(entry: StoryTheaterEntry, messages: Message[], branchId: string, now = Date.now()): StoryTheaterEntry {
+    const branch=entry.timeline?.branches.find(item=>item.id===branchId);
+    if(!entry.timeline||entry.writesToCharacterMemory||!branch||messages.some(row=>storyMessageBranchId(row)===branchId))throw new Error('空分支已变化，请重新读取');
+    if(branch.forkMessageId!==null&&!messages.some(row=>row.id===branch.forkMessageId))throw new Error('分支起点不存在');
+    return {...entry,timeline:{...entry.timeline,activeBranchId:branchId,activeCursorMessageId:branch.forkMessageId},updatedAt:now};
 }
 
 export function renameStoryBranch(entry: StoryTheaterEntry, branchId: string, name: string, now: number = Date.now()): StoryTheaterEntry {

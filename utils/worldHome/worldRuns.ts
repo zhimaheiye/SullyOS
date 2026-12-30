@@ -7,7 +7,7 @@ export const worldRunKey = (worldId: string): string => `${WORLD_KEY_PREFIX}${wo
 
 export type WorldRetry =
     | { kind: 'observe' }
-    | { kind: 'reroll'; charId: string; charName: string; direction?: string }
+    | { kind: 'reroll'; episodeId: string; charId: string; charName: string; direction?: string }
     /** 这一段已保存，只差其中一步：有人没演出来 / 镇上没有动静 / 总结没写成 */
     | { kind: 'beats' } | { kind: 'npc' } | { kind: 'chapter' };
 
@@ -18,6 +18,7 @@ export const getWorldRetry = (worldId: string): WorldRetry => retries.get(worldI
 const REASONS: Record<string, string> = {
     busy: '上一轮还在收尾。请稍后再试。',
     'no-world': '该世界已不存在。',
+    'world-changed':'家园记录已变化或被删除，本次后续结果没有覆盖新进度。',
     'no-members': '这个世界还没有住进角色。请先在世界设置中选择成员。',
     'no-api': '尚未配置可用的 API。请在家园 API 设置或系统设置中配置后重试。',
     'caught-up': '已经跟上现实时间。请等这一段过去后再来观测。',
@@ -25,6 +26,9 @@ const REASONS: Record<string, string> = {
     'no-episode': '这一段记录已不存在。',
     'not-latest': '已有新的观测。请重演最新一段。',
     archived: '该段已结卷归档，无法单独重演。',
+    'meta-paused':'当前玩法暂停家园活动。',
+    'no-chapter-due':'当前没有需要补写的卷。',
+    'tick-retired':'家园离线运转已退役，请手动观测。',
 };
 
 /** 没有完整演成时抛出原因，交给生成状态显示；已保存的部分不受影响。 */

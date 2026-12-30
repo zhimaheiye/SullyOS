@@ -91,7 +91,7 @@ export function todoCoversDate(task: Task, day: string): boolean {
 export const isContractPact = (task: Task) => !isPersonalTodo(task);
 export const pactCharId = (task: Task) => task.appointment?.charId || task.supervisorId || '';
 export const isCapsuleUnlocked = (task: Task, today: string) => resolveTaskPactKind(task) === 'capsule'
-    && !!task.deadline && task.deadline.slice(0, 10) <= today;
+    && !!task.deadline && !!parseLocalDateKey(task.deadline.slice(0,10)) && task.deadline.slice(0, 10) <= today;
 export const canCheckInToday = (task: Task, today: string) => resolveTaskPactKind(task) === 'habit'
     && !task.isCompleted && !task.checkInDates?.includes(today);
 

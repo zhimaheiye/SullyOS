@@ -47,7 +47,14 @@ export const writeLifeReminderMarks = (marks: LifeReminderMarks): void => {
 const listeners = new Set<() => void>();
 export const subscribeLifeReminderMarks = (listener: () => void): (() => void) => {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === LIFE_REMINDER_MARKS_KEY || event.key === null) listener();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+  };
 };
 
 /** 界面用：这个提醒有没有在云端排上。 */

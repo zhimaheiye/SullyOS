@@ -1,4 +1,20 @@
 import { SimAction, UserProfile } from '../types';
+import { readArchiveSummary } from './archiveSummary';
+import { extractJson } from './safeApi';
+
+export function readLifeSimSessionSummary(raw: string): string {
+    const decoded = extractJson(raw, { allowTruncated: false, silent: true });
+    const value = Array.isArray(decoded) ? decoded[0] : decoded;
+    if (Array.isArray(decoded) && (!value || typeof value !== 'object' || Array.isArray(value))) {
+        throw new Error('城市小结没有可用正文，请重试。');
+    }
+    if ((value != null && typeof value !== 'object' && typeof value !== 'string')
+        || (decoded == null && /(?:^|\n|[：:]\s*)\s*\[?\s*\{\s*["']?(?:summary|content|text)["']?\s*:/i.test(raw))) {
+        throw new Error('城市小结没有可用正文，请重试。');
+    }
+    const summary = readArchiveSummary(decoded == null ? raw : JSON.stringify(value));
+    return readArchiveSummary(summary).replace(/\s+/g, ' ').slice(0, 300);
+}
 
 export function buildLifeSimSessionSummaryPrompt(
     user: UserProfile,

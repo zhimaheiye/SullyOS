@@ -96,6 +96,7 @@ const MemoryDiveMode: React.FC<Props> = ({
 
   // ─── Refs（callback 从这里读最新值） ───────────────────
   const sessionRef = useRef<DiveSession | null>(null);
+  const exitStartedRef = useRef(false);
   const scriptRef = useRef<RoomScript | null>(null);
   const beatIdxRef = useRef(0);
   const playbackStepRef = useRef<PlaybackStep>('intro');
@@ -603,7 +604,8 @@ const MemoryDiveMode: React.FC<Props> = ({
   const handleExit = useCallback(() => {
     const s = sessionRef.current;
     if (!s) { onExit(null); return; }
-    if (s.phase === 'outro') return; // 收尾动画期间再点一次不重复结算
+    if (s.phase === 'outro' || exitStartedRef.current) return; // 同一轮连续点按也只结算一次
+    exitStartedRef.current = true;
     abortVisits();
     setIsLoadingScript(false);
     // 置为 outro，阻止 advance effect 继续触发

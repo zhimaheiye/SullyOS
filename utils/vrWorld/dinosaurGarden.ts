@@ -1,5 +1,6 @@
 import { recordFishingAcquisition, addCatchToState, logMarketEvent, marketId, speciesById, type FishingMarketState, type MarketActor, type FishingCatch } from './fishingMarket';
 import { createGardenMaps, GARDEN_FLOOR_PROPS, PROP_LABELS, PROP_RADIUS, defaultDinoPaint, dinoDefinition } from './dinosaurCatalog';
+import { sarNpcContentEnabled } from './sarNpcPreference';
 import { gardenActivityAt } from './dinosaurActivities';
 import { activeGardenMap, DINO_ACTIONS, type DinoToy, type DinoPose, type DinoPaint, type DinoAction, type GardenEvent, type GardenPropKind } from './dinosaurTypes';
 import { DINO_GRID, snapDinoPose } from './dinosaurGrid';
@@ -15,12 +16,13 @@ export function ensureDinosaurGarden(s:FishingMarketState,user:MarketActor,now=D
   if(s.dinosaurGarden)return syncGardenToys(s);
   const starterId='clay-starter-'+s.seed;
   const given=s.ledger.some(e=>e.id==='caught_'+starterId);
+  const npc=sarNpcContentEnabled(),sourceId=npc?'sar-evan':'sar-garden',sourceName=npc?'艾文':'彼方箱庭';
   let next=s;
-  if(!given){const c:FishingCatch={id:starterId,speciesId:'tyrannosaurus',ownerId:'user',ownerName:user.name,caughtAt:now,weather:'clear',weatherLabel:'艾文的赠礼',weatherSource:'simulated',sizeCm:12,quality:1,origin:{kind:'gift',actorId:'sar-evan',actorName:'艾文',at:now}};next=addCatchToState(s,c);}
+  if(!given){const c:FishingCatch={id:starterId,speciesId:'tyrannosaurus',ownerId:'user',ownerName:user.name,caughtAt:now,weather:'clear',weatherLabel:sourceName+'的赠礼',weatherSource:'simulated',sizeCm:12,quality:1,origin:{kind:'gift',actorId:sourceId,actorName:sourceName,at:now}};next=addCatchToState(s,c);}
   next={...next,dinosaurGarden:{version:2,gridVersion:1,activeMapId:'grassland',maps:createGardenMaps(),toys:{},events:[],visitsEnabled:false,revision:0}};
   next=syncGardenToys(next);
   if(gardenCatchAvailable(next,starterId))next=editDino(next,user,starterId,{pose:{x:-1.5,z:1.45,rotation:-.45}},now);
-  return record(next,{actorId:'sar-evan',actorName:'艾文',actorKind:'system',kind:'welcome',summary:'艾文在水域旁摆好了一桌橡皮泥恐龙。',words:given?'盒子和原来的收藏都还在。':'先送你一只。名字你来取。'},now);
+  return record(next,{actorId:sourceId,actorName:sourceName,actorKind:'system',kind:'welcome',summary:npc?'艾文在水域旁摆好了一桌橡皮泥恐龙。':'水域旁摆好了一桌橡皮泥恐龙。',words:given?'盒子和原来的收藏都还在。':'先送你一只。名字你来取。'},now);
 }
 export function syncGardenToys(s:FishingMarketState):FishingMarketState {
   if(!s.dinosaurGarden)return s;
@@ -31,8 +33,17 @@ export function syncGardenToys(s:FishingMarketState):FishingMarketState {
     }else if(old.speciesId!==c.speciesId){toys[c.id]={...old,speciesId:c.speciesId,paint:defaultDinoPaint(c.speciesId),pose:null,mapId:null,revision:old.revision+1};changed=true;}
     if(toys[c.id].pose&&!gardenCatchAvailable(s,c.id,c.ownerId)){toys[c.id]={...toys[c.id],pose:null,mapId:null,revision:toys[c.id].revision+1};changed=true;}
   }
-  for(const t of Object.values(toys))if(t.pose&&!s.inventory.some(c=>c.id===t.catchId)){toys[t.catchId]={...t,pose:null,revision:t.revision+1};changed=true;}
+  for(const t of Object.values(toys))if(t.pose&&!s.inventory.some(c=>c.id===t.catchId)){toys[t.catchId]={...t,pose:null,mapId:null,revision:t.revision+1};changed=true;}
   return changed?{...s,dinosaurGarden:{...s.dinosaurGarden,toys,revision:s.dinosaurGarden.revision+1}}:s;
+}
+/** Persist availability and ownership effects with the market action, without deleting any toy history. */
+export function reconcileGardenInventory(before:FishingMarketState,after:FishingMarketState):FishingMarketState {
+  if(!after.dinosaurGarden)return after;
+  const result=syncGardenToys(after),g=result.dinosaurGarden!;
+  let toys:typeof g.toys|undefined;
+  const oldOwners=new Map(before.inventory.map(c=>[c.id,c.ownerId]));
+  for(const c of result.inventory){const t=g.toys[c.id],old=oldOwners.get(c.id);if(t&&old!==undefined&&old!==c.ownerId&&t.revision===before.dinosaurGarden?.toys[c.id]?.revision){(toys??={...g.toys})[c.id]={...t,revision:t.revision+1};}}
+  return toys?{...result,dinosaurGarden:{...g,toys,revision:g.revision+1}}:result;
 }
 function record(s:FishingMarketState,e:Omit<GardenEvent,'id'|'at'>,now:number):FishingMarketState {
   const g=garden(s);return {...s,dinosaurGarden:{...g,revision:g.revision+1,events:[...g.events,{...e,mapId:e.mapId||g.activeMapId,id:marketId('garden'),at:now}]}};
@@ -88,6 +99,7 @@ export function editGardenProp(s:FishingMarketState,actor:MarketActor,input:{id?
   const g=garden(s),map=activeGardenMap(g),old=map.props.find(p=>p.id===input.id),id=old?.id||marketId('prop');
   const withProps=(props:typeof map.props)=>({...s,dinosaurGarden:{...g,maps:g.maps.map(m=>m.id===map.id?{...m,props}:m)}});
   if(input.remove){if(!old)throw new Error('摆件已经收起来了');return record(withProps(map.props.filter(p=>p.id!==id)),{...actorFields(actor),kind:'prop',summary:`收起了${PROP_LABELS[old.kind]}。`},now);}
+  if(input.id&&!old)throw new Error('摆件已不存在，请重新选择');
   if(!old&&map.props.length>=MAX_GARDEN_PROPS)throw new Error('这张地图最多放十二件摆件');const kind=old?.kind||input.kind;if(!kind||!Object.prototype.hasOwnProperty.call(PROP_LABELS,kind))throw new Error('请选择摆件');
   const pose=input.pose||findGardenSpace(s,id,{x:2,z:2},kind);assertGardenPose(s,pose,id,kind);
   const p={id,kind,...pose};return record(withProps(old?map.props.map(o=>o.id===id?p:o):[...map.props,p]),{...actorFields(actor),kind:'prop',summary:`摆好了${PROP_LABELS[kind]}。`},now);
@@ -96,13 +108,14 @@ export function giftDino(s:FishingMarketState,actor:MarketActor,id:string,to:Mar
   if(actor.id===to.id||!gardenCatchAvailable(s,id,actor.id,now))throw new Error('这件藏品现在不能赠送');const c=s.inventory.find(c=>c.id===id)!;
   s=recordFishingAcquisition(s,to,c.speciesId,marketId('gift'),now);
   const summary=`${actor.name}把${speciesById(c.speciesId)?.name}送给了${to.name}，原来的名字、配色和经历都保留。`;
-  return logMarketEvent(record(syncGardenToys({...s,inventory:s.inventory.map(t=>t.id===id?{...t,ownerId:to.id,ownerName:to.name,displayed:false}:t)}),{...actorFields(actor),kind:'gift',toyId:id,toyName:garden(s).toys[id]?.name,speciesId:c.speciesId,summary},now),summary,[actor.id,to.id],undefined,now);
+  return logMarketEvent(record(reconcileGardenInventory(s,{...s,inventory:s.inventory.map(t=>t.id===id?{...t,ownerId:to.id,ownerName:to.name,displayed:false}:t)}),{...actorFields(actor),kind:'gift',toyId:id,toyName:garden(s).toys[id]?.name,speciesId:c.speciesId,summary},now),summary,[actor.id,to.id],undefined,now);
 }
 export function undoGardenVisit(s:FishingMarketState,eventId:string,actor:MarketActor,now=Date.now()) {
   const g=garden(s),e=g.events.find(e=>e.id===eventId),toy=e?.toyId?g.toys[e.toyId]:undefined;
   if(!e||e.actorKind!=='character'||!e.before||!toy||toy.revision!==e.afterRevision||!gardenCatchAvailable(s,toy.catchId,catchOwner(s,toy.catchId))||g.events.some(n=>n.undoOf===eventId))throw new Error('这只恐龙后来又有变化，不能覆盖新的布置');
   const activeMapId=g.activeMapId;if(e.mapId&&e.mapId!==activeMapId){s=setGardenMap(s,e.mapId);}
-  if(e.before.pose)assertGardenPose(s,e.before.pose,toy.catchId);const next={...toy,...e.before,revision:toy.revision+1};
+  if(e.before.pose){if((!toy.pose||toy.mapId!==e.mapId)&&gardenResidents(s).length>=MAX_GARDEN_TOYS)throw new Error('原庭院已满，不能还原到旧位置');assertGardenPose(s,e.before.pose,toy.catchId);}const next={...toy,...e.before,revision:toy.revision+1};
+  if(e.before.pose!==undefined)next.mapId=e.before.pose?(e.mapId||activeMapId):null;
   return record({...s,dinosaurGarden:{...g,toys:{...g.toys,[toy.catchId]:next}}},{...actorFields(actor),mapId:e.mapId,kind:'undo',toyId:toy.catchId,toyName:toy.name,speciesId:toy.speciesId,undoOf:eventId,summary:`${actor.name}还原了${e.actorName}对「${toy.name}」的改动。`},now);
 }
 export function appendGardenVisit(s:FishingMarketState,actor:MarketActor,id:string,change:{pose?:DinoPose;stage?:DinoToy['stage']},expectedRevision:number,words:string,now=Date.now()) {

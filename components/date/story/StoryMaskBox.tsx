@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowLeft, FloppyDisk, Plus, Trash, UserCircle } from '@phosphor-icons/react';
 import type { CharacterProfile, StoryTheaterMask, StoryTheaterMaskSelection, UserProfile } from '../../../types';
 import { createStoryTheaterMaskDraft } from '../../../utils/storyTheater';
@@ -6,6 +6,7 @@ import TokenImg from '../../os/TokenImg';
 import { useCropPicker } from '../../os/ImageCropDialog';
 import { useOS } from '../../../context/OSContext';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
+import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 import { putImageBlob } from '../../../utils/blobRef';
 
 interface Props {
@@ -22,15 +23,15 @@ interface Props {
 
 const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSelect, onSave, onDelete, onBack, locked = false }) => {
     const [draft, setDraft] = useState<StoryTheaterMask | null>(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, setSaving] = useState(false);const lock=useRef(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const { addToast } = useOS();
     const patch = (updates: Partial<StoryTheaterMask>) => setDraft(current => current ? { ...current, ...updates, updatedAt: Date.now() } : current);
     const avatarPicker = useCropPicker('剧场人物', async blob => patch({ avatar: await putImageBlob(blob) }), { round: true });
 
     const save = async () => {
-        if (!draft?.name.trim()) return;
-        setSaving(true);
+        if (!draft?.name.trim()||locked||lock.current) return;
+        lock.current=true;setSaving(true);
         try {
             const next = { ...draft, name: draft.name.trim(), description: draft.description.trim(), updatedAt: Date.now() };
             await onSave(next);
@@ -39,13 +40,15 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
         } catch (error) {
             console.warn('[story-mask] 原创人物保存失败', error);
             addToast('原创人物保存失败，请重试', 'error');
-        } finally { setSaving(false); }
+        } finally { lock.current=false;setSaving(false); }
     };
+    const back=async()=>{if(lock.current)return;const stored=draft&&masks.find(mask=>mask.id===draft.id);if(draft&&JSON.stringify({...draft,updatedAt:0})!==JSON.stringify(stored&&{...stored,updatedAt:0})&&!await requestConfirm({title:'放弃未保存的原创人物？',message:'已保存的身份不会改变。',confirmText:'放弃修改',variant:'warning'}))return;onBack();};
+    useLocalBackHandler(()=>{void back();return true;},55);
 
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
         <header className='sully-side-bleed story-safe-header shrink-0 border-b border-slate-200'>
             <div className='h-16 px-4 flex items-center gap-3'>
-                <button onClick={onBack} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
+                <button disabled={saving} onClick={()=>void back()} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div><div className='text-[9px] tracking-[.24em] uppercase font-bold text-violet-500'>Mask box</div><h1 className='font-semibold'>面具箱</h1></div>
                 {!locked && <button onClick={() => setDraft(createStoryTheaterMaskDraft())} className='ml-auto h-9 px-3 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center gap-1'><Plus size={14} />原创人物</button>}
             </div>
@@ -81,7 +84,7 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
                 </section>
 
                 {draft && <section className='mt-8 pt-6 border-t border-slate-200'>
-                    <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>Custom mask</div><h2 className='text-lg font-semibold'>{masks.some(mask => mask.id === draft.id) ? '编辑原创人物' : '新建原创人物'}</h2></div>{masks.some(mask => mask.id === draft.id) && <button onClick={async () => { const target = draft; const ok = await requestConfirm({ title: `删除原创人物「${target.name.trim() || '未命名'}」？`, message: '删除后该身份将从面具箱移除，无法恢复（已开始的剧情仍保留既有文本）。', confirmText: '确认删除', variant: 'danger' }); if (!ok) return; await onDelete(target); if (selected.type === 'custom' && selected.id === target.id) onSelect({ type: 'user' }); setDraft(null); }} className='w-9 relative before:absolute before:-inset-0.5 h-9 rounded-full grid place-items-center text-rose-500'><Trash size={17} /></button>}</div>
+                    <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>Custom mask</div><h2 className='text-lg font-semibold'>{masks.some(mask => mask.id === draft.id) ? '编辑原创人物' : '新建原创人物'}</h2></div>{masks.some(mask => mask.id === draft.id) && <button onClick={async () => { const target = draft; const ok = await requestConfirm({ title: `删除原创人物「${target.name.trim() || '未命名'}」？`, message: '删除后该身份将从面具箱移除，无法恢复（已开始的剧情仍保留既有文本）。', confirmText: '确认删除', variant: 'danger' }); if (!ok||lock.current) return;lock.current=true;setSaving(true);try{await onDelete(target);if(selected.type==='custom'&&selected.id===target.id)onSelect({type:'user'});setDraft(null);}catch(error:any){addToast(error?.message||'原创人物删除失败','error');}finally{lock.current=false;setSaving(false);} }} className='w-9 relative before:absolute before:-inset-0.5 h-9 rounded-full grid place-items-center text-rose-500'><Trash size={17} /></button>}</div>
                     <div className='mt-4 grid grid-cols-[72px_1fr] gap-4 items-start'>
                         <button type='button' onClick={avatarPicker.open} disabled={avatarPicker.reading} aria-label='人物头像' className='w-[72px] h-[72px] rounded-full overflow-hidden bg-white border border-slate-200 grid place-items-center'>{draft.avatar ? <TokenImg value={draft.avatar} alt='' className='w-full h-full object-cover' /> : <UserCircle size={36} className='text-slate-300' />}</button>
                         <div className='space-y-3'><input value={draft.name} onChange={event => patch({ name: event.target.value })} placeholder='人物名字' className='w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none' /><input value={draft.description} onChange={event => patch({ description: event.target.value })} placeholder='身份、外貌、与其他人的关系' className='w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-xs outline-none' /></div>

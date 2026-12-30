@@ -1,4 +1,4 @@
-import type { CharacterProfile, VRWorldCharState } from '../../types';
+import type { CharacterProfile, UserProfile, VRWorldCharState } from '../../types';
 import { sarNpcContentEnabled } from './sarNpcPreference';
 
 export const KANATA_TITLE_LIMIT = 12;
@@ -11,6 +11,39 @@ export const kanataTitleActivityPrompt = (title: string | undefined, jsonOutput:
 你可以保留称号，也可以因本次活动的心情或经历，选择修改自己的彼方称号，不需要为了变化而每次都改。最多 ${KANATA_TITLE_LIMIT} 个字，不能修改别人或用户的称号。
 ${jsonOutput ? '想改时，在本次 JSON 的顶层增加 "kanataTitle":"新称号"；不改就省略字段，设为空字符串表示清除。不要在 JSON 外追加标签。' : '想改时，在本次输出末尾额外写 <KANATA_TITLE>新称号</KANATA_TITLE>；不改就省略标签，空标签表示清除。'}
 称号更新由程序保存，正文不必重复播报。`;
+
+/** The visible editor must not overwrite a title changed in another window or a restored save. */
+export async function saveKanataTitle(ownerId:string, userFallback:UserProfile, base:{title:string;revision?:string;seed:number}, title:string, autonomous=false) {
+    const {openDB,idbRequest,idbTransaction}=await import('../db');
+    const {announceWorkbenchCharacter}=await import('../characterCardWorkbenchModel');
+    const {MARKET_RECORD_ID,initializeMarketStore}=await import('./marketStore');
+    const {parseFishingMarket}=await import('./fishingMarket');
+    const isUser=ownerId==='user';
+    await initializeMarketStore();
+    const db=await openDB(),storeName=isUser?'user_profile':'characters';
+    const tx=db.transaction([storeName,'vr_settings'],'readwrite'),done=idbTransaction(tx);
+    void done.catch(()=>{});
+    const store=tx.objectStore(storeName);
+    const change={title:normalizeKanataTitle(title), titleRevision:kanataTitleRevision()};
+    let saved:UserProfile|CharacterProfile;
+    try {
+        const [record,marketRow]=await Promise.all([idbRequest(store.get(isUser?'me':ownerId)),idbRequest(tx.objectStore('vr_settings').get(MARKET_RECORD_ID))]);
+        const market=marketRow?parseFishingMarket(marketRow.raw):null;
+        if(!sarNpcContentEnabled()||!market||market.seed!==base.seed||!market.sarFamiliarity?.unlocks.includes('titles'))throw new Error('称号入口或存档已变化，请重新打开仓库');
+        const current=record||(isUser?userFallback:undefined);
+        if(!current||(autonomous&&!current.vrState?.enabled))throw new Error('角色档案已不存在或退出彼方');
+        if(normalizeKanataTitle(current.vrState?.title)!==base.title||current.vrState?.titleRevision!==base.revision)throw new Error('称号已从其他入口改变，请取消后重新编辑');
+        saved={...current,vrState:{...(current.vrState||(isUser?{enabled:false}:{enabled:false,intervalMinutes:120})),...change}};
+        store.put(isUser?{...saved,id:'me'}:saved);
+        await done;
+    } catch(error) {
+        try{tx.abort();}catch{/* already aborted or committed */}
+        throw error;
+    }
+    if(isUser)window.dispatchEvent(new CustomEvent('kanata-user-title-committed',{detail:saved}));
+    else announceWorkbenchCharacter(ownerId);
+    return change;
+}
 
 /** Optional metadata is removed before the room parser sees its original protocol. */
 export const extractKanataTitle = (raw: string, jsonOutput: boolean): { content: string; title?: string } => {

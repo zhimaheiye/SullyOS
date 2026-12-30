@@ -29,6 +29,7 @@ import { CharacterProfile } from '../types';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
+import { dateSpriteByKey } from '../utils/dateSprites';
 import ApiSlotEditor from './settings/ApiSlotEditor';
 import { pickDialogueApi } from '../utils/characterApi';
 import { dataUrlToBlob, isImageValue, putImageBlob, resolveRefToDataUrl } from '../utils/blobRef';
@@ -166,10 +167,8 @@ const getAvailableEmotions = (char: CharacterProfile): string[] => {
 
 const getSpriteForEmotion = (char: CharacterProfile, emotion: string): string => {
     const sprites = getActiveSprites(char);
-    if (sprites[emotion]) return sprites[emotion];
-    if (sprites['normal']) return sprites['normal'];
     // 没有立绘时返回空串，避免把头像当立绘铺满屏幕（白色头像会导致白字看不清）
-    return '';
+    return dateSpriteByKey(sprites, emotion) || sprites.normal || '';
 };
 
 export const extractJSON = (text: string): any => {

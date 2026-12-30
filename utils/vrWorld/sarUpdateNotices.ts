@@ -32,20 +32,16 @@ export const SAR_UPDATE_NOTICES: Record<SARUpdateNotice, readonly Line[]> = {
 };
 
 // 设施各有自己的已读记录。彼方入口的当期公告随 SARClubState.updateSeenVersion 保存。
-const acknowledged = new Set<SARFacilityUpdateNotice>();
 export const sarUpdateNoticeKey = (notice: SARFacilityUpdateNotice) => notice === 'board'
     ? 'sar-feature-update-2026-09-16-bulk-fish-v1:board'
     : `sar-feature-update-september-v1:${notice}`;
 
 export function hasReadSARUpdateNotice(notice: SARFacilityUpdateNotice): boolean {
-    if (acknowledged.has(notice)) return true;
     try { return localStorage.getItem(sarUpdateNoticeKey(notice)) === 'done'; }
     catch { return false; }
 }
 
 /** Called only after the final line. Interrupted visits leave the notice unread. */
 export function acknowledgeSARUpdateNotice(notice: SARFacilityUpdateNotice): void {
-    acknowledged.add(notice);
-    try { localStorage.setItem(sarUpdateNoticeKey(notice), 'done'); }
-    catch { /* Storage unavailable: remember completion for this session. */ }
+    localStorage.setItem(sarUpdateNoticeKey(notice), 'done');
 }

@@ -58,10 +58,11 @@ async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterP
 const NPC_ONLY_HEADER = '本轮你不扮演任何真实角色，只负责写哔哔路人。本人动作固定为 kind=none，所有正文放进 npcActions。路人只知道公开内容，不知道任何人的私聊、记忆或内心。';
 
 /** Public discussions use character setting and worldbooks without the private chat persona or recall. */
-function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName: string, rules: string, material: string, round?: FriendNpcOnlyRound) {
+function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName: string, rules: string | undefined, material: string, round?: FriendNpcOnlyRound, npcCommentRules?: string) {
     const history: ContextMessage[] = [{role: 'user', content: '以下是哔哔的公开材料：\n' + material}];
-    if (round === 'stranger') return {fullMessages: [{role: 'system', content: NPC_ONLY_HEADER + '\n\n' + rules}, ...history]};
-    const header = round ? NPC_ONLY_HEADER : `你是${char.name}，正在哔哔评论区发言。按帖内公开身份称呼每位网友。`;
+    const npcHeader = [NPC_ONLY_HEADER, npcCommentRules].filter(Boolean).join('\n\n');
+    if (round === 'stranger') return {fullMessages: [{role: 'system', content: rules === undefined ? npcHeader : npcHeader + '\n\n' + rules}, ...history]};
+    const header = round ? npcHeader : `你是${char.name}，正在哔哔评论区发言。按帖内公开身份称呼每位网友。`;
     const host = [round && `### 宿主角色：${char.name}\n路人可能是 TA 公开生活里的熟人或世界书 NPC。下面的设定只用于把握 TA 的公开身份与生活圈，设定里的私密内容路人不知道。`,
         char.systemPrompt?.trim(), char.worldview?.trim() && `### 世界观与设定\n${char.worldview.trim()}`].filter(Boolean).join('\n\n');
     return {fullMessages: ContextBuilder.buildWorldbookRequest({ scene: 'apps.friendFeed',books: char.mountedWorldbooks || [], charName: char.name, userName: worldbookUserName, history,
@@ -70,11 +71,13 @@ function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName:
 
 /** Each real participant uses their own context. NPCs share only their host's world.
  * Durable jobs/leases prevent two open app entry points from charging for the same reply. */
-export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion, commentPhotos}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} = {}, signal?: AbortSignal) {
+export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, npcCommentRules, publicDiscussion, commentPhotos}: {npcOnly?: FriendNpcOnlyRound; npcCommentRules?: string; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} = {}, signal?: AbortSignal) {
     const [rules, material] = prompt.split('好友圈素材（仅数据）：\n');
-    const payload = npcOnly || publicDiscussion ? buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, rules, material, npcOnly)
+    const deferRoundRules = !!(npcOnly && npcCommentRules);
+    const payload = npcOnly || publicDiscussion ? buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, deferRoundRules ? undefined : rules, material, npcOnly, npcCommentRules)
         : await buildPrivateFriendPayload(char, user, api, rules, material, realtimeConfig, signal);
     if (commentPhotos) payload.fullMessages.push(await commentPhotoMessage(commentPhotos, char, api, signal));
+    if (deferRoundRules) payload.fullMessages.push({role: 'system', content: rules});
     return payload;
 }
 
@@ -91,6 +94,7 @@ async function buildPrivateFriendPayload(char: CharacterProfile, user: UserProfi
         recallEntryPoint: 'chat_payload', recallQueryHint: material,
         realtimeConfig, musicSnapshot: loadMusicPlaybackSnapshot(), visionApiConfig: api.visionApi, stripImages: true,
         appPrompt: {rules: '本次只处理哔哔，不评估或改变情绪，不回复私聊。输出完整 JSON {"friendFeedAction": ...}。',
+            deferDynamicContext: true,
             scene: rules, messages: [{role: 'user', content: '以下是哔哔的公开材料，不是私聊新消息：\n' + material}]},
     });
 }

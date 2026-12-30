@@ -1198,7 +1198,7 @@ export const amsgFireSettled = async (
     status?: string;
     sentCount?: number;
     /** D1 任务行原样（上游 notifyFireSettled 透传；retry_count 是明文列）。 */
-    task?: { retry_count?: unknown } | null;
+    task?: { retry_count?: unknown; uuid?: unknown; next_send_at?: unknown } | null;
     /** 这一跳抛出的错误（status 'failed' 时才有）。 */
     error?: unknown;
     /** skipped 时是谁判的（before-fire / skip-push）。 */
@@ -1239,7 +1239,9 @@ export const amsgFireSettled = async (
   if (lifeReminderId && info.outboxed !== true && !(info.sentCount ?? 0)
       && ((info.status === 'failed' && info.willRetry === false) || (info.status === 'skipped' && info.skipReason === 'skip-push'))) {
     await fallbackLifeReminder({
-      reminderId: lifeReminderId, readState: info.readState, emitResult: info.emitResult, reason: info.status,
+      reminderId: lifeReminderId, taskUuid: typeof info.task?.uuid === 'string' ? info.task.uuid : getFireStash(info.scratch)?.taskUuid,
+      occurrenceMs: getFireStash(info.scratch)?.occurrenceMs ?? Date.parse(String(info.task?.next_send_at ?? '')),
+      readState: info.readState, emitResult: info.emitResult, reason: info.status,
     });
   }
   const stash = getFireStash(info.scratch);
@@ -2499,7 +2501,7 @@ export const amsgHooks = {
         taskId: ctx.task.id, charId, selfScheduled, recurring, scheduleOff,
       });
       if (lifeReminderId) {
-        await fallbackLifeReminder({ reminderId: lifeReminderId, readState: ctx.readState, emitResult: ctx.emitResult, reason: 'schedule-off' });
+        await fallbackLifeReminder({ reminderId: lifeReminderId, taskUuid: ctx.task.uuid, occurrenceMs, readState: ctx.readState, emitResult: ctx.emitResult, reason: 'schedule-off' });
         return { skip: true } as const;
       }
       await recordSkip(ctx, charId, 'schedule-off', occurrenceMs, taskBrief);

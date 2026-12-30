@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, DownloadSimple, FloppyDisk, LockSimple, Plus, Trash } from '@phosphor-icons/react';
 import type { StoryTheaterPreset, StoryTheaterPresetDocument, StoryTheaterPresetPrompt } from '../../../types';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
+import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 import {
     applyStoryPresetChoice,
     addStoryPresetGroup,
@@ -107,7 +108,7 @@ const StoryPresetMaker: React.FC<Props> = ({ preset, onBack, onSave, onOpenCopy,
     const [mode, setMode] = useState<'simple' | 'pro'>('simple');
     const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
     const [selectedId, setSelectedId] = useState('');
-    const [saving, setSaving] = useState(false);
+    const [saving, setSaving] = useState(false),[error,setError]=useState('');const lock=useRef(false);
     const [newGroupName, setNewGroupName] = useState('');
     const readOnly = preset.builtIn === true;
     const groups = useMemo(() => getStoryPresetPromptGroups(draft.document), [draft.document]);
@@ -174,11 +175,14 @@ const StoryPresetMaker: React.FC<Props> = ({ preset, onBack, onSave, onOpenCopy,
         if (selectedId === id) setSelectedId('');
     };
     const save = async () => {
-        if (readOnly) { await onOpenCopy(duplicateStoryPreset(draft)); return; }
-        setSaving(true);
-        try { await onSave({ ...draft, name: draft.document.name.trim() || '未命名剧情预设', updatedAt: Date.now() }); }
-        finally { setSaving(false); }
+        if(lock.current)return;lock.current=true;setSaving(true);setError('');
+        try { if(readOnly){await onOpenCopy(duplicateStoryPreset(draft));return;}
+            await onSave({ ...draft, name: draft.document.name.trim() || '未命名剧情预设', updatedAt: Date.now() });
+        }catch(error:any){setError(error?.message||'预设保存失败，输入保留');}
+        finally { lock.current=false;setSaving(false); }
     };
+    const back=async()=>{if(lock.current)return;if(!readOnly&&JSON.stringify(draft.document)!==JSON.stringify(preset.document)&&!await requestConfirm({title:'放弃未保存的预设修改？',message:'已保存的预设不会改变。',confirmText:'放弃修改',variant:'warning'}))return;onBack();};
+    useLocalBackHandler(()=>{void back();return true;},55);
 
     const renderGenerationFields = () => <>
         <div className='mt-5 divide-y divide-slate-200 border-y border-slate-200'>
@@ -229,11 +233,11 @@ const StoryPresetMaker: React.FC<Props> = ({ preset, onBack, onSave, onOpenCopy,
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
         <header className='sully-side-bleed story-safe-header shrink-0 border-b border-slate-200'>
             <div className='h-16 px-4 flex items-center gap-3'>
-                <button onClick={onBack} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
+                <button disabled={saving} onClick={()=>void back()} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div className='min-w-0 flex-1'><div className='text-[9px] uppercase tracking-[.24em] font-bold text-violet-500'>Preset maker</div><div className='font-semibold truncate'>预设制作器</div></div>
                 {readOnly && <span className='hidden sm:inline-flex text-[11px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-bold'>内置只读</span>}
-                <button onClick={() => { void downloadStoryPreset(draft); }} className='w-9 h-9 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center' title='导出糯米机原生预设'><DownloadSimple size={16} /></button>
-                <button onClick={save} className='h-9 px-3 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5'>{readOnly ? <Copy size={14} /> : <FloppyDisk size={14} />}{readOnly ? '复制调整' : saving ? '保存中' : '保存'}</button>
+                <button onClick={() => { void downloadStoryPreset(draft).catch((error:any)=>setError(error?.message||'预设导出失败')); }} className='w-9 h-9 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center' title='导出糯米机原生预设'><DownloadSimple size={16} /></button>
+                <button disabled={saving} onClick={save} className='h-9 px-3 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5'>{readOnly ? <Copy size={14} /> : <FloppyDisk size={14} />}{readOnly ? '复制调整' : saving ? '保存中' : '保存'}</button>
             </div>
             <div className='mx-5 mb-4 grid grid-cols-2 p-1 rounded-xl bg-slate-200'>
                 <button onClick={() => { setMode('simple'); setActiveGroupKey(null); }} className={`py-2 rounded-lg text-xs font-bold ${mode === 'simple' ? 'bg-white shadow-sm text-violet-700' : 'text-slate-500'}`}>默认版</button>
@@ -241,6 +245,7 @@ const StoryPresetMaker: React.FC<Props> = ({ preset, onBack, onSave, onOpenCopy,
             </div>
         </header>
 
+        {error&&<p role='alert' className='px-5 py-2 text-sm text-rose-600'>{error}</p>}
         <main className='story-page-scroll flex-1 overflow-y-auto px-5 py-6 pb-24'>
             <div className='max-w-2xl mx-auto'>
                 {mode === 'simple' ? <>
@@ -260,7 +265,7 @@ const StoryPresetMaker: React.FC<Props> = ({ preset, onBack, onSave, onOpenCopy,
                         return <div key={group.key} className='py-4 flex items-center gap-3'><button onClick={() => { setActiveGroupKey(group.key); setSelectedId(''); }} className='min-w-0 flex-1 text-left'><span className='flex items-center gap-2'><strong className='text-sm'>{group.label}</strong>{group.protected && <LockSimple size={13} className='text-amber-500' />}</span><span className='block mt-1 text-[11px] text-slate-400 truncate'>{group.description}</span><span className='block mt-1 text-[11px] text-violet-500'>{enabled}/{groupPrompts.length} 条启用</span></button>{!readOnly && <span className='flex shrink-0'><button disabled={index === 0} onClick={() => moveGroup(group.key, -1)} className='p-3 text-slate-400 disabled:opacity-20'><ArrowUp size={15} /></button><button disabled={index === groups.length - 1} onClick={() => moveGroup(group.key, 1)} className='p-3 text-slate-400 disabled:opacity-20'><ArrowDown size={15} /></button></span>}</div>;
                     })}<button onClick={() => setActiveGroupKey('__generation__')} className='w-full py-5 text-left'><strong className='text-sm'>续写参数</strong><span className='block mt-1 text-[11px] text-slate-400'>Temperature、Top P、惩罚项与最大输出</span></button></div>
                     {!readOnly && <section className='pt-6 border-t border-slate-200 grid gap-3 sm:grid-cols-2'><label><span className='text-xs font-bold text-slate-500'>预设名称</span><input value={draft.document.name} onChange={event => patchDocument({ name: event.target.value })} className='mt-1 w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm' /></label><label><span className='text-xs font-bold text-slate-500'>说明</span><input value={draft.document.description || ''} onChange={event => patchDocument({ description: event.target.value })} className='mt-1 w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm' /></label></section>}
-                    {!readOnly && onDelete && <button onClick={async () => { const ok = await requestConfirm({ title: `删除预设「${draft.document.name || '未命名'}」？`, message: '删除后该预设将从列表移除，无法恢复。', confirmText: '确认删除', variant: 'danger' }); if (ok) await onDelete(draft); }} className='mt-8 w-full py-3 text-xs font-bold text-rose-700'>删除此预设</button>}
+                    {!readOnly && onDelete && <button onClick={async () => { const ok = await requestConfirm({ title: `删除预设「${draft.document.name || '未命名'}」？`, message: '删除后该预设将从列表移除，无法恢复。', confirmText: '确认删除', variant: 'danger' }); if (ok&&!lock.current){lock.current=true;setSaving(true);try{await onDelete(draft);}catch(error:any){setError(error?.message||'预设删除失败');}finally{lock.current=false;setSaving(false);}} }} className='mt-8 w-full py-3 text-xs font-bold text-rose-700'>删除此预设</button>}
                 </>}
             </div>
         </main>

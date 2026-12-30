@@ -47,6 +47,7 @@ import { HydrationPanel, SleepPanel } from './HydrationSleepSection';
 import { AppleHealthCard, useAppleHealth } from './AppleHealthSection';
 import BandScreenshotImportSheet from './BandScreenshotImportSheet';
 import LifeReminderField from './LifeReminderField';
+import { LIFE_REMINDER_INPUTS_CHANGED } from '../../utils/lifeReminderEvents';
 import { AddCustomTabModal, CustomTrackerSheet } from './CustomTrackersPanel';
 import {
     BotanicalSprig,
@@ -198,7 +199,7 @@ const DieCutBinderTab: React.FC<{
 
 export interface LifeRecordPanelProps {
     todoLaunch?: number;
-    launchModule?: 'overview' | LifeRecordModule | null;
+    launchModule?: { module: 'overview' | LifeRecordModule } | null;
     externalBandTrigger?: number;
     onFutureDayChange?: (future: boolean) => void;
     onHiddenCountChange?: (count: number, openRestore: () => void) => void;
@@ -249,24 +250,29 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     }, [todoLaunch]);
 
     useEffect(() => {
-        if (launchModule) {
-            if (launchModule === 'todo') setShortcutTodo(true);
-            if (launchModule === 'custom') {
-                const first = settings?.customTrackers?.[0];
-                if (first) setTab(`custom:${first.id}`);
-                else setShowAddCustomModal(true);
-            } else {
-                setTab(launchModule);
-            }
-        }
-    }, [launchModule]);
-
-    useEffect(() => {
         if (externalBandTrigger) setShowBandSheet(true);
     }, [externalBandTrigger]);
 
     const today = useLocalDateKey();
     const [recordDate, setRecordDate] = useState(today);
+    const handledLaunch = useRef<LifeRecordPanelProps['launchModule']>(null);
+    useEffect(() => {
+        if (!loaded || !launchModule || handledLaunch.current === launchModule) return;
+        handledLaunch.current = launchModule;
+        const module = launchModule.module;
+        if (module === 'todo') setShortcutTodo(true);
+        if (module === 'custom') {
+            const first = settings?.customTrackers?.[0];
+            if (first) setTab(`custom:${first.id}`);
+            else setShowAddCustomModal(true);
+        } else if (module !== 'overview' && module !== 'todo' && settings?.hiddenModules?.includes(module)) {
+            setTab('overview');
+            addToast('该便签已收起，可在右上角恢复', 'info');
+        } else {
+            setTab(module);
+        }
+        if (module === 'water' || module === 'med') setRecordDate(today);
+    }, [loaded, launchModule, settings, today, addToast]);
     const recordDateLabel = recordDate === today
         ? '今日'
         : recordDate === lifeAddDays(today, -1)
@@ -289,6 +295,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         if (outcome === 'done') void readRecords().catch(error => console.warn('[life-record] 餐食刷新失败', error));
     } });
     const loadDiary = () => {
+        setLoaded(false);
         setLoadFailed(false);
         void Promise.all([readRecords(), readPlans(), readTransactions(), readTasks(), readRoutines(),
             DB.getLifeRecordSettings().then(setSettings)]).then(() => setLoaded(true)).catch(() => {
@@ -298,11 +305,31 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     useEffect(() => {
         loadDiary();
         const onTasksChanged = () => { void readTasks().catch(() => addToast('待办读取失败', 'error')); };
+        let revision = 0, timer: ReturnType<typeof setTimeout> | undefined;
+        const onReminderInputs = () => {
+            const current = ++revision;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                void Promise.all([DB.getAllLifeRecords(), DB.getAllMedPlans(), DB.getLifeRecordSettings()]).then(([rows, medPlans, latestSettings]) => {
+                    if (revision !== current) return;
+                    setRecords(prior => [...prior.filter(row => row.module !== 'med' && row.module !== 'water'),
+                        ...rows.filter(row => row.module === 'med' || row.module === 'water')].sort((a,b) => b.timestamp - a.timestamp));
+                    setPlans(medPlans.sort((a,b) => a.time.localeCompare(b.time)));
+                    setSettings(latestSettings);
+                }).catch(() => { if (revision === current) addToast('药盒或饮水记录刷新失败，请重新打开核对', 'error'); });
+            }, 100);
+        };
         window.addEventListener('time-contract-changed', onTasksChanged);
-        return () => window.removeEventListener('time-contract-changed', onTasksChanged);
+        window.addEventListener(LIFE_REMINDER_INPUTS_CHANGED, onReminderInputs);
+        return () => {
+            revision++;
+            clearTimeout(timer);
+            window.removeEventListener('time-contract-changed', onTasksChanged);
+            window.removeEventListener(LIFE_REMINDER_INPUTS_CHANGED, onReminderInputs);
+        };
     }, []);
 
-    const saveSettings = async (patch: Partial<LifeRecordSettings>, mutated = true) => {
+    const saveSettings = async (patch: Partial<LifeRecordSettings> | ((current: LifeRecordSettings | null) => Partial<LifeRecordSettings>), mutated = true) => {
         const next = await DB.patchLifeRecordSettings(patch);
         setSettings(next);
         if (mutated) dirty();
@@ -315,7 +342,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     useEffect(() => {
         if (!onThemeSync) return;
         onThemeSync(currentTheme, (nextTheme: LifeRecordThemeId) => {
-            void saveSettings({ uiTheme: nextTheme }, false);
+            void saveSettings({ uiTheme: nextTheme }, false).catch(() => addToast('配色未保存，请重试', 'error'));
         });
     }, [currentTheme, settings, onThemeSync]);
 
@@ -349,16 +376,19 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const activeCharCount = useMemo(() => characters.filter(isLifeRecordOn).length, [characters]);
 
     const confirmHide = async (m: BuiltinModule) => {
-        const next = Array.from(new Set([...(settings?.hiddenModules || []), m]));
-        if (m === 'todo') setShortcutTodo(false);
-        await saveSettings({ hiddenModules: next });
-        setHideCandidate(null);
-        addToast(m === 'todo' ? '已收起待办便签' : '已收起该便签，不再向任何角色注入', 'success');
+        try {
+            await saveSettings(current => ({ hiddenModules: [...new Set([...(current?.hiddenModules || []), m])] }));
+            if (m === 'todo') setShortcutTodo(false);
+            setHideCandidate(null);
+            addToast(m === 'todo' ? '已收起待办便签' : '已收起该便签，不再向任何角色注入', 'success');
+        } catch { addToast('收起便签失败，请重试', 'error'); }
     };
 
     const restoreModule = async (m: BuiltinModule) => {
-        await saveSettings({ hiddenModules: (settings?.hiddenModules || []).filter(x => x !== m) });
-        addToast(`已恢复「${MODULE_META[m].cn}」便签`, 'success');
+        try {
+            await saveSettings(current => ({ hiddenModules: (current?.hiddenModules || []).filter(x => x !== m) }));
+            addToast(`已恢复「${MODULE_META[m].cn}」便签`, 'success');
+        } catch { addToast('恢复便签失败，请重试', 'error'); }
     };
 
     const effectiveRecords = useMemo(() => records.filter(r => r.reviewStatus !== 'rejected'), [records]);
@@ -379,11 +409,38 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         await DB.saveLifeRecord(rec);
         // 服药不进使用统计：打卡、药盒计划和用药提醒都不上报，见 docs/analytics.md
         if (module !== 'med') trackDiaryEvent('记录生活条目', { module });
-        setRecords(current => [rec, ...current]);
+        setRecords(current => [rec, ...current.filter(row => row.id !== rec.id)]);
         dirty();
         return rec;
     };
 
+    const recordWriteBusy = useRef(false);
+    const addDrink = async (ml: number, drinkType?: string) => {
+        if (recordWriteBusy.current) throw new Error('上一条记录正在保存');
+        recordWriteBusy.current = true;
+        try {
+            await addUserRecord('water', 'drink', { amountMl: ml, ...(drinkType ? { drinkType } : {}) }, { date: recordDate });
+            addToast(`+${ml}ml 已记入饮水`, 'success');
+        } catch (error) { addToast('饮水记录未保存，请重试', 'error'); throw error; }
+        finally { recordWriteBusy.current = false; }
+    };
+    const addSleep = async (kind: string, payload: Record<string, any>) => {
+        if (recordWriteBusy.current) throw new Error('上一条记录正在保存');
+        recordWriteBusy.current = true;
+        try {
+            if (kind === 'early_bed') {
+                const existing = await DB.getAllLifeRecords();
+                if (existing.some(r => r.module === 'sleep' && r.date === recordDate && r.kind === 'early_bed' && r.reviewStatus !== 'rejected')) {
+                    setRecords(existing.sort((a,b) => b.timestamp - a.timestamp));
+                    addToast('当天已经签过晚安卡', 'info');
+                    return;
+                }
+            }
+            await addUserRecord('sleep', kind, payload, { date: recordDate });
+            addToast('睡眠记录已保存', 'success');
+        } catch (error) { addToast('睡眠记录未保存，请重试', 'error'); throw error; }
+        finally { recordWriteBusy.current = false; }
+    };
     const [editing, setEditing] = useState<LifeRecord | BankTransaction | null>(null);
     const saveEdit = async (next: LifeRecord | BankTransaction, second?: LifeRecord) => {
         if (!editing) return;
@@ -429,7 +486,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         });
         if (!confirmed) return;
         if (rec.bankTxId) await DB.deleteTransaction(rec.bankTxId).catch(() => {});
-        await DB.deleteLifeRecord(rec.id);
+        try { await DB.deleteLifeRecord(rec.id, rec.module === 'med' || rec.module === 'water' || rec.module === 'sleep' ? rec : undefined); }
+        catch { addToast('记录未删除，可能已在别处修改，请重新核对', 'error'); await readRecords().catch(() => {}); return; }
         if (rec.photoRef) await deleteBlobRefIfUnreferenced(rec.photoRef).catch(() => {});
         setRecords(current => current.filter(r => r.id !== rec.id));
         if (rec.bankTxId) await readTransactions();
@@ -622,7 +680,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     useEffect(() => {
         const previous = previousToday.current;
         previousToday.current = today;
-        if (recordDate === previous && (tab === 'med' || tab === 'overview')) setRecordDate(today);
+        if (recordDate === previous && (tab === 'med' || tab === 'overview' || tab === 'water' || tab === 'sleep')) setRecordDate(today);
     }, [today, recordDate, tab]);
 
     const { entries: medEntries, otherRecords: otherMeds } = useMemo(
@@ -636,33 +694,44 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         return [...longTerm, ...courses].map(plan => ({ plan, next: nextDates.get(plan.id) }));
     }, [plans, medEntries]);
 
+    const medCheckinBusy = useRef(new Set<string>());
     const handleTogglePlanTaken = async (p: MedPlan, taken?: LifeRecord) => {
-        if (taken) {
-            await removeRecord(taken);
-        } else {
-            await addUserRecord('med', 'taken', { name: p.name, planId: p.id, time: p.time, dosage: p.dosage }, { date: recordDate });
-            addToast(recordDate === today ? `已打卡：${p.name}` : `已补记：${fmtCN(recordDate)} ${p.name}`, 'success');
-        }
+        const date = recordDate;
+        const key = p.id + ':' + date;
+        if (medCheckinBusy.current.has(key)) return;
+        medCheckinBusy.current.add(key);
+        try {
+            if (taken) await removeRecord(taken);
+            else {
+                const rec = await DB.addMedPlanCheckin(p, date, newId('life'));
+                setRecords(current => [rec, ...current.filter(row => row.id !== rec.id)]);
+                dirty();
+                addToast(date === today ? `已打卡：${p.name}` : `已补记：${fmtCN(date)} ${p.name}`, 'success');
+            }
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : '打卡未保存，请重试', 'error');
+            await Promise.all([readRecords(), readPlans()]).catch(() => {});
+        } finally { medCheckinBusy.current.delete(key); }
     };
 
     const writeMedPlan = async (write: () => Promise<void>) => {
-        try {
-            await write();
-            dirty();
-            await readPlans();
-            return true;
-        } catch (error) {
+        try { await write(); }
+        catch (error) {
             console.warn('[life-record] 药盒计划未能更新', error);
             addToast('药盒计划未能更新，请重新打开核对', 'error');
+            await readPlans().catch(() => {});
             return false;
         }
+        dirty();
+        await readPlans().catch(() => addToast('计划已保存，但列表刷新失败，请重新打开核对', 'info'));
+        return true;
     };
 
     /** 只传改了的字段：列表和编辑表单能同时开着，整条写回会盖掉另一处刚改的内容。 */
-    const updateMedPlan = (id: string, patch: Partial<Omit<MedPlan, 'id'>>) => writeMedPlan(() => DB.updateMedPlan(id, patch));
+    const updateMedPlan = (id: string, patch: Partial<Omit<MedPlan, 'id'>>, expected?: Partial<MedPlan>) => writeMedPlan(() => DB.updateMedPlan(id, patch, expected));
 
-    const [editingPlan, setEditingPlan] = useState<Pick<MedPlan, 'id' | 'name'>>();
-    const planForm = useRef<HTMLDivElement>(null);
+    const [editingPlan, setEditingPlan] = useState<MedPlan>();
+    const planForm = useRef<HTMLFieldSetElement>(null);
     const loadPlan = (plan?: MedPlan) => {
         setEditingPlan(plan);
         setPlanName(plan?.name || '');
@@ -677,12 +746,19 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     };
 
     // 顺延在列表和编辑表单里各有一个勾选框，在列表里改了，正在编辑的这一项跟着变
-    const changeCarryForward = (id: string, carryForward: boolean) => {
-        if (editingPlan?.id === id) setPlanCarryForward(carryForward);
-        return updateMedPlan(id, { carryForward });
+    const changeCarryForward = async (plan: MedPlan, carryForward: boolean) => {
+        const saved = await updateMedPlan(plan.id, { carryForward }, { carryForward: plan.carryForward });
+        if (saved && editingPlan?.id === plan.id) {
+            setPlanCarryForward(carryForward);
+            setEditingPlan(current => current?.id === plan.id ? { ...current, carryForward } : current);
+        }
+        return saved;
     };
 
+    const planSaveBusy = useRef(false);
+    const [planSaving, setPlanSaving] = useState(false);
     const handleAddPlan = async () => {
+        if (planSaveBusy.current) return;
         if (!planTime || !planStart || (planKind === 'course' && !planEnd)) { addToast('请补全计划日期和时间', 'error'); return; }
         if (!planName.trim()) { addToast('请先填写药名或保健品名', 'error'); return; }
         if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期需不早于起始日期', 'error'); return; }
@@ -696,11 +772,16 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             startDate: planKind === 'course' || editingPlan ? planStart : today,
             endDate: planKind === 'course' ? planEnd : undefined,
         };
-        const saved = await (editingPlan ? updateMedPlan(editingPlan.id, fields)
-            : writeMedPlan(() => DB.saveMedPlan({ id: newId('med'), enabled: true, createdAt: Date.now(), ...fields })));
-        if (!saved) return;
-        loadPlan();
-        addToast(editingPlan ? '已更新计划，历史打卡保留' : '已放入药盒，将按频率出现在待服清单', 'success');
+        planSaveBusy.current = true;
+        setPlanSaving(true);
+        try {
+            const expected = editingPlan ? Object.fromEntries(Object.keys(fields).map(key => [key, editingPlan[key as keyof MedPlan]])) as Partial<MedPlan> : undefined;
+            const saved = await (editingPlan ? updateMedPlan(editingPlan.id, fields, expected)
+                : writeMedPlan(() => DB.saveMedPlan({ id: newId('med'), enabled: true, createdAt: Date.now(), ...fields })));
+            if (!saved) return;
+            loadPlan();
+            addToast(editingPlan ? '已更新计划，历史打卡保留' : '已放入药盒，将按频率出现在待服清单', 'success');
+        } finally { planSaveBusy.current = false; setPlanSaving(false); }
     };
 
     // ─── 记账 ───
@@ -1212,10 +1293,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={async () => {
-                                                await addUserRecord('water', 'drink', { amountMl: 200, drinkType: '温水' }, { date: recordDate });
-                                                addToast('+200ml 饮水已打卡', 'success');
-                                            }}
+                                            onClick={() => void addDrink(200, '温水').catch(() => {})}
                                             className="px-4 py-2 text-xs font-bold lf-btn-primary"
                                         >
                                             +200ml 喝一杯
@@ -1390,10 +1468,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={async () => {
-                                            await addUserRecord('water', 'drink', { amountMl: 200, drinkType: '温水' }, { date: recordDate });
-                                            addToast('+200ml 饮水已打卡', 'success');
-                                        }}
+                                        onClick={() => void addDrink(200, '温水').catch(() => {})}
                                         className="shrink-0 px-3 py-2 text-xs lf-btn-primary"
                                     >
                                         +200ml
@@ -1782,10 +1857,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                             records={dayWater}
                             settings={settings}
                             onSaveSettings={saveSettings}
-                            onAddDrink={async (ml, drinkType) => {
-                                await addUserRecord('water', 'drink', { amountMl: ml, ...(drinkType ? { drinkType } : {}) }, { date: recordDate });
-                                addToast(`+${ml}ml 已记入饮水`, 'success');
-                            }}
+                            onAddDrink={addDrink}
                             onEditRecord={setEditing}
                             onDeleteRecord={removeRecord}
                         />
@@ -1799,10 +1871,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                             records={daySleep}
                             settings={settings}
                             onSaveSettings={saveSettings}
-                            onAddSleep={async (kind, payload) => {
-                                await addUserRecord('sleep', kind, payload, { date: recordDate });
-                                addToast('睡眠记录已保存', 'success');
-                            }}
+                            onAddSleep={addSleep}
                             onEditRecord={setEditing}
                             onDeleteRecord={removeRecord}
                             onOpenBandImport={() => setShowBandSheet(true)}
@@ -1978,11 +2047,12 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                 {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · ${fmtMD(p.startDate || '')}~${fmtMD(p.endDate)}` : ''}
                                             </span>
                                         </span>
-                                        <button type="button" onClick={() => loadPlan(p)} aria-label={`编辑${p.name}计划`}
+                                        <button type="button" disabled={planSaving} onClick={() => loadPlan(p)} aria-label={`编辑${p.name}计划`}
                                             className="py-2" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                         <button
                                             type="button"
-                                            onClick={() => void updateMedPlan(p.id, { enabled: !p.enabled })}
+                                            onClick={() => void updateMedPlan(p.id, { enabled: !p.enabled }, { enabled: p.enabled })}
+                                            aria-label={p.enabled ? `停用${p.name}计划` : `启用${p.name}计划`}
                                             className="relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] text-xs px-2.5 py-0.5 lf-btn-brass shrink-0"
                                         >
                                             {p.enabled ? '启用' : '停用'}
@@ -1997,9 +2067,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     variant: 'danger',
                                                 });
                                                 if (!confirmed) return;
-                                                await DB.deleteMedPlan(p.id);
-                                                if (editingPlan?.id === p.id) loadPlan();
-                                                await readPlans(); dirty();
+                                                const saved = await writeMedPlan(() => DB.deleteMedPlan(p.id, p));
+                                                if (saved && editingPlan?.id === p.id) loadPlan();
                                             }}
                                             className="relative before:absolute before:-top-3 before:-bottom-2 before:-left-2 before:-right-3 before:content-[''] px-1 opacity-80 hover:opacity-100 shrink-0"
                                             style={{ color: 'var(--lf-muted)' }}
@@ -2010,17 +2079,19 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             <input type="checkbox" className="shrink-0 accent-[var(--lf-crimson)]"
                                                 aria-label={`${p.name} ${p.time} 未打卡顺延`}
                                                 checked={p.carryForward === true}
-                                                onChange={e => void changeCarryForward(p.id, e.target.checked)} />
+                                                onChange={e => void changeCarryForward(p, e.target.checked)} />
                                             未打卡顺延
                                             {p.carryForward === true && next && next > recordDate &&
                                                 <span className="ml-auto tabular-nums">下次 {fmtMD(next)}</span>}
                                         </label>
-                                        {p.enabled && <LifeReminderField type="med" idTail={`med:${p.id}`} label={`${p.name} ${p.time} 用药提醒`}
-                                            value={p.reminder} onChange={reminder => updateMedPlan(p.id, { reminder })} />}
+                                        {p.enabled && (p.planKind === 'course' && p.endDate && p.endDate < today
+                                            ? <p className="w-full" style={{ color: 'var(--lf-muted)' }}>疗程已结束，不再排提醒</p>
+                                            : <LifeReminderField type="med" idTail={`med:${p.id}`} label={`${p.name} ${p.time} 用药提醒`}
+                                                value={p.reminder} onChange={reminder => writeMedPlan(() => DB.updateMedPlan(p.id, { reminder }, { enabled: true, reminder: p.reminder }))} />)}
                                     </div>
                                 ))}
 
-                                <div className="space-y-2.5 pt-1" ref={planForm}>
+                                <fieldset className="space-y-2.5 pt-1 min-w-0" ref={planForm} disabled={planSaving}>
                                     {editingPlan && <div className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>编辑计划 · {editingPlan.name}</div>}
                                     <div className="flex gap-1.5">
                                         {([['longterm', '长期常服'], ['course', '短期疗程']] as const).map(([k, label]) => (
@@ -2076,10 +2147,10 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             onClick={handleAddPlan}
                                             className="px-5 py-2 text-xs font-bold lf-btn-primary"
                                         >
-                                            {editingPlan ? '保存计划' : '放进药盒'}
+                                            {planSaving ? '保存中…' : editingPlan ? '保存计划' : '放进药盒'}
                                         </button>
                                     </div>
-                                </div>
+                                </fieldset>
                             </OrnateFanCard>
                         </div>
                     )}

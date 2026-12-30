@@ -1,3 +1,5 @@
+import { MARKET_RECORD_ID, usesMarketDatabase } from '../marketStore';
+import { parseFishingMarket } from '../fishingMarket';
 import { familiarityCast } from './dialogueText';
 import { keepDialogueGuest } from '../sarDialogueStaging';
 import { addCatchToState, FISH_CATALOG, marketHash, marketRandom, mutateFishingMarket, readFishingMarketState, simulatedFishingWeather, type FishingMarketState, type FishingWeatherKind } from '../fishingMarket';
@@ -130,14 +132,20 @@ const grant = (market: FishingMarketState, npc: FamiliarityNpc, cursor: Familiar
     }
     return market;
 };
-export const advanceFamiliarity = async (npc: FamiliarityNpc, expected: Pick<FamiliarityCursor,'runId'|'revision'>, options: {choice?:number;draft?:Record<string,unknown>;now?:number;storage?:SARStorage} = {}) => {
+export const advanceFamiliarity = async (npc: FamiliarityNpc, expected: Pick<FamiliarityCursor,'runId'|'revision'>, options: {choice?:number;draft?:Record<string,unknown>;now?:number;storage?:SARStorage;strict?:boolean;expectedSeed?:number} = {}) => {
     const now=options.now??Date.now();
     return mutateFishingMarket(current => {
-        if (!sarNpcContentEnabled(options.storage)) return current;
+        if (!sarNpcContentEnabled(options.storage)) {
+            if(options.strict)throw new Error('常驻 NPC 已关闭，进度已保留');
+            return current;
+        }
         let next=prepare(current); const state=next.sarFamiliarity!,p=state.npcs[npc],cursor=p.pending;
-        if (!cursor || cursor.runId!==expected.runId || cursor.revision!==expected.revision) return next;
+        if (!cursor || cursor.runId!==expected.runId || cursor.revision!==expected.revision || (options.expectedSeed!==undefined&&options.expectedSeed!==current.seed)) {
+            if(options.strict)throw new Error('其他窗口或恢复存档已改变这段对话，请重新打开');
+            return current;
+        }
         const scene=familiarityScene(cursor.sceneId),node=scene?.nodes[cursor.nodeId];
-        if (!scene || !node) throw new Error('这段对话暂时无法继续，进度已保留');
+        if (!scene || scene.npc!==npc || !node || cursor.line>=Math.max(1,node.lines.length)) throw new Error('这段对话暂时无法继续，进度已保留');
         if (!(scene.requires || []).every(id => p.completed[id])) throw new Error('先经历前一段故事，再来看看吧');
         cursor.guestPresent=keepDialogueGuest(scene.nodes,cursor.nodeId,cursor.line,npc,cursor.guestPresent??!!cursor.cast?.[npc==='caian'?'aiven':'caian']);
         const spoken=node.lines[cursor.line];
@@ -171,9 +179,12 @@ export const advanceFamiliarity = async (npc: FamiliarityNpc, expected: Pick<Fam
     },options.storage||localStorage);
 };
 /** A draft save doesn't advance the narrative cursor or award anything. */
-export const saveFamiliarityDraft = (npc:FamiliarityNpc, expected:Pick<FamiliarityCursor,'runId'|'revision'>, draft:Record<string,unknown>, storage:SARStorage=localStorage) => mutateFishingMarket(current=>{
-    const next=prepare(current),c=next.sarFamiliarity!.npcs[npc].pending;
-    if(c?.runId===expected.runId&&c.revision===expected.revision)c.drafts[c.nodeId]=structuredClone(draft);
+export const saveFamiliarityDraft = (npc:FamiliarityNpc, expected:Pick<FamiliarityCursor,'runId'|'revision'>, draft:Record<string,unknown>, storage:SARStorage=localStorage, expectedSeed?:number) => mutateFishingMarket(current=>{
+    if(!sarNpcContentEnabled(storage) || (expectedSeed!==undefined&&current.seed!==expectedSeed)) return current;
+    const c=current.sarFamiliarity?.npcs[npc].pending;
+    if(c?.runId!==expected.runId||c.revision!==expected.revision)return current;
+    const next=prepare(current);
+    next.sarFamiliarity!.npcs[npc].pending!.drafts[c.nodeId]=structuredClone(draft);
     return next;
 },storage);
 export const familiarityGreeting = (npc:FamiliarityNpc,market:FishingMarketState,now=Date.now(),weather?:FishingWeatherKind) => {
@@ -191,12 +202,24 @@ export const familiarityGreeting = (npc:FamiliarityNpc,market:FishingMarketState
 /** Outbox retries after a crash; DB's delivery key makes the local Easter-egg message idempotent. */
 export const deliverFamiliarityMessages = async (storage:SARStorage=localStorage) => {
     if (!sarNpcContentEnabled(storage)) return;
-    const pending=readFishingMarketState(storage).sarFamiliarity?.outbox.filter(o=>!o.delivered)||[];
+    const initial=readFishingMarketState(storage),pending=initial.sarFamiliarity?.outbox.filter(o=>!o.delivered)||[];
     if(!pending.length)return;
-    const {DB}=await import('../../db');
+    const {DB,idbRequest}=await import('../../db');
+    const matches=(market:FishingMarketState,item:typeof pending[number])=>market.seed===initial.seed&&market.sarFamiliarity?.outbox.some(o=>o.id===item.id&&o.charId===item.charId&&o.text===item.text&&o.at===item.at);
     for(const item of pending){
         if (!sarNpcContentEnabled(storage)) return;
-        await DB.saveMessageOnce(item.id,{charId:item.charId,role:'assistant',type:'text',content:`【SAR 回忆】\n${item.text}`,timestamp:item.at,metadata:{isSystem:true,sarFamiliarity:true}});
-        await mutateFishingMarket(current=>{const next=prepare(current);const saved=next.sarFamiliarity!.outbox.find(o=>o.id===item.id);if(saved)saved.delivered=true;return next;},storage);
+        if(!await DB.getCharacter(item.charId))continue; // deleted role: keep receipt, never send to another role
+        if(!matches(readFishingMarketState(storage),item))continue;
+        await DB.saveMessageOnce(item.id,{charId:item.charId,role:'assistant',type:'text',content:`【SAR 回忆】\n${item.text}`,timestamp:item.at,metadata:{isSystem:true,sarFamiliarity:true}},()=>{
+            if(!sarNpcContentEnabled(storage))throw new Error('常驻 NPC 已关闭，彩蛋保留待投递');
+        },usesMarketDatabase(storage)?{stores:['vr_settings','characters'],check:async tx=>{
+            const [row,character]=await Promise.all([idbRequest(tx.objectStore('vr_settings').get(MARKET_RECORD_ID)),idbRequest(tx.objectStore('characters').get(item.charId))]);
+            if(!character||!row||!matches(parseFishingMarket(row.raw),item))throw new Error('彩蛋来源或角色已变化，暂未投递');
+        }}:undefined);
+        await mutateFishingMarket(current=>{
+            if(!matches(current,item))return current;
+            const next=prepare(current);
+            const saved=next.sarFamiliarity!.outbox.find(o=>o.id===item.id);if(saved)saved.delivered=true;return next;
+        },storage);
     }
 };

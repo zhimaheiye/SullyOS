@@ -10,8 +10,8 @@ import { drawTackle } from './fishingTackle';
 const SIMPLE_MODE_KEY='vr_fishing_simple_mode';
 export const FishingGame: React.FC<{
     weather: FishingWeather; onCast: () => FishingCatch; onCaught: (caught: FishingCatch) => Promise<void>; onOpenCollection?:()=>void;
-    catalog?: React.ReactNode;
-}> = ({ weather, onCast, onCaught, onOpenCollection, catalog }) => {
+    catalog?: React.ReactNode; disabled?:boolean; leaveRef?:React.MutableRefObject<(()=>boolean)|null>;
+}> = ({ weather, onCast, onCaught, onOpenCollection, catalog, disabled=false, leaveRef }) => {
     const WeatherIcon = fishingWeatherIcons[weather.kind];
     const canvas=useRef<HTMLCanvasElement>(null),frame=useRef(createFishingGame()),pending=useRef<FishingCatch|null>(null);
     // A cast resets the game clock. Keep the lake and the sky moving on their own time.
@@ -20,7 +20,7 @@ export const FishingGame: React.FC<{
     const seconds = useRef(0);
     const [reducedMotion]=useState(()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const callback=useRef(onCaught);callback.current=onCaught;
-    const notified=useRef(false),savingRef=useRef(false),manualClock=useRef(false);
+    const notified=useRef(false),savingRef=useRef(false),manualClock=useRef(false),failed=useRef(false);
     const [phase,setPhase]=useState<FishingPhase>('idle');
     const [simple,setSimple]=useState(()=>{try{return localStorage.getItem(SIMPLE_MODE_KEY)==='true';}catch{return false;}});
     const simpleRef=useRef(simple);simpleRef.current=simple;
@@ -28,9 +28,9 @@ export const FishingGame: React.FC<{
     const [saving,setSaving]=useState(false),[error,setError]=useState('');
     const deliver=useCallback(async()=>{
         if(!pending.current||notified.current||savingRef.current)return;
-        notified.current=true;savingRef.current=true;setSaving(true);setError('');
+        notified.current=true;savingRef.current=true;failed.current=false;setSaving(true);setError('');
         try{await callback.current(pending.current);}
-        catch(e){setError(e instanceof Error?e.message:'存档失败，请重试收鱼');}
+        catch(e){failed.current=true;setError(e instanceof Error?e.message:'存档失败，请重试收鱼');}
         finally{savingRef.current=false;setSaving(false);}
     },[]);
     const draw = useCallback(() => {
@@ -113,13 +113,15 @@ export const FishingGame: React.FC<{
         return()=>{if(target.render_game_to_text===render)delete target.render_game_to_text;if(target.advanceTime===step)delete target.advanceTime;};
     },[advance,weather,simple,saving,error,phase]);
     const cast=(aim?:{x:number;y:number})=>{
-        if(savingRef.current||frame.current.phase==='waiting'||frame.current.phase==='hooked'||(error&&pending.current))return;
+        if(disabled||savingRef.current||frame.current.phase==='waiting'||frame.current.phase==='hooked'||(error&&pending.current))return;
         setError('');notified.current=false;
         try{pending.current=onCast();}catch(e){pending.current=null;setError(e instanceof Error?e.message:'没能抛竿，请再试一次');return;}
         frame.current=simple?castSimpleFishingGame(frame.current,Math.random(),aim):{...createFishingGame(speciesById(pending.current.speciesId)?.difficulty),phase:'waiting'};
         setPhase(frame.current.phase);canvas.current?.focus();draw();
     };
     const active=phase==='waiting'||phase==='hooked';
+    const mayLeave=()=>{if(savingRef.current)return false;if(failed.current&&pending.current)return window.confirm('这尾鱼还没有保存。放弃本次鱼获并离开？');if(frame.current.phase==='waiting'||frame.current.phase==='hooked')return window.confirm('收竿并离开当前水域？');return true;};
+    useEffect(()=>{if(leaveRef)leaveRef.current=mayLeave;return()=>{if(leaveRef)leaveRef.current=null;};});
     const switchMode=(value:boolean)=>{if(active||savingRef.current||error)return;setSimple(value);simpleRef.current=value;frame.current=value?createSimpleFishingGame():createFishingGame();setPhase('idle');pending.current=null;try{localStorage.setItem(SIMPLE_MODE_KEY,String(value));}catch{}draw();};
     const release=()=>{frame.current.held=false;};
     return <section className="fishing-game" data-simple={simple} onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}>
@@ -149,11 +151,11 @@ export const FishingGame: React.FC<{
             {phase==='escaped'&&<div className="fishing-water-status" role="status">{simple?'空军了，鱼影溜走了':'鱼影游远了'}</div>}
             {saving&&<div className="fishing-water-status" role="status">收进水箱…</div>}
         </div>
-        {error&&<div className="fishing-error" role="alert">{error}{pending.current&&<button type="button" className="fish-action" disabled={saving} onClick={()=>{notified.current=false;void deliver();}}>重试收鱼</button>}</div>}
+        {error&&<div className="fishing-error" role="alert">{error}{pending.current&&<><button type="button" className="fish-action" disabled={disabled||saving} onClick={()=>{notified.current=false;void deliver();}}>重试收鱼</button><button type="button" className="fish-action" disabled={saving} onClick={()=>{if(window.confirm('放弃未保存的这尾鱼？')){failed.current=false;pending.current=null;frame.current=simple?createSimpleFishingGame():createFishingGame();setPhase('idle');setError('');draw();}}}>放弃这尾鱼</button></>}</div>}
         <div className="fishing-deck">
             {catalog}
             <div className="fishing-game-controls">
-                <button type="button" className="fish-action primary" disabled={saving||active||!!(error&&pending.current)} onClick={()=>cast()}>
+                <button type="button" className="fish-action primary" disabled={disabled||saving||active||!!(error&&pending.current)} onClick={()=>cast()}>
                     {!active&&<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <circle cx="17" cy="4" r="2.2"/><path d="M17 6.2V15a6.5 6.5 0 0 1-13 0v-5l4.5 4M15 9h4"/>
                     </svg>}

@@ -16,6 +16,7 @@ function scheduleNotice(state: WidgetScheduleState): string | null {
     switch (state.status) {
         case 'off': return '未开启日程';
         case 'empty': return '今天暂无日程';
+        case 'error': return '日程暂时无法读取';
         case 'loading': return '';
         case 'noChar': return '暂无角色';
         default: return state.current ? null : '今天的安排尚未开始';

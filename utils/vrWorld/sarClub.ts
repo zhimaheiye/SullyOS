@@ -69,13 +69,19 @@ export function readSARClubState(storage: StorageLike | undefined = browserStora
 
 export function writeSARClubState(state: SARClubState, storage: StorageLike | undefined = browserStorage()): SARClubState {
     const normalized: SARClubState = { ...DEFAULT_SAR_CLUB_STATE, ...state, version: 1 };
-    try { storage?.setItem(SAR_CLUB_STORAGE_KEY, JSON.stringify(normalized)); }
-    catch { /* 本地存储不可用时仍允许本次会话继续 */ }
+    if (!storage) throw new Error('活动室设置暂时无法保存，请重试');
+    storage.setItem(SAR_CLUB_STORAGE_KEY, JSON.stringify(normalized));
     if (typeof window !== 'undefined' && storage === browserStorage()) window.dispatchEvent(new Event(SAR_NPC_PREFERENCE_EVENT));
     return normalized;
 }
 
 export function patchSARClubState(patch: Partial<SARClubState>, storage: StorageLike | undefined = browserStorage()): SARClubState {
+    if (!storage) throw new Error('活动室设置暂时无法保存，请重试');
+    const value=storage.getItem(SAR_CLUB_STORAGE_KEY);
+    if (value !== null) {
+        try { const raw=JSON.parse(value);if(!raw||typeof raw!=='object'||Array.isArray(raw)||(raw.version!==undefined&&raw.version!==1))throw new Error(); }
+        catch { throw new Error('活动室旧设置无法读取，请先备份；未覆盖原记录'); }
+    }
     return writeSARClubState({ ...readSARClubState(storage), ...patch, version: 1 }, storage);
 }
 

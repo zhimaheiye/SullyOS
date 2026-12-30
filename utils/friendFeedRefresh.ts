@@ -142,8 +142,9 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             task = await prepareFriendFeedEmotionTask(charId, random, undefined, source, kind, commentPostId);
             if (!task) return {warnings, message: '已刷新，该角色刚刚参与过，请稍后再试'};
             const maxTokens = commentPostId ? FRIEND_REPLY_OUTPUT_TOKENS : FRIEND_FEED_OUTPUT_TOKENS;
-            const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
-            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
+            const npcCommentRules = task.npcCommentRules && withFriendFeedOutputBudget(task.npcCommentRules, maxTokens);
+            const prompt = npcCommentRules ? task.prompt : withFriendFeedOutputBudget(task.prompt, maxTokens);
+            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, {...task, npcCommentRules}, gen.signal)).fullMessages;
             // 本机请求和云端任务共用这一份
             const params = withReasoningEffort({model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens}, api);
             const meta = {appName: '哔哔', charId, charName: char.name, purpose: commentPostId?'刷新评论':'刷新动态', ...(task.callSource ? {initiatedBy: task.callSource} : {})};

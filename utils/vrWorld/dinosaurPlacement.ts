@@ -12,6 +12,7 @@ export interface GardenPlacement {
   isNew: boolean;
   mapId: string;
   revision: number;
+  seed?:number;
   ownerId?: string;
   pose: DinoPose;
   /** Optional paired move, visibly previewed and saved in the same transaction. */
@@ -30,7 +31,7 @@ export function beginGardenPlacement(s:FishingMarketState,kind:'dino'|'prop',id:
   const item=kind==='dino'?g.toys[id]:map.props.find(p=>p.id===id);
   if(!item&&!propKind)throw new Error('它已经不在这里了，请重新选择。');
   const existing=kind==='dino'?g.toys[id]?.mapId===map.id?g.toys[id].pose:null:map.props.find(p=>p.id===id);
-  const draft:GardenPlacement={kind,id:id||'placement-preview',propKind:kind==='prop'?(item as {kind?:GardenPropKind})?.kind||propKind:undefined,isNew:!item,mapId:map.id,revision:g.revision,ownerId:s.inventory.find(c=>c.id===id)?.ownerId,pose:existing?{x:existing.x,z:existing.z,rotation:existing.rotation,...('slotId' in existing?{slotId:existing.slotId}:{})}:{x:0,z:1.9,slotId:'E3',rotation:0}};
+  const draft:GardenPlacement={kind,id:id||'placement-preview',propKind:kind==='prop'?(item as {kind?:GardenPropKind})?.kind||propKind:undefined,isNew:!item,mapId:map.id,revision:g.revision,seed:s.seed,ownerId:s.inventory.find(c=>c.id===id)?.ownerId,pose:existing?{x:existing.x,z:existing.z,rotation:existing.rotation,...('slotId' in existing?{slotId:existing.slotId}:{})}:{x:0,z:1.9,slotId:'E3',rotation:0}};
   if(!existing){
     const free=DINO_GRID.slice().sort((a,b)=>Math.hypot(a.x,a.z-1.9)-Math.hypot(b.x,b.z-1.9)).find(c=>!placementError(s,{...draft,pose:{...c,slotId:c.id,rotation:0}}));
     if(free)draft.pose={x:free.x,z:free.z,slotId:free.id,rotation:0};
@@ -47,7 +48,7 @@ export function turnGardenPlacement(draft:GardenPlacement,direction:number):Gard
 export function placementError(s:FishingMarketState,d:GardenPlacement):string {
   try{
     const g=s.dinosaurGarden!,map=activeGardenMap(g);
-    if(g.activeMapId!==d.mapId||g.revision!==d.revision)throw new Error('庭院刚刚有了新变化，请取消后重新摆放。');
+    if((d.seed!==undefined&&d.seed!==s.seed)||g.activeMapId!==d.mapId||g.revision!==d.revision)throw new Error('庭院刚刚有了新变化，请取消后重新摆放。');
     if(d.kind==='dino'){
       const t=g.toys[d.id],owner=s.inventory.find(c=>c.id===d.id)?.ownerId;
       if(!t||owner!==d.ownerId||!gardenCatchAvailable(s,d.id,owner))throw new Error('这只恐龙的收藏状态变了，请重新选择。');

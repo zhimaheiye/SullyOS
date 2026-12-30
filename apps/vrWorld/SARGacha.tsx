@@ -1,6 +1,8 @@
 import './sar-gacha.css';
 import { SARPageNav } from './SARCharacterPicker';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { closeSARFacilityGuide } from '../../utils/vrWorld/sarFacilityGuides';
 import { SARFacilityGuide } from './SARFacilityGuide';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cards, CaretLeft, Check, Coins, Compass, StarFour, X } from '@phosphor-icons/react';
@@ -9,7 +11,7 @@ import { SARCapsule } from './SARCapsule';
 import {
     getSARModules,
     isSARFreeDrawAvailable,
-    readSARGachaState,
+    DEFAULT_SAR_GACHA_STATE,
     type SARModuleAccent,
     type SARModuleDefinition,
     type SARModulePool,
@@ -184,11 +186,12 @@ export const SARGachaOverlay: React.FC<{
     const [view, setView] = useState<GachaView>('machine');
     const [pool, setPool] = useState<SARModulePool>('variant');
     const [phase, setPhase] = useState<GachaPhase>('idle');
-    const [state, setState] = useState<SARGachaState>(() => readSARGachaState());
+    const [state, setState] = useState<SARGachaState>(DEFAULT_SAR_GACHA_STATE);
     const [balance, setBalance] = useState(0);
     const [ready, setReady] = useState(false);
     const [paying, setPaying] = useState(false);
     const [error, setError] = useState('');
+    const [reload, setReload] = useState(0);
     const payingRef = useRef(false);
     const lastSnapshot = useRef({ gacha: displayKey(state), balance: 0 });
     const applySnapshot = useCallback((value: { gacha: SARGachaState; balance: number }) => {
@@ -198,16 +201,26 @@ export const SARGachaOverlay: React.FC<{
         if (lastSnapshot.current.balance !== value.balance) { lastSnapshot.current.balance = value.balance; setBalance(value.balance); }
     }, []);
     useEffect(() => {
-        let live = true;
-        const refresh = () => { try { const value = readSARCommerceView(); if (live) { applySnapshot(value); } } catch (cause) { if(live)setError(cause instanceof Error ? cause.message : '余额读取失败'); } };
-        void ensureSARCommerce().then(value => { if(live){applySnapshot(value);setReady(true);} }).catch(cause=>{if(live)setError(cause.message);});
+        let live = true, preparing = false, loaded = false;
+        const refresh = async () => {
+            if (preparing || !live) return;
+            preparing = true;
+            try {
+                const value = loaded ? readSARCommerceView() : await ensureSARCommerce();
+                if (live) { loaded = true; applySnapshot(value); setReady(true); setError(''); }
+            } catch (cause) {
+                loaded = false;
+                if (live) { setReady(false); setError(cause instanceof Error ? cause.message : '藏品读取失败'); }
+            } finally { preparing = false; }
+        };
+        void refresh();
         const onStorage = (event: StorageEvent) => { if(event.key === FISHING_MARKET_STORAGE_KEY)refresh(); };
         window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);window.addEventListener('focus',refresh);
         const onVisibility = () => { setPageVisible(!document.hidden); if (!document.hidden) refresh(); };
         document.addEventListener('visibilitychange', onVisibility);
         const timer = window.setInterval(() => { if (!document.hidden) refresh(); },30000);
         return()=>{live=false;document.removeEventListener('visibilitychange',onVisibility);window.clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',onStorage);window.removeEventListener('focus',refresh);};
-    },[applySnapshot]);
+    },[applySnapshot, reload]);
     const [result, setResult] = useState<SARModuleDefinition | null>(null);
     const [firstCopy, setFirstCopy] = useState(false);
     const [detail, setDetail] = useState<SARModuleDefinition | null>(null);
@@ -257,7 +270,7 @@ export const SARGachaOverlay: React.FC<{
             const draw = await drawSARModuleWithPayment(pool,{requestId:newSARPurchaseId(),maxCost:isSARFreeDrawAvailable(pool,state)?0:SAR_EXTRA_DRAW_PRICE});
             applySnapshot(draw);setResult(draw.module);setFirstCopy(draw.firstCopy);
             setPhase('drawing');schedule(() => setPhase('capsule'), 1550);
-        } catch(cause) { setError(cause instanceof Error?cause.message:'抽取未完成，未扣款'); }
+        } catch(cause) { setError(cause instanceof Error?cause.message:'抽取未完成，未扣款');try{applySnapshot(readSARCommerceView());}catch{/* 保留原错误，等待重新读取 */} }
         finally { payingRef.current=false;setPaying(false); }
     };
 
@@ -287,21 +300,28 @@ export const SARGachaOverlay: React.FC<{
     const guaranteed = owned < modules.length && (state.duplicateStreak?.[pool] || 0) >= 2;
     const showCollection = () => { resetMachine(); setView('collection'); };
     const busy = paying || phase === 'drawing' || phase === 'capsule' || phase === 'opening';
+    const back = () => {
+        if (closeSARFacilityGuide() || payingRef.current) return;
+        if (detail) { setDetail(null); return; }
+        if (view === 'collection') { setView('machine'); return; }
+        onClose();
+    };
+    useLocalBackHandler(() => { back(); return true; }, 100);
 
     return (
         <div className={`sully-side-inset sarg-root sarg-root--${pool} sarg-root--${phase}`} role="dialog" aria-modal="true" aria-label="SAR 异世界异格扭蛋机" data-motion-paused={!pageVisible || helpOpen}>
             <div className="sarg-sky" aria-hidden="true"/>
             <header className="sarg-header" data-statusbar-tone="light">
-                <button type="button" onClick={view === 'collection' ? () => setView('machine') : onClose} aria-label={view === 'collection' ? '返回扭蛋机' : '离开扭蛋机'}>
+                <button type="button" disabled={paying} onClick={back} aria-label={view === 'collection' ? '返回扭蛋机' : '离开扭蛋机'}>
                     {view === 'collection' ? <CaretLeft size={22} /> : <X size={20} />}
                 </button>
                 <h1>异世界异格扭蛋</h1>
                 {view === 'machine' && <button type="button" className="sarg-header__archive" onClick={showCollection}
-                    disabled={busy} aria-label="打开异世界模块陈列"><Cards size={19} weight="duotone" aria-hidden/>藏品</button>}
+                    disabled={busy||!ready} aria-label="打开异世界模块陈列"><Cards size={19} weight="duotone" aria-hidden/>藏品</button>}
                 <SARFacilityGuide facility="gacha" onOpenChange={setHelpOpen}/>
             </header>
             {view === 'collection' ? (
-                <SARCollection state={state} pool={pool} onPoolChange={setPool} onSelect={setDetail} />
+                !ready ? <p role="alert">{error || '正在读取藏品…'} <button type="button" onClick={()=>setReload(n=>n+1)}>重新读取</button></p> : <SARCollection state={state} pool={pool} onPoolChange={setPool} onSelect={setDetail} />
             ) : (
                 <main className="sarg-main">
                     {phase === 'revealed' && result ? (
@@ -337,10 +357,10 @@ export const SARGachaOverlay: React.FC<{
                                         </div>
                                         <button type="button" className="sarg-draw-button" disabled={!available||paying} onClick={()=>void startDraw()}>
                                             <StarFour weight="fill" size={14} aria-hidden/>
-                                            {paying?'正在保存…':!ready?'正在读取…':available?(free?'今日免费抽取':`支付 ${SAR_EXTRA_DRAW_PRICE} 鳞币抽取`):'鳞币不足'}
+                                            {paying?'正在保存…':!ready?(error?'读取失败':'正在读取…'):available?(free?'今日免费抽取':`支付 ${SAR_EXTRA_DRAW_PRICE} 鳞币抽取`):'鳞币不足'}
                                             <StarFour weight="fill" size={14} aria-hidden/>
                                         </button>
-                                        {error ? <p role="alert">{error}</p> : <p>
+                                        {error ? <p role="alert">{error}{!ready && <button type="button" onClick={() => setReload(n => n + 1)}>重新读取</button>}</p> : <p>
                                             {!ready ? '正在读取藏品…' : !available ? '去钓鱼赚取鳞币，或等明天的免费机会。'
                                                 : guaranteed ? '本次必得一枚未收录的芯片。'
                                                 : `每池每天免费一次，之后每次 ${SAR_EXTRA_DRAW_PRICE} 鳞币。`}

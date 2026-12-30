@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import TokenImg from '../../components/os/TokenImg';
 import { trackChristmasFeature } from '../../utils/sarAnalytics';
+import { DB } from '../../utils/db';
+import { sarNpcContentEnabled } from '../../utils/vrWorld/sarNpcPreference';
 import { mutateFishingMarket } from '../../utils/vrWorld/fishingMarket';
-import { assignChristmasCostume, CHRISTMAS_COSTUMES, type ChristmasCostume } from '../../utils/vrWorld/kanataChristmas';
+import { assignChristmasCostume, isKanataChristmas, CHRISTMAS_COSTUMES, type ChristmasCostume } from '../../utils/vrWorld/kanataChristmas';
 import { assignHalloweenCostume, HALLOWEEN_COSTUMES } from '../../utils/vrWorld/kanataHalloween';
 import { useKanataSeason } from './KanataSeason';
 import './kanata-halloween.css';
@@ -44,19 +46,21 @@ export function HolidayChibi({ actorId, img, name, className, style }: ChibiProp
 
 type ActionsProps = { actorId: string; name: string; children?: React.ReactNode; compact?: boolean; disabled?: boolean };
 export function ChristmasActions({ actorId, name, children, compact, disabled }: ActionsProps) {
-    const { christmas, holiday } = useKanataSeason();
+    const { christmas, holiday, seed } = useKanataSeason();
     const lock = useRef(false);
     const [busy, setBusy] = useState(false), [error, setError] = useState(false);
     if (holiday !== 'christmas') return null;
     const costume = CHRISTMAS_COSTUMES.find(c => c.id === christmas?.costumes?.[actorId]);
     const change = async (mode: 'change' | 'remove') => {
-        if (lock.current) return;
+        if (lock.current||disabled) return;
         lock.current = true;
         setBusy(true);
         setError(false);
         try {
+            if(actorId!=='user'&&!actorId.startsWith('sar-npc-')&&!await DB.getCharacter(actorId))throw new Error('角色已不存在');
             let changed = false;
             await mutateFishingMarket(state => {
+                if(state.seed!==seed||!isKanataChristmas()||(actorId.startsWith('sar-npc-')&&!sarNpcContentEnabled()))throw new Error('活动或角色已变化，请重新打开');
                 const next = assignChristmasCostume(state, actorId, mode);
                 changed = next !== state;
                 return next;

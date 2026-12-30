@@ -162,7 +162,7 @@ const JournalApp: React.FC = () => {
         charName: string;
         summary: string;
         summaryOrigin: 'palace_bullets' | 'prose_fallback';
-        palace: DiaryIngestResult | null;
+        palace: Exclude<DiaryIngestResult, { status: 'invalid_nodes' }> | null;
     } | null>(null);
     const [showStickerPanel, setShowStickerPanel] = useState(false);
     const [activeTab, setActiveTab] = useState<'user' | 'char'>('user'); // View Tab
@@ -864,6 +864,7 @@ ${charPart}
             } else {
                 palaceResult = { status: 'palace_disabled' };
             }
+            if (palaceResult?.status === 'invalid_nodes') throw new Error('记忆宫殿提取出的节点没有可用正文，请重试');
 
             // 2. 决定神经链接那条的 summary / mood
             //    宫殿成功 (status==='done' 且 nodes 非空) → bullets 化, mood='diary_palace'

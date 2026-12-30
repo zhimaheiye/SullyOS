@@ -17,9 +17,9 @@ import { isSARActivityOccupant } from '../../utils/vrWorld/participation';
 import { expressionOverrides, readExpressionEdits, subscribeExpressionEdits, type ExpressionEdit } from '../../utils/vrWorld/sarFamiliarity/expressionReview';
 import { SARExpressionReview } from './SARExpressionReview';
 
-export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, onSellFish, onChangeClimate }: {
+export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, onSellFish, onChangeClimate, saving }: {
     npc: FamiliarityNpc; sceneId?: string; onClose: () => void; onEditUserChibi: () => void; onSellFish?: () => void;
-    onChangeClimate?: () => void;
+    onChangeClimate?: () => void; saving?: React.MutableRefObject<boolean>;
 }) {
     const reviewEnabled=useSARExpressionReviewEnabled();
     const { userProfile, characters } = useOS();
@@ -33,11 +33,14 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     const [reviewOpen,setReviewOpen]=useState(false),[edits,setEdits]=useState<ExpressionEdit[]>([]),[reviewError,setReviewError]=useState('');
     const reviewHistory=useRef<Array<{cursor:FamiliarityCursor;sentence:number;draft:Record<string,unknown>;dismissedProp:string;choice?:boolean}>>([]);
     const lock=useRef(false),mounted=useRef(true),opened=useRef(false);
-    const draftTimer=useRef<ReturnType<typeof setTimeout>|null>(null),draftWrite=useRef<{cursor:FamiliarityCursor;draft:Record<string,unknown>}|null>(null);
+    const snapshot=useRef<FishingMarketState|null>(null),completedVisit=useRef(false),[stale,setStale]=useState(false);
+    const [reload,setReload]=useState(0);
+    const accept=(value:FishingMarketState)=>{snapshot.current=value;setMarket(value);};
+    const draftTimer=useRef<ReturnType<typeof setTimeout>|null>(null),draftWrite=useRef<{cursor:FamiliarityCursor;draft:Record<string,unknown>;seed:number}|null>(null);
     const flushDraft=()=>{
         if(draftTimer.current)clearTimeout(draftTimer.current);draftTimer.current=null;
         const pending=draftWrite.current;draftWrite.current=null;
-        if(pending)void saveFamiliarityDraft(npc,pending.cursor,pending.draft).catch(cause=>{if(mounted.current)setError((cause as Error).message);});
+        if(pending)void saveFamiliarityDraft(npc,pending.cursor,pending.draft,undefined,pending.seed).catch(cause=>{if(mounted.current)setError((cause as Error).message);});
     };
     const userName=familiarityUserName(userProfile?.name),sully=characters.find(c=>c.id==='preset-sully-v2')||characters.find(c=>c.name.trim().toLowerCase()==='sully');
     const options={userName,sullyId:sully?.id,sullyInSar:!!sully&&isSARActivityOccupant(sully),legacyTitles:!!(userProfile?.vrState?.title||characters.some(c=>c.vrState?.title))};
@@ -47,17 +50,18 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     const scene=cursor?familiarityScene(cursor.sceneId):undefined,node=scene&&cursor?scene.nodes[cursor.nodeId]:undefined;
     const line=node?.lines[cursor?.line||0],lastLine=!!node&&(!node.lines.length||(cursor?.line||0)>=node.lines.length-1);
     const name=npc==='caian'?'凯恩':'艾文';
-    const run=async(action:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await action();}catch(cause){if(mounted.current)setError(cause instanceof Error?cause.message:'保存失败，请重试');}finally{lock.current=false;if(mounted.current)setBusy(false);}};
+    const run=async(action:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;if(saving)saving.current=true;setBusy(true);setError('');try{await action();}catch(cause){if(mounted.current)setError(cause instanceof Error?cause.message:'保存失败，请重试');}finally{lock.current=false;if(saving)saving.current=false;if(mounted.current)setBusy(false);}};
     const open=async()=>{
+        setStale(false);completedVisit.current=false;opened.current=false;setMarket(null);snapshot.current=null;setFinished(false);setEndingCursor(null);setServiceText(null);setReplay(null);setDismissedProp('');setPage({key:'',index:0});setReviewOpen(false);reviewHistory.current=[];
         if(sceneId){
             const current=readFishingMarketState(),past=familiarityProgress(current,npc).completed[sceneId],s=familiarityScene(sceneId);
             if(!s||s.npc!==npc||(!past&&!canPreviewFamiliarityEvent(s)))throw new Error('这段回忆还没有解锁');
-            setPreview(!past);setMarket(current);setReplay({runId:'replay',sceneId,nodeId:s.start,line:0,revision:0,startedAt:past?.at||Date.now(),flags:{...past?.flags},drafts:{},userName});opened.current=true;return;
+            if(!mounted.current)return;setPreview(!past);accept(current);setReplay({runId:'replay',sceneId,nodeId:s.start,line:0,revision:0,startedAt:past?.at||Date.now(),flags:{...past?.flags},drafts:{},userName});opened.current=true;return;
         }
         let current=await visitFamiliarity(npc,options);
         const offer=current.sarFamiliarity?.npcs[npc].offerId;
         if(offer)current=await startFamiliarity(npc,offer,options);
-        if(mounted.current){setMarket(current);opened.current=true;}
+        if(mounted.current){accept(current);opened.current=true;}
         void deliverFamiliarityMessages().catch(()=>{if(mounted.current)setError('回忆已保存，私聊彩蛋待下次打开时重试');});
     };
     useEffect(()=>{
@@ -69,10 +73,22 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         mounted.current=true;opened.current=false;void run(open);
         // Opening prepares commerce and resets interrupted progress in separate transactions.
         // Do not paint an intermediate snapshot containing the previous conversation's cast.
-        const refresh=()=>{if(!opened.current)return;try{setMarket(readFishingMarketState());}catch(cause){setError((cause as Error).message);}};
+        const refresh=()=>{
+            if(!opened.current||lock.current||!snapshot.current||completedVisit.current)return;
+            try {
+                const current=readFishingMarketState(),previous=snapshot.current;
+                const before=familiarityProgress(previous,npc).pending,after=familiarityProgress(current,npc).pending;
+                const oldMemory=sceneId?familiarityProgress(previous,npc).completed[sceneId]:undefined;
+                const newMemory=sceneId?familiarityProgress(current,npc).completed[sceneId]:undefined;
+                if(current.seed!==previous.seed || (sceneId&&oldMemory&&JSON.stringify(oldMemory)!==JSON.stringify(newMemory)) || (!sceneId&&(before?.runId!==after?.runId||before?.revision!==after?.revision))) {
+                    setStale(true);setError('对话进度已在其他窗口或备份恢复中变化，请重新打开。');return;
+                }
+                if(!sceneId)accept(current); // replay remains a frozen, read-only visit
+            }catch(cause){setStale(true);setError((cause as Error).message);}
+        };
         window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',refresh);
         return()=>{flushDraft();mounted.current=false;window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',refresh);};
-    },[npc,sceneId]);
+    },[npc,sceneId,reload]);
     useEffect(()=>{
         if(!cursor)return;
         const saved=sceneId?market?.sarFamiliarity?.souvenirs.find(s=>s.sceneId===sceneId&&s.nodeId===cursor.nodeId)?.draft:undefined;
@@ -80,16 +96,17 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     },[cursor?.runId,cursor?.nodeId,preview]);
     useEffect(()=>{if(preview&&!reviewEnabled)onClose();if(!reviewEnabled)setReviewOpen(false);},[preview,reviewEnabled]);
     const changeDraft=(value:Record<string,unknown>)=>{
+        if(lock.current||stale)return;
         setDraft(value);
         if(node?.effect?.kind==='mystery-button'&&value.mysteryPressed&&!draft.mysteryPressed){advance(undefined,value);return;}
         if(cursor&&!sceneId){
-            draftWrite.current={cursor,draft:value};
+            draftWrite.current={cursor,draft:value,seed:market!.seed};
             if(draftTimer.current)clearTimeout(draftTimer.current);
             draftTimer.current=setTimeout(flushDraft,120);
         }
     };
     const advance=(choice?:number,committedDraft=draft)=>void run(async()=>{
-        if(!cursor||!node||!scene)return;
+        if(!cursor||!node||!scene||stale)return;
         rememberReview(choice!==undefined&&!!node.choices?.[choice]);
         // The advance transaction includes the latest draft, so a drag never queues dozens of full saves.
         if(draftTimer.current)clearTimeout(draftTimer.current);draftTimer.current=null;draftWrite.current=null;
@@ -104,8 +121,12 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
             else if(reviewEnabled||scene.kind==='event'){setReplay(updated);setFinished(true);setReviewOpen(false);}
             else{setReplay(null);setFinished(true);onClose();}return;
         }
-        const next=await advanceFamiliarity(npc,cursor,{choice,draft:committedDraft});setMarket(next);
-        if(!next.sarFamiliarity?.npcs[npc].pending){setFinished(true);if(scene.kind==='event'||canSellFish)setEndingCursor({...cursor,cast});if(scene.kind!=='event'){if(canSellFish)setServiceText(text);else onClose();}}
+        let next:FishingMarketState;
+        try { next=await advanceFamiliarity(npc,cursor,{choice,draft:committedDraft,strict:true,expectedSeed:market?.seed}); }
+        catch(cause){if(cause instanceof Error&&/重新打开|已关闭/.test(cause.message))setStale(true);throw cause;}
+        if(!mounted.current)return;
+        accept(next);
+        if(!next.sarFamiliarity?.npcs[npc].pending){completedVisit.current=true;setFinished(true);if(scene.kind==='event'||canSellFish)setEndingCursor({...cursor,cast});if(scene.kind!=='event'){if(canSellFish)setServiceText(text);else onClose();}}
         void deliverFamiliarityMessages().catch(()=>setError('回忆已保存，私聊彩蛋待重试'));
     });
     // Props belong to one authored reveal, never the entire conversation branch.
@@ -122,7 +143,7 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     const showChoices=!finished&&!!market&&lastSentence&&!visual&&!waitingForEffect&&!!node&&lastLine&&!!node.choices?.length;
     const text=serviceText??(sentences[pageIndex]||(market?' ':'正在走进活动室…'));
     const continueDialogue=()=>{
-        if(busy||showChoices||serviceText!==null)return;
+        if(busy||stale||showChoices||serviceText!==null)return;
         if(finished){if(canSellFish)setServiceText(text);else onClose();return;}
         if(!lastSentence){rememberReview();setPage({key:pageKey,index:pageIndex+1});}
         else if(visual&&lastLine&&node?.choices?.length&&!waitingForEffect){rememberReview();setDismissedProp(propKey);}
@@ -175,12 +196,13 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         setReplay({...cursor,nodeId,line:lineIndex,revision:cursor.revision+1,flags:route.flags,cast:restoredCast,speaker:restoredSpeaker,guestPresent:guest});
         setPage({key:`${npc}:${sceneId}:${cursor.runId}:${nodeId}:${lineIndex}:false`,index:sentence});setDismissedProp('');
     };
-    const choices = serviceText !== null && canSellFish ? <>
+    const requestClose=()=>{if(!lock.current){flushDraft();onClose();}};
+    const choices = !stale && serviceText !== null && canSellFish ? <>
         <button type="button" onClick={onSellFish}>卖鱼</button>
         {onChangeClimate && <button type="button" onClick={onChangeClimate}>修改气候</button>}
         <button type="button" onClick={onClose}>离开</button>
-    </> : showChoices && !reviewOpen ? node?.choices?.map((choice, i) =>
-        <button type="button" key={i} disabled={busy} onClick={() => advance(i)}>{familiarityText(choice.label, userName, cursor?.flags)}</button>
+    </> : !stale && showChoices && !reviewOpen ? node?.choices?.map((choice, i) =>
+        <button type="button" key={i} disabled={busy||stale} onClick={() => advance(i)}>{familiarityText(choice.label, userName, cursor?.flags)}</button>
     ) : undefined;
     const prop = visual && <SARDialogueProp key={propKey} kind={visual.kind} interactive={visual.interactive}>
         <SARFamiliarityEffects key={propKey} inScene effect={visual} npc={npc} flags={cursor?.flags||{}} userName={cursor?.userName||userName} userChibi={userProfile?.vrState?.chibi?.img}
@@ -190,12 +212,12 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         castSpeaker={castSpeaker} expression={scene ? expression : finished ? 'happy' : sentences.slice(0,pageIndex+1).reduce<ReturnType<typeof sarGreetingExpression>|undefined>((previous,sentence,index)=>sarGreetingExpression(npc,sentence,index,previous),undefined)}
         castExpressions={cast} keepGuest={keepGuest} prop={prop} reviewing={reviewOpen}
         speaker={line?.speaker === 'narrator' ? '旁白' : line?.speaker === 'sully' ? 'Sully' : line?.speaker === 'caian' ? '凯恩' : line?.speaker === 'aiven' ? '艾文' : name}
-        stars={progress?.stars || 0} replayTitle={sceneId ? scene?.title : undefined} onClose={onClose}
-        text={text} onAdvance={continueDialogue} busy={busy} blocked={!market || (showChoices && reviewOpen) || (lastSentence && waitingForEffect)}
+        stars={progress?.stars || 0} replayTitle={sceneId ? scene?.title : undefined} onClose={requestClose}
+        text={text} onAdvance={continueDialogue} busy={busy} blocked={stale||!market || (showChoices && reviewOpen) || (lastSentence && waitingForEffect)}
         lineAcknowledged={serviceText !== null || dismissedProp === propKey}
         lineClassName={finished && scene?.kind === 'event' ? 'srf-collected srf-endpage' : line?.speaker === 'narrator' ? 'is-narration' : ''}
         hint={showChoices && reviewOpen ? '在校对栏选择回应' : nextHint} choices={choices}
-        error={error && <>{error}{!market && <button disabled={busy} onClick={() => void run(open)}>重新打开</button>}</>}>
+        error={error && <>{error}{(!market||stale) && <button disabled={busy} onClick={() => {if(!lock.current)setReload(n=>n+1);}}>重新打开</button>}</>}>
         {reviewEnabled&&sceneId&&scene&&cursor&&<button className="sar-review-toggle sar-review-back" type="button" disabled={!reviewHistory.current.length||busy} onClick={returnToChoice}><ArrowLeft size={14}/>{lastChoiceIndex>=0?'返回选项':'返回上一步'}</button>}
         {reviewEnabled&&sceneId&&scene&&cursor&&!finished&&(reviewOpen?<SARExpressionReview scene={scene} nodeId={cursor.nodeId} lineIndex={cursor.line} sentence={pageIndex} text={text} speaker={castSpeaker} cast={cast} originalCast={originalCast} edits={edits} canBack={!!reviewHistory.current.length&&!busy} onBack={reviewBack} onJump={reviewJump} onClose={()=>setReviewOpen(false)} choices={showChoices?node?.choices?.map((choice,i)=>({label:familiarityText(choice.label,userName,cursor.flags),onSelect:()=>advance(i)})):undefined}/>:<button className="sar-review-toggle" type="button" aria-label="打开表情校对" onClick={()=>setReviewOpen(true)}>表情校对{edits.length?` · ${edits.length}`:''}</button>)}
         {reviewOpen&&reviewError&&<p className="srf-error" role="alert">{reviewError}</p>}

@@ -9,6 +9,6 @@ export const AIVEN_FISH_SALE_REPLIES = [
 ] as const satisfies readonly { text: string; expression: AivenExpression }[];
 
 /** The program chooses and saves the reply once, together with the actual payment. */
-export interface AivenFishSale { amount: number; at: number; replyIndex: number }
+export interface AivenFishSale { amount: number; at: number; replyIndex: number; recipient?:'aiven'|'recycle' }
 export const validAivenFishSale = (sale: AivenFishSale) => !!sale && Number.isSafeInteger(sale.amount) && sale.amount > 0
-    && Number.isFinite(sale.at) && Number.isInteger(sale.replyIndex) && sale.replyIndex >= 0 && sale.replyIndex < AIVEN_FISH_SALE_REPLIES.length;
+    && (sale.recipient===undefined||sale.recipient==='aiven'||sale.recipient==='recycle') && Number.isFinite(sale.at) && Number.isInteger(sale.replyIndex) && sale.replyIndex >= 0 && sale.replyIndex < AIVEN_FISH_SALE_REPLIES.length;

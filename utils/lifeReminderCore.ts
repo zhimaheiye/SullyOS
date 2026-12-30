@@ -64,7 +64,7 @@ export const isReminderTime = (time: unknown): time is string => typeof time ===
 export const waterReminderTimes = (start: string, end: string, intervalMinutes: number): string[] => {
   const from = toMinutes(start);
   const to = toMinutes(end);
-  if (from === null || to === null || to < from || !(intervalMinutes >= WATER_REMINDER_INTERVALS[0])) return [];
+  if (from === null || to === null || to < from || !Number.isSafeInteger(intervalMinutes) || intervalMinutes < WATER_REMINDER_INTERVALS[0]) return [];
   const times: string[] = [];
   for (let at = from; at <= to; at += intervalMinutes) {
     times.push(`${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`);

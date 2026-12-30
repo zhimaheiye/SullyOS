@@ -4,6 +4,7 @@ import type { CharacterProfile, VRLibraryCategory, VRWorldCharState, VRWorldNove
 import { novelReadingMode, readingPreferenceLabel, type LibraryEdit } from '../../utils/vrWorld/library';
 import { getBookmark } from '../../utils/vrWorld/novel';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import SearchField from '../../components/os/SearchField';
 import { matchesSearch } from '../../utils/textSearch';
 import './vr-library.css';
@@ -57,7 +58,7 @@ export function LibraryView({ novels, categories, characters, onOpen, onAdd, onD
 }
 
 type Preference = Pick<VRWorldCharState,'novelReadingMode'|'preferredNovelIds'|'preferredNovelCategoryIds'>;
-export function NovelPreferenceModal({char,novels,categories,onClose,onSave}:{char:CharacterProfile;novels:VRWorldNovelSummary[];categories:VRLibraryCategory[];onClose:()=>void;onSave:(preference:Preference)=>void}) {
+export function NovelPreferenceModal({char,novels,categories,onClose,onSave}:{char:CharacterProfile;novels:VRWorldNovelSummary[];categories:VRLibraryCategory[];onClose:()=>void;onSave:(preference:Preference)=>Promise<void> | void}) {
     const panel = useRef<HTMLElement>(null);
     useEffect(() => {
         const previous = document.activeElement;
@@ -68,23 +69,34 @@ export function NovelPreferenceModal({char,novels,categories,onClose,onSave}:{ch
     const [books,setBooks] = useState(char.vrState?.preferredNovelIds || []);
     const [chosen,setChosen] = useState(char.vrState?.preferredNovelCategoryIds || []);
     const [query,setQuery] = useState(''), [page,setPage] = useState(0);
+    const [saving, setSaving] = useState(false), [error, setError] = useState('');
+    const saveLock = useRef(false);
+    const close = () => { if (saveLock.current) return; if ((mode !== novelReadingMode(char) || JSON.stringify(books) !== JSON.stringify(char.vrState?.preferredNovelIds || []) || JSON.stringify(chosen) !== JSON.stringify(char.vrState?.preferredNovelCategoryIds || [])) && !window.confirm('放弃尚未保存的阅读偏好？')) return; onClose(); };
+    useLocalBackHandler(() => { close(); return true; }, 110);
+    const save = async () => {
+        if (saveLock.current) return;
+        saveLock.current = true; setSaving(true); setError('');
+        try { await onSave({novelReadingMode:mode,preferredNovelIds:books,preferredNovelCategoryIds:chosen}); }
+        catch (cause) { setError(cause instanceof Error ? cause.message : '阅读偏好保存失败，请重试'); }
+        finally { saveLock.current = false; setSaving(false); }
+    };
     const list = mode === 'books' ? novels.filter(n => matchesSearch(`${n.title} ${n.author || ''}`, query)) : [];
     const pages = Math.max(1,Math.ceil(list.length / 18)), p = Math.min(page,pages-1);
     const toggle = (id:string,values:string[],setter:(values:string[])=>void) => setter(values.includes(id) ? values.filter(x=>x!==id) : [...values,id]);
     const missing = chosen.filter(id=>!categories.some(c=>c.id===id));
-    return <div className="vrl-modal-backdrop" onClick={onClose} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}}}><section ref={panel} className="vrl-modal vr-library" role="dialog" aria-modal="true" aria-label={`${char.name}的阅读偏好`} onClick={e=>e.stopPropagation()} onKeyDown={e=>{
+    return <div className="vrl-modal-backdrop" onClick={close} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close();}}}><section ref={panel} className="vrl-modal vr-library" role="dialog" aria-modal="true" aria-label={`${char.name}的阅读偏好`} onClick={e=>e.stopPropagation()} onKeyDown={e=>{
         if(e.key!=='Tab')return;
         const items=Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input,select')||[]).filter(el=>el.getClientRects().length);
         const target=e.shiftKey?items.at(-1):items[0];
         if(document.activeElement===(e.shiftKey?items[0]:items.at(-1))){e.preventDefault();target?.focus();}
     }}>
-        <header><div><small>READING PREFERENCES</small><h2>{char.name} 的阅读偏好</h2></div><button aria-label="关闭阅读偏好" onClick={onClose}><X size={20}/></button></header>
+        <header><div><small>READING PREFERENCES</small><h2>{char.name} 的阅读偏好</h2></div><button aria-label="关闭阅读偏好" disabled={saving} onClick={close}><X size={20}/></button></header>
         <nav className="vrl-modes" aria-label="阅读方式">{(['all','categories','books'] as const).map(value=><button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{{all:'全部轮换',categories:'按分类',books:'逐本优先'}[value]}</button>)}</nav>
         <main>
             <p className="vrl-hint">{mode==='categories' ? '仅在所选分类内轮换，新归入的书自动加入。读完后在这些分类内重读；无书时暂停阅读。' : mode==='books' ? '优先阅读选中的书；读完后在全书库轮换。' : '在全书库轮换阅读，每本书保留独立书签。'}</p>
             {mode==='categories' && <><div className="vrl-preference-list">{categories.map(c=><button key={c.id} aria-pressed={chosen.includes(c.id)} onClick={()=>toggle(c.id,chosen,setChosen)}><span className="vrl-check">{chosen.includes(c.id)&&<Check size={14}/>}</span><span>{c.name}</span><small>{novels.filter(n=>n.categoryId===c.id).length} 本</small></button>)}</div>{!categories.length && <p className="vrl-empty">请先前往书库新建分类，再将书籍移入。</p>}{missing.length>0 && <p className="vrl-hint">有 {missing.length} 个已移除的分类。<button onClick={()=>setChosen(chosen.filter(id=>!missing.includes(id)))}>清除失效选择</button></p>}{!chosen.length && <p className="vrl-hint">尚未选择分类，保存后将暂停阅读，直到选择分类。</p>}</>}
             {mode==='books' && <><SearchField inputClassName="" aria-label="搜索偏好书目" placeholder="搜索书名或作者" value={query} onChange={value=>{setQuery(value);setPage(0);}}/><div className="vrl-preference-list">{list.slice(p*18,p*18+18).map(n=><button key={n.id} aria-pressed={books.includes(n.id)} onClick={()=>toggle(n.id,books,setBooks)}><span className="vrl-check">{books.includes(n.id)&&<Check size={14}/>}</span><span>{n.title}</span></button>)}</div>{!list.length && <p className="vrl-empty">{query.trim() ? '未找到匹配的书籍。' : '书库暂无书籍。'}</p>}{pages>1 && <div className="vrl-pagination"><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1} / {pages}</span><button disabled={p===pages-1} onClick={()=>setPage(p+1)}>下一页</button></div>}</>}
         </main>
-        <footer><button onClick={()=>setMode('all')}>恢复全部轮换</button><button className="vrl-primary" onClick={()=>onSave({novelReadingMode:mode,preferredNovelIds:books,preferredNovelCategoryIds:chosen})}>保存偏好</button></footer>
+        {error && <p role="alert" className="vrl-error">{error}</p>}<footer><button disabled={saving} onClick={()=>setMode('all')}>恢复全部轮换</button><button disabled={saving} className="vrl-primary" onClick={()=>void save()}>{saving?'保存中…':'保存偏好'}</button></footer>
     </section></div>;
 }

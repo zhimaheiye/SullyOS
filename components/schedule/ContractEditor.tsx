@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React,{useRef,useState} from 'react';
+import {useConfirmDialog} from '../../hooks/useConfirmDialog';
 import type { Anniversary, CharacterGroup, CharacterProfile, Task } from '../../types';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../character/CharacterGroupFilter';
 import { pactLabels, pactCharId, resolveTaskPactKind } from '../../utils/timeContract';
@@ -50,6 +51,15 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
     const [activity, setActivity] = useState(existing?.activity ?? '');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    const saveLock=useRef(false);
+    const {requestConfirm,confirmDialog}=useConfirmDialog({portal:true});
+    const dirtyState=JSON.stringify([title,kind,date,annualYear,role,pact,count,note,coverImage,booked,partner,time,activity]);
+    const initial=useRef(dirtyState);
+    const close=async()=>{
+        if(saveLock.current||picker.reading)return;
+        if(initial.current!==dirtyState&&!await requestConfirm({title:'放弃未保存的契约？',message:'已保存的条目不受影响。',confirmText:'放弃'}))return;
+        onClose();
+    };
     const zone = existing?.timeZone || deviceContractTimeZone();
     const appointment = withAppointment ? { charId: isTask ? role : partner, time, activity: activity.trim(), timeZone: zone } : undefined;
     const annual = !isTask && kind === 'annual';
@@ -70,7 +80,7 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
     const visibleRoles = selected && !options.includes(selected) ? [selected, ...options] : options;
 
     const save = async () => {
-        if (busy || picker.reading) return;
+        if (saveLock.current || picker.reading) return;
         if (!title.trim()) { setError('请填写名称'); return; }
         if (!selected && (isTask || !anniversary || role)) { setError('请选择关联角色'); return; }
         if (isTask && pact === 'habit' && (!Number.isSafeInteger(Number(count)) || Number(count) < Math.max(1, task?.checkInDates?.length || 0))) {
@@ -85,7 +95,7 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
         }
         if (withAppointment && !preview) { setError('该当地时间无效，请调整约定时间'); return; }
         setError('');
-        setBusy(true);
+        saveLock.current=true;setBusy(true);
         try {
             const now = Date.now();
             if (isTask) {
@@ -108,25 +118,25 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
                 };
                 if (await onSave({ type: 'anniversary', record }, setError)) onClose();
             }
-        } finally { setBusy(false); }
+        }catch(error){setError(error instanceof Error?error.message:'契约保存失败，请重试');} finally { saveLock.current=false;setBusy(false); }
     };
 
-    return <Modal isOpen title={(entry.record ? '编辑' : '新建') + noun} onClose={() => { if (!busy) onClose(); }}
+    return <>{confirmDialog}<Modal isOpen title={(entry.record ? '编辑' : '新建') + noun} onClose={()=>void close()}
         className="tc-modal" footer={<button disabled={busy || picker.reading} onClick={save} className="tc-save">{busy ? '保存中…' : '保存' + noun}</button>}>
         <div className="tc-fields">
-            <label>名称<input autoFocus aria-label={noun + '名称'} value={title} onChange={e => setTitle(e.target.value)}
+            <label>名称<input disabled={busy} autoFocus aria-label={noun + '名称'} value={title} onChange={e => setTitle(e.target.value)}
                 placeholder={isTask ? '例如，读完这本书' : '例如，第一次见面'} /></label>
             {isTask && <fieldset className="tc-kind"><legend>约定类型</legend>
-                {(Object.keys(pactLabels) as (keyof typeof pactLabels)[]).map(k => <button key={k} disabled={k !== pact && (!!sealed || !!task?.isCompleted || !!task?.checkInDates?.length)}
+                {(Object.keys(pactLabels) as (keyof typeof pactLabels)[]).map(k => <button key={k} disabled={busy||(k!==pact&& (!!sealed||!!task?.isCompleted||!!task?.checkInDates?.length))}
                     aria-pressed={pact === k} onClick={() => setPact(k)}>{pactLabels[k]}</button>)}
             </fieldset>}
-            {isTask && pact === 'habit' && <label>目标次数<input type="number" min={1} step={1} value={count} onChange={e => setCount(e.target.value)} /></label>}
+            {isTask && pact === 'habit' && <label>目标次数<input disabled={busy} type="number" min={1} step={1} value={count} onChange={e => setCount(e.target.value)} /></label>}
             {isTask && pact === 'capsule' && (sealed ? <p>胶囊已封存，可在解锁日拆阅。</p> :
-                <label>写给未来的一段话<textarea value={note} onChange={e => setNote(e.target.value)} rows={4} /></label>)}
+                <label>写给未来的一段话<textarea disabled={busy} value={note} onChange={e => setNote(e.target.value)} rows={4} /></label>)}
             {!isTask && <div className="tc-actions">{coverImage && <TokenImg value={coverImage} className="w-16 h-12 object-cover" alt="封面配图" />}
-                <button disabled={picker.reading} onClick={picker.open}>{picker.reading ? '读取中…' : coverImage ? '更换配图' : '选择封面配图'}</button>{coverImage && <button onClick={() => setCoverImage('')}>移除配图</button>}{picker.input}</div>}
+                <button disabled={busy||picker.reading} onClick={picker.open}>{picker.reading ? '读取中…' : coverImage ? '更换配图' : '选择封面配图'}</button>{coverImage && <button disabled={busy} onClick={() => setCoverImage('')}>移除配图</button>}{picker.input}</div>}
             {!isTask && <fieldset className="tc-kind"><legend>日期类型</legend>
-                {(Object.keys(anniversaryKinds) as AnniversaryKind[]).map(next => <button key={next} aria-pressed={kind === next}
+                {(Object.keys(anniversaryKinds) as AnniversaryKind[]).map(next => <button key={next} disabled={busy} aria-pressed={kind === next}
                     onClick={() => {
                         if (kind === next) return;
                         if (next === 'annual') {
@@ -138,33 +148,33 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
                     {anniversaryKinds[next]}</button>)}
             </fieldset>}
             {annual ? <fieldset className="tc-monthday"><legend>每年的日期</legend>
-                <select aria-label="月份" value={month} onChange={e => {
+                <select disabled={busy} aria-label="月份" value={month} onChange={e => {
                     const m = Number(e.target.value);
                     setDate(annualDate(m, Math.min(day || 1, new Date(2000, m, 0).getDate())));
                 }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1} 月</option>)}</select>
-                <select aria-label="日" value={day} onChange={e => setDate(annualDate(month, Number(e.target.value)))}>
+                <select disabled={busy} aria-label="日" value={day} onChange={e => setDate(annualDate(month, Number(e.target.value)))}>
                     {Array.from({ length: new Date(2000, month || 1, 0).getDate() }, (_, i) => <option key={i} value={i + 1}>{i + 1} 日</option>)}</select>
-                <label className="tc-year">起始年份（选填）<input inputMode="numeric" maxLength={4} value={annualYear} onChange={e => setAnnualYear(e.target.value.replace(/\D/g, ''))} placeholder="仅记录月日可留空" /></label>
+                <label className="tc-year">起始年份（选填）<input disabled={busy} inputMode="numeric" maxLength={4} value={annualYear} onChange={e => setAnnualYear(e.target.value.replace(/\D/g, ''))} placeholder="仅记录月日可留空" /></label>
                 {month === 2 && day === 29 && <small>平年在 2 月 28 日纪念。</small>}
             </fieldset> : <label>{isTask ? pact === 'capsule' ? '解锁日期' : withAppointment ? '相约日期' : '截止日期（可选）' : kind === 'elapsed' ? '起始日期' : '日期'}
-                <input aria-label={noun + '日期'} type="date" disabled={!!sealed} value={date} onChange={e => setDate(e.target.value)} /></label>}
+                <input aria-label={noun + '日期'} type="date" disabled={busy||!!sealed} value={date} onChange={e => setDate(e.target.value)} /></label>}
             <div className="tc-role">
                 <CharacterGroupFilterBar characters={characters} groups={groups} value={group} onChange={setGroup} dark={dark} />
-                <label>关联角色<select value={role} onChange={e => {
+                <label>关联角色<select disabled={busy} value={role} onChange={e => {
                     setRole(e.target.value); if (!withAppointment) setPartner(e.target.value);
                 }}><option value="">请选择</option>
                     {role && !characters.some(c => c.id === role) && <option value={role}>已移除的角色</option>}
                     {visibleRoles.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             </div>
-            {!isTask && <label className="tc-check"><input type="checkbox" checked={withAppointment} onChange={e => setWithAppointment(e.target.checked)} />加入角色日程</label>}
+            {!isTask && <label className="tc-check"><input disabled={busy} type="checkbox" checked={withAppointment} onChange={e => setWithAppointment(e.target.checked)} />加入角色日程</label>}
             {withAppointment && <div className="tc-appointment-fields">
-                {!isTask && <label>约定角色<select value={partner} onChange={e => setPartner(e.target.value)}>
+                {!isTask && <label>约定角色<select disabled={busy} value={partner} onChange={e => setPartner(e.target.value)}>
                     <option value="">请选择</option>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-                <label>约定时间 · {tzShortLabel(zone)}<input type="time" aria-label="约定时间" value={time} onChange={e => setTime(e.target.value)} /></label>
-                <label>约定活动<input value={activity} onChange={e => setActivity(e.target.value)} placeholder="例如，一起去散步" /></label>
+                <label>约定时间 · {tzShortLabel(zone)}<input disabled={busy} type="time" aria-label="约定时间" value={time} onChange={e => setTime(e.target.value)} /></label>
+                <label>约定活动<input disabled={busy} value={activity} onChange={e => setActivity(e.target.value)} placeholder="例如，一起去散步" /></label>
                 {preview && <p className="tc-preview">{partnerProfile?.name} 当地时间 <strong>{preview.date} {preview.time}</strong>{preview.date !== previewDate && '（跨日）'}</p>}
             </div>}
             {error && <p role="alert" className="tc-error">{error}</p>}
         </div>
-    </Modal>;
+    </Modal></>;
 }

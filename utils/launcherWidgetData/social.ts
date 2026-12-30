@@ -5,6 +5,7 @@
 import type { CharacterProfile, DateState, GroupProfile, PhoneEvidence, UserImpression } from '../../types';
 import type { Anticipation } from '../memoryPalace/types';
 import { getCalendarDayDifference, getLocalDateKey } from '../localDate';
+import { dateSpriteByKey, pickDateFallbackSprite } from '../dateSprites';
 
 /** 印象里组件用得到的几项。没有印象，或印象里一项能显示的都没有时返回 null。 */
 export interface ImpressionView { mbti: string; summary: string; traits: string[]; updatedAt?: number }
@@ -86,10 +87,9 @@ export function dateSpriteFor(
         return skin && Object.keys(skin.sprites || {}).length ? skin.sprites : undefined;
     };
     const sprites = skinSprites(state?.activeSkinSetId) || skinSprites(char.activeSkinSetId) || char.sprites || {};
-    const key = state?.currentSpriteKey;
-    if (key && sprites[key]) return sprites[key];
-    const fallback = sprites.normal || sprites.default || Object.entries(sprites).find(([k, v]) => k !== 'chibi' && v)?.[1];
-    return fallback || char.avatar || '';
+    return dateSpriteByKey(sprites, state?.currentSpriteKey)
+        || pickDateFallbackSprite(sprites, [], char.avatar)
+        || '';
 }
 
 // ---- 静态预览的示例数据 ----

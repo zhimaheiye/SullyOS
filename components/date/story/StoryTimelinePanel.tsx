@@ -41,7 +41,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
     const [branchDate, setBranchDate] = useState('');
     const [forkOpen, setForkOpen] = useState(initialFloorId !== undefined);
     const [error, setError] = useState('');
-    const [working, setWorking] = useState(false);
+    const [working, setWorking] = useState(false),[readAttempt,setReadAttempt]=useState(0);
     const [vectorNodes, setVectorNodes] = useState<Map<string, MemoryNode>>(() => new Map());
     const lock = useRef(false);
     const floorInput = useRef<HTMLInputElement>(null);
@@ -52,13 +52,13 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
     const floorValid = !!messages && Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex <= messages.length;
     const hasVectorEvents = entry.archives.some(archive => archive.strategy === 'vector' && archive.memoryNodeIds?.length);
     useEffect(() => {
-        if (!hasVectorEvents) return;
+        if (!hasVectorEvents) {setVectorNodes(new Map());return;}
         let active = true;
-        void listStoryVectorMemories(entry.id).then(nodes => {
+        void listStoryVectorMemories(entry).then(nodes => {
             if (active) setVectorNodes(new Map(nodes.map(node => [node.id, node])));
         }).catch(() => { if (active) setError('未能读取当前分支的向量记忆，请返回后重试。'); });
         return () => { active = false; };
-    }, [entry.id, hasVectorEvents]);
+    }, [entry, hasVectorEvents]);
     useEffect(() => {
         let active = true;
         void DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true).then(all => {
@@ -71,7 +71,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
             setFloorDate(index ? storyFloorDate(floors[index - 1]) : '');
         }).catch(() => { if (active) setError('未能读取本分支的楼层，请返回后重试。'); });
         return () => { active = false; };
-    }, [entry.id, initialFloorId]);
+    }, [entry.id, initialFloorId,readAttempt]);
 
     function chooseFloor(value: string) {
         setFloorNumber(value);
@@ -94,7 +94,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
         lock.current = true;
         setWorking(true);
         try {
-            const next = await forkStoryBranch({ entryId: entry.id, afterMessageId: selected?.id ?? null, name: branchName.trim(), storyDate: branchDate.trim() });
+            const next = await forkStoryBranch({ entryId: entry.id, afterMessageId: selected?.id ?? null, name: branchName.trim(), storyDate: branchDate.trim(), expectedUpdatedAt:entry.updatedAt });
             trackEvent('创建剧情分支', { 结果: '成功' });
             onFork(next);
         } catch (reason) {
@@ -108,7 +108,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
         setWorking(true);
         setError('');
         try {
-            const saved = await setStoryFloorDate(entry.id, selected.id, floorDate);
+            const saved = await setStoryFloorDate(entry.id, selected.id, floorDate, selected);
             setMessages(previous => previous?.map(row => row.id === saved.id ? saved : row) ?? null);
             setFloorDate(storyFloorDate(saved));
             trackEvent('标注剧情时间', { 结果: '成功' });
@@ -169,7 +169,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
             <section className="py-5 border-b border-slate-200">
                 <h3 className="font-semibold">{entry.branch?.name || '主线'}的剧情节点</h3>
                 <p className="my-2 text-xs text-slate-500">按楼层排列，可标记倒叙、梦境或回到同一天。</p>
-                {messages === null ? <p className="text-sm">正在读取楼层…</p> : <>
+                {messages === null ? error?<div role='alert' className='text-sm'>{error}<button onClick={()=>{setError('');setReadAttempt(n=>n+1);}} className='ml-3 underline'>重新读取楼层</button></div>:<p className="text-sm">正在读取楼层…</p> : <>
                     <div className="mt-3 flex items-center gap-2 text-sm"><label htmlFor="story-timeline-floor">选择楼层</label>
                         <input id="story-timeline-floor" ref={floorInput} type="number" min={0} max={messages.length} value={floorNumber} onChange={e => chooseFloor(e.target.value)} className="w-20 px-2 py-2 rounded-lg bg-white border border-slate-300 text-center" />
                         <span className="text-xs text-slate-500">/ {messages.length}</span>

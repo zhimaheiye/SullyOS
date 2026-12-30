@@ -1,6 +1,7 @@
 /** 用户手动发起的彼方活动：状态 key、重试用的原请求，以及没成功时给用户看的原因。自动活动不经过这里。 */
 import type { VRSARActivity } from '../../types';
 import { VRScheduler } from './scheduler';
+import { runGeneration } from '../generationRuns';
 
 export interface VisitRequest { charId: string; room?: string; letterId?: string; sarActivity?: VRSARActivity }
 
@@ -11,8 +12,12 @@ export const vrVisitKey = ({ charId, letterId }: Pick<VisitRequest, 'charId' | '
 const requests = new Map<string, VisitRequest>();
 
 export function requestVisit(request: VisitRequest): void {
-    requests.set(vrVisitKey(request), request);
-    VRScheduler.triggerNow(request.charId, request.room, request.letterId, request.sarActivity);
+    const key = vrVisitKey(request);
+    requests.set(key, request);
+    const fail = (error: unknown) => runGeneration(key, '彼方活动', async () => { throw error; });
+    void VRScheduler.triggerNow(request.charId, request.room, request.letterId, request.sarActivity).then(result => {
+        if (result && !result.ok && requests.get(key) === request) void fail(visitError(result));
+    }, error => { if (requests.get(key) === request) void fail(error); });
 }
 
 /** 用上一次的房间、活动和角色再来一次。 */

@@ -20,6 +20,7 @@ export function parseHomeReply(raw:string,scene:HomeScene,onAction?:(info:{reque
  const text=splitInlineThinking(raw).content.trim();
  if(!text)throw Error('回复为空，请重试');
  const body=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+ if(!body)throw Error('回复为空，请重试');
  let value:any;
  try{value=decode(body);}catch{
   // Find complete objects without mistaking braces inside dialogue for delimiters.

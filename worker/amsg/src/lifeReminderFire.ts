@@ -76,14 +76,17 @@ export const fireLifeReminder = async (args: {
 /** 角色这次没说成，换应用通知。发不出去只留日志，不连累收尾的其他动作。 */
 export const fallbackLifeReminder = async (args: {
   reminderId: string;
+  taskUuid?: string | null;
+  occurrenceMs: number;
   readState?: ReadState;
   emitResult?: EmitResult;
   reason: string;
 }): Promise<void> => {
   try {
     const record = args.readState ? await loadRecord(args.readState, args.reminderId) : null;
-    if (!record) return;
-    console.warn('[amsg:life-reminder] 角色没有说成，改发应用通知', { reminder: record.type, reason: args.reason });
+    if (!record || !args.taskUuid || !record.taskUuids.includes(args.taskUuid)) return;
+    if (!Number.isFinite(args.occurrenceMs) || !evaluateLifeReminder(record, dayKeyInZone(args.occurrenceMs, record.tzId)).due) return;
+    console.warn(record.sender === 'app' ? '[amsg:life-reminder] 应用通知最后补推' : '[amsg:life-reminder] 角色没有说成，改发应用通知', { reminder: record.type, reason: args.reason });
     // 这里已经是收尾，没有下一次重试，当场多试一次。
     if (!await emitNotice(args.emitResult, record) && !await emitNotice(args.emitResult, record)) {
       console.warn('[amsg:life-reminder] 应用通知没有推送出去', { reminder: record.type });

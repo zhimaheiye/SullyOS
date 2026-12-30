@@ -47,12 +47,12 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
     const running = useRef(false);
     const hasVectors = entry.archives.some(row => row.strategy === 'vector');
     useEffect(() => {
-        if (!hasVectors) return;
+        if (!hasVectors) {setVectors([]);return;}
         let current = true;
-        void listStoryVectorMemories(entry.id).then(rows => { if (current) setVectors(rows); })
+        void listStoryVectorMemories(entry).then(rows => { if (current) setVectors(rows); })
             .catch(() => { if (current) setError('暂时读不到本分支的向量档案，请重新打开。'); });
         return () => { current = false; };
-    }, [entry.id, hasVectors]);
+    }, [entry, hasVectors]);
     const boxes = useMemo(() => storySources(entry, vectors), [entry, vectors]);
     const latestUnpackable = useMemo(() => getLatestUnpackableStoryArchive(entry), [entry]);
     const latestSummary = useMemo(() => boxes.filter(row => row.strategy === 'summary').at(-1), [boxes]);

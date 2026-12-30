@@ -97,6 +97,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
    const history=all.slice(0,all.findIndex(e=>e.id===userId)+1);
    const result=await awaitHomeStage(abort.signal,()=>generateHomeReply({secretOrigin,onStage,context:{...conversationContext,musicSnapshot:loadMusicPlaybackSnapshot()},char:{...character,home3D:editor.getState?.()??character.home3D},initiative:input.initiative,automatic:input.automatic,user,api,scene:replyId?{...snapshot,present:true,actions:[],roomId:input.roomId,roomName:input.roomName}:snapshot,records:history,regenerating:!!replyId,signal:abort.signal}));
    if(abort.signal.aborted||!alive.current)return;
+   if(result.silent||!result.text.trim())throw Error('回复为空，请重试');
    const latest=current();
    if(latest.find(e=>e.id===userId)?.text!==input.text||replyId&&latest.find(e=>e.id===replyId)?.text!==old?.text)throw Error('该记录已修改，本次回复未覆盖');
    const committedReply={...replyRecord,text:result.text};

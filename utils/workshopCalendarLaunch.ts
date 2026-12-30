@@ -15,7 +15,7 @@ export function launchWorkshopCalendar(target: WorkshopCalendarTarget) {
   sessionStorage.setItem(KEY, JSON.stringify({ ...target, token: crypto.randomUUID() }));
   listeners.forEach(listener => listener());
 }
-export function clearWorkshopCalendarLaunch() { sessionStorage.removeItem(KEY); }
+export function clearWorkshopCalendarLaunch() { sessionStorage.removeItem(KEY);listeners.forEach(listener=>listener()); }
 export function useWorkshopCalendarLaunch() {
   const [launch, setLaunch] = useState(readWorkshopCalendarLaunch);
   const last = useRef(launch?.token);

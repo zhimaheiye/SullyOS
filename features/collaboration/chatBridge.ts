@@ -3,6 +3,16 @@ import { DB } from '../../utils/db';
 import { loadCharacterContextRange } from '../../utils/chatContextRange';
 import type { CollaborationChatContextChoice, CollaborationMessage, CollaborationTransferMessage } from './types';
 
+export const collaborationArchiveMemoryId = (sessionId: string): string => `collab_archive_${sessionId}`;
+
+/** A retry after the memory was written can finish the window archive without summarizing again. */
+export const findCollaborationArchiveSummary = async (charId: string, sessionId: string): Promise<string | undefined> => {
+  const character = await DB.getCharacter(charId);
+  if (!character) throw new Error('当前角色已不存在');
+  const summary = character.memories?.find(memory => memory.id === collaborationArchiveMemoryId(sessionId))?.summary;
+  return typeof summary === 'string' ? summary.replace(/^-\s+/, '').trim() || undefined : undefined;
+};
+
 /** Always read storage at send time; never borrow Chat's paginated UI snapshot. */
 export const loadCollaborationChatHistory = async (character: CharacterProfile, choice: CollaborationChatContextChoice) => {
   const current = await DB.getCharacter(character.id) || character;

@@ -360,3 +360,9 @@ export function deriveMainTextApi<T extends object>(derived: T, source?: object 
     if (isMainTextApi(source)) markMainTextApi(derived);
     return derived;
 }
+export function setApiSiteInterval(baseUrl: string, seconds: number) {
+    const host = apiSite(baseUrl);
+    if (!host || !Number.isFinite(seconds) || seconds < 0 || seconds > Number.MAX_SAFE_INTEGER / 1000)
+        throw new Error('请输入有效的请求间隔');
+    return mutateRotationSettings(settings => ({ ...settings, siteIntervals: { ...settings.siteIntervals, [host]: seconds } }));
+}

@@ -12,6 +12,7 @@ export default function ScheduleTheaterButton({ slot, future, onPlay, onPress, c
     const [hint, setHint] = useState(false);
     const timer = useRef<number>();
     useEffect(() => () => window.clearTimeout(timer.current), []);
+    if(slot.contractSourceId)return null;
     const cached = !!slot.theater?.lines.length;
     const label = future ? '还没到这个时间哦' : cached ? '重看小剧场' : '窥视这一刻';
     return <div className={`sully-schedule-play${className ? ` ${className}` : ''}`}>

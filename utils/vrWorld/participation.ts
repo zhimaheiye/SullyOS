@@ -1,6 +1,18 @@
 import type { CharacterProfile, VRWorldCharState } from '../../types';
 import { VR_DEFAULT_INTERVAL_MIN } from './constants';
 
+/** Commit just the selected participation fields against the persisted role. */
+export async function saveVRParticipation(id: string, change: (state: VRWorldCharState) => VRWorldCharState) {
+    const { DB } = await import('../db');
+    const { announceWorkbenchCharacter } = await import('../characterCardWorkbenchModel');
+    const saved = await DB.patchCharacter(id, fresh => ({
+        ...fresh, vrState: change(fresh.vrState || { enabled: false, intervalMinutes: VR_DEFAULT_INTERVAL_MIN }),
+    }));
+    if (!saved?.vrState) throw new Error('角色档案已不存在');
+    announceWorkbenchCharacter(id);
+    return saved.vrState;
+}
+
 /** 旧接入沿用自动设置；新接入默认等待用户邀请。 */
 export const joinVRState = (previous?: VRWorldCharState): VRWorldCharState => ({
     ...previous,

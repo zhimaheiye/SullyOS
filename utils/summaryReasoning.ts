@@ -1,8 +1,10 @@
+import { hasInlineThinkingTag } from './assistantThinking';
+
 /** Require multiple signals to avoid mistaking quoted story dialogue for reasoning. */
 export function hasSummaryReasoningLeak(content: string): boolean {
     const text = content.trim();
     if (!text) return false;
-    if (/<(?:think|thinking|thought)>/i.test(text)) return true;
+    if (hasInlineThinkingTag(text)) return true;
     const signals = [
         /\bparagraph\s*\d+\s*:\s*\d+\s*(?:chars?|characters?)\b/i,
         /\btotal\s*:\s*[\d\s+]+\s*(?:chars?|characters?)\b/i,

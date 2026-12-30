@@ -46,7 +46,8 @@ function HolidayGift({ holiday, npc, reward, onClose, onSellFish, onChangeClimat
 
 export function KanataHolidayDialogue(props: Props) {
     const { holiday, npc, userName, onClose, replay = false, saving, phase = 'christmas' } = props;
-    const { dialogueHoliday: active, phase: activePhase } = useKanataSeason();
+    const { dialogueHoliday: active, phase: activePhase, seed } = useKanataSeason();
+    const openedSeed=useRef(seed);
     const christmas = holiday === 'christmas';
     const storyOnly = christmas && phase !== 'christmas';
     const title = christmas ? CHRISTMAS_TITLES[phase] : '万圣节';
@@ -96,7 +97,7 @@ export function KanataHolidayDialogue(props: Props) {
             let recorded = false;
             await mutateFishingMarket(state => {
                 const now = Date.now();
-                if (!sarNpcContentEnabled() || !(christmas ? christmasPhase(new Date(now)) === phase : halloweenActive(state))) {
+                if (state.seed!==openedSeed.current || !sarNpcContentEnabled() || !(christmas ? christmasPhase(new Date(now)) === phase : halloweenActive(state))) {
                     throw new Error('这段节日对话已结束。');
                 }
                 // Recheck receipts inside the market lock. A second tab may have just finished.
@@ -106,7 +107,7 @@ export function KanataHolidayDialogue(props: Props) {
                     if (recorded && !storyOnly) gift = npc === 'caian' ? 'ticket' : 'christmas-dinosaur';
                     return next;
                 }
-                if (state.kanataHalloween?.completed.includes(npc)) return state;
+                if (state.kanataHalloween?.completed.includes(npc)) {if(scene.end==='withdraw')throw new Error('这段对话已经在其他窗口收录，未撤下活动。');return state;}
                 const next = finishHalloweenDialogue(state, npc, userName, scene.end === 'withdraw');
                 if (next !== state && scene.end === 'reward') {
                     gift = npc === 'aiven' ? 'halloween-dinosaur' : HALLOWEEN_CANDIES.find(c =>
@@ -126,7 +127,7 @@ export function KanataHolidayDialogue(props: Props) {
             lock.current = false;
             if (christmas && (christmasPhase() !== phase || !sarNpcContentEnabled())) return onClose();
             if (christmas) trackChristmasFeature('failed');
-            setError('没能保存这段回忆，点对话框重试。');
+            setError(error instanceof Error?error.message:'没能保存这段回忆，点对话框重试。');
         } finally {
             if (saving) saving.current = false;
             setBusy(false);

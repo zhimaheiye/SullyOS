@@ -1,18 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { readRandomVisits, saveRandomVisits, validVisitRange, type RandomVisitSchedule, type RandomVisitChange } from '../../utils/vrWorld/randomVisits';
 
 export function VRRandomVisitControl({ schedule, enrolled }: { schedule: RandomVisitSchedule | null; enrolled: number }) {
     const [busy, setBusy] = useState(false);
+    const saving = useRef(false);
     const [error, setError] = useState('');
     const refresh = () => { void readRandomVisits().then(() => setError(''), () => setError('无法读取随机活动设置')); };
     useEffect(refresh, []);
 
     async function save(change: RandomVisitChange) {
-        setBusy(true);
+        if (saving.current) return;
+        saving.current = true; setBusy(true);
         setError('');
         try { await saveRandomVisits(change); }
         catch { setError('设置保存失败，请重试'); }
-        finally { setBusy(false); }
+        finally { saving.current = false; setBusy(false); }
     }
     const enabled = schedule?.enabled === true;
     return <section className="rounded-2xl border border-indigo-300/20 bg-indigo-400/[0.08] p-3.5">

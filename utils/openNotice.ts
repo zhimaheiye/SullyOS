@@ -32,10 +32,19 @@ export function openNoticeTarget(target: Exclude<NoticeTarget, { kind: 'date' | 
  * 处理一次通知点按。raw 是通知带回来的那一格：去处，或者角色编号。
  * 角色在别的用户空间时先切过去、重载页面，之后带着原样的 raw 再进来一次。
  */
-export async function openNotice(raw: string, open: { app: OpenApp; date: (charId: string) => void; chat: (charId: string) => void }): ReturnType<typeof routeCharacterNotification> {
+export async function openNotice(raw: string, open: { app: OpenApp; date: (charId: string) => void; chat: (charId: string) => void }, options?: {
+  isCurrent?: () => boolean | Promise<boolean>;
+  selectCharacter?: (charId: string) => boolean;
+}): ReturnType<typeof routeCharacterNotification> {
   const target = parseNoticeTarget(raw);
-  const result = await routeCharacterNotification(target?.charId ?? raw, raw);
+  const charId = target?.charId ?? raw;
+  const result = options?.isCurrent
+    ? await routeCharacterNotification(charId, raw, options.isCurrent)
+    : await routeCharacterNotification(charId, raw);
   if (result !== 'current') return result;
+  // A mode transition during space lookup must not open an old daily notice.
+  if (options?.isCurrent && !await options.isCurrent()) return 'blocked';
+  if (options?.selectCharacter && !options.selectCharacter(charId)) return 'blocked';
   if (!target) open.chat(raw);
   else if (target.kind === 'date') open.date(target.charId);
   else if (target.kind === 'schedule') {

@@ -155,6 +155,7 @@ export async function forkStoryBranch(options: {
     afterMessageId: number | null;
     name: string;
     storyDate?: string;
+    expectedUpdatedAt?:number;
 }): Promise<StoryTheaterEntry> {
     const name = options.name.trim();
     if (!name) throw new Error('请填写分支名称');
@@ -170,6 +171,7 @@ export async function forkStoryBranch(options: {
         const stories = tx.objectStore('story_theaters');
         const parent: StoryTheaterEntry | undefined = await read(stories.get(options.entryId));
         if (!parent || parent.writesToCharacterMemory) throw new Error('只能从已有的虚构剧情创建分支');
+        if(parent.timeline||options.expectedUpdatedAt!==undefined&&parent.updatedAt!==options.expectedUpdatedAt)throw new Error('剧情已变化，请重新打开当前剧情树或分支');
         const sourceThread = storyTheaterThreadId(parent.id);
         const keys = await read(tx.objectStore('messages').index('charId_source').getAllKeys([sourceThread, 'story_theater']));
         const story = keys.map(Number);

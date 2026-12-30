@@ -1,3 +1,4 @@
+export type StoryMaskRule = { word: string; replacement: string };
 /** Device-only screenshot vocabulary. The story and model request never use this key. */
 export const SIDE_STORY_MASK_WORDS_KEY = 'os_side_story_mask_words_v1';
 

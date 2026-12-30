@@ -152,6 +152,7 @@ export default function LifeRecordEditor({ item, settings, onClose, onSave }: Pr
                 break;
             case 'water':
                 payload.amountMl = Number(value('amountMl'));
+                if (!Number.isInteger(payload.amountMl) || payload.amountMl <= 0) return fail('请填写有效的饮水量');
                 payload.drinkType = value('drinkType') || undefined;
                 break;
             case 'sleep': {

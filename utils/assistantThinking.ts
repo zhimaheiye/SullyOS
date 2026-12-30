@@ -39,12 +39,14 @@ export function readAssistantMessage(message: any): {content: string; reasoning:
 export const hasLabelledThinking = (message: any): boolean =>
     !!message?.inline_thinking || !!message?.anthropic_thinking?.length;
 
+const THINKING_TAG_NAME = '(?:think|thinking|thought)(?::[a-z0-9_-]+)?';
+
 /** Closed or unfinished thinking blocks at the very start of the reply; anything later is left alone. */
 function splitLeadingThinking(text: string): {content: string; reasoning: string} {
     let content = text;
     const blocks: string[] = [];
     let open: RegExpExecArray | null;
-    while ((open = /^\s*<(think|thinking|thought)(?:\s[^>]*)?>/i.exec(content))) {
+    while ((open = new RegExp(`^\\s*<(${THINKING_TAG_NAME})(?:\\s[^>]*)?>`,'i').exec(content))) {
         const body = content.slice(open[0].length);
         const close = new RegExp(`<\\/\\s*${open[1]}\\s*>`,'i').exec(body);
         const block = (close ? body.slice(0,close.index) : body).trim();
@@ -79,9 +81,30 @@ export function normalizeAssistantCompletion(data: any): any {
     })};
 }
 
+/** True if text contains an explicit thinking opening tag, including optional :id suffix and attributes. */
+export const hasInlineThinkingTag = (text: string): boolean =>
+    new RegExp(`<${THINKING_TAG_NAME}(?:\\s[^>]*)?>`,'i').test(text);
+
+/** Remove only properly closed inline thinking blocks, keeping unclosed tags intact for strict validation. */
+export function stripClosedInlineThinking(text: string): string {
+    const open = new RegExp(`<(${THINKING_TAG_NAME})(?:\\s[^>]*)?>`,'gi');
+    let content = '', cursor = 0;
+    let match: RegExpExecArray | null;
+    while ((match = open.exec(text))) {
+        const close = new RegExp(`<\\/\\s*${match[1]}\\s*>`,'gi');
+        close.lastIndex = open.lastIndex;
+        const end = close.exec(text);
+        if (!end) continue;
+        content += text.slice(cursor,match.index);
+        cursor = close.lastIndex;
+        open.lastIndex = cursor;
+    }
+    return content + text.slice(cursor);
+}
+
 /** Scan every explicit block, including an unfinished block after earlier closed ones. */
 export function splitInlineThinking(text: string): {content: string; reasoning: string} {
-    const open = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
+    const open = new RegExp(`<(${THINKING_TAG_NAME})(?:\\s[^>]*)?>`,'gi');
     let content = '', cursor = 0;
     const blocks: string[] = [];
     let match: RegExpExecArray | null;

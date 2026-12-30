@@ -49,6 +49,7 @@ import { isFontLibraryAsset } from './fontLibrary';
 import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened } from './databaseHealth';
 import { trackEvent } from './analytics';
 import { notifyLifeReminderInputs } from './lifeReminderEvents';
+import { buildMedSchedule } from './medSchedule';
 import {
     deleteCharacterSafetySnapshots,
     deleteSpaceSafetySnapshots,
@@ -4167,8 +4168,15 @@ export const DB = {
                   tx.abort();
                   return;
               }
-              store.put(next);
-              if (second) store.add(second);
+              const persist = () => { store.put(next); if (second) store.add(second); };
+              if (next.module === 'med' && next.payload.planId && next.date !== original.date) {
+                  const target = store.index('date').getAll(next.date);
+                  target.onsuccess = () => {
+                      if ((target.result as LifeRecord[]).some(row => row.id !== next.id && row.module === 'med'
+                          && row.payload.planId === next.payload.planId && row.reviewStatus !== 'rejected')) { tx.abort(); return; }
+                      persist();
+                  };
+              } else persist();
           };
           tx.oncomplete = () => {
               if (isReminderRecord(next)) notifyLifeReminderInputs();
@@ -4205,13 +4213,50 @@ export const DB = {
       });
   },
 
-  deleteLifeRecord: async (id: string): Promise<void> => {
+  deleteLifeRecord: async (id: string, expected?: LifeRecord): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
-          tx.objectStore(STORE_LIFE_RECORDS).delete(id);
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          if (expected) {
+              const req = store.get(id);
+              req.onsuccess = () => {
+                  if (JSON.stringify(req.result) !== JSON.stringify(expected)) { tx.abort(); return; }
+                  store.delete(id);
+              };
+          } else store.delete(id);
           tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
-          tx.onabort = () => reject(tx.error || new Error('生活记录删除失败'));
+          tx.onabort = () => reject(tx.error || new Error('生活记录已变更或删除失败'));
+      });
+  },
+
+  /** 同一计划同一天的点击，在读取现有药盒和打卡的同一事务中确认，防止双窗口重复打卡。 */
+  addMedPlanCheckin: async (expected: MedPlan, date: string, id: string): Promise<LifeRecord> => {
+      if (!isRecordableLifeDate(date)) throw new Error('请选择今天或更早的记录日期');
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction([STORE_MED_PLANS, STORE_LIFE_RECORDS], 'readwrite');
+          const plans = tx.objectStore(STORE_MED_PLANS).getAll();
+          const records = tx.objectStore(STORE_LIFE_RECORDS);
+          const prior = records.getAll();
+          let saved: LifeRecord;
+          let error = '药盒打卡未保存';
+          prior.onsuccess = () => {
+              const plan = (plans.result as MedPlan[]).find(row => row.id === expected.id);
+              if (!plan || JSON.stringify(plan) !== JSON.stringify(expected)) {
+                  error = '计划已变更，请核对后重新打卡'; tx.abort(); return;
+              }
+              const entry = buildMedSchedule(plans.result, prior.result, date, getLocalDateKey()).entries.find(row => row.plan.id === plan.id);
+              if (!entry?.due || entry.taken) {
+                  error = entry?.taken ? '该计划当天已有打卡' : '该计划当天不在待服清单'; tx.abort(); return;
+              }
+              saved = { id, module: 'med', kind: 'taken', date, timestamp: Date.now(),
+                  payload: { name: plan.name, planId: plan.id, time: plan.time, dosage: plan.dosage },
+                  recordedBy: 'user', reviewStatus: 'confirmed' };
+              records.add(saved);
+          };
+          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(saved); };
+          tx.onabort = () => reject(new Error(error));
       });
   },
 
@@ -4263,17 +4308,27 @@ export const DB = {
   },
 
   // 药盒列表、编辑表单和到点提醒各改各的字段，合并到库里最新一条，不用打开时的旧副本整条覆盖。计划已删除时抛错。
-  updateMedPlan: async (id: string, patch: Partial<Omit<MedPlan, 'id'>>): Promise<void> => {
-      const updated = await updateStoredRow<MedPlan>(STORE_MED_PLANS, id, plan => ({ ...plan, ...patch }), 'updateMedPlan');
-      if (!updated) throw new Error('药盒计划已不存在');
+  updateMedPlan: async (id: string, patch: Partial<Omit<MedPlan, 'id'>>, expected?: Partial<MedPlan>): Promise<void> => {
+      const updated = await updateStoredRow<MedPlan>(STORE_MED_PLANS, id, plan => {
+          if (expected && Object.entries(expected).some(([key, value]) => JSON.stringify(plan[key as keyof MedPlan]) !== JSON.stringify(value))) return null;
+          return { ...plan, ...patch };
+      }, 'updateMedPlan');
+      if (!updated) throw new Error('药盒计划已不存在或发生变化');
       notifyLifeReminderInputs();
   },
 
-  deleteMedPlan: async (id: string): Promise<void> => {
+  deleteMedPlan: async (id: string, expected?: MedPlan): Promise<void> => {
       const db = await openDB();
       return new Promise<void>((resolve, reject) => {
           const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
-          tx.objectStore(STORE_MED_PLANS).delete(id);
+          const store = tx.objectStore(STORE_MED_PLANS);
+          if (expected) {
+              const req = store.get(id);
+              req.onsuccess = () => {
+                  if (JSON.stringify(req.result) !== JSON.stringify(expected)) { tx.abort(); return; }
+                  store.delete(id);
+              };
+          } else store.delete(id);
           tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
           tx.onabort = () => reject(tx.error || new Error('保存失败'));
       });
@@ -4291,7 +4346,7 @@ export const DB = {
   },
 
   // 周目标失焦与快捷计划保存可能紧接发生，事务内按字段合并，避免旧快照回写。
-  patchLifeRecordSettings: async (patch: Partial<LifeRecordSettings>): Promise<LifeRecordSettings> => {
+  patchLifeRecordSettings: async (patch: Partial<LifeRecordSettings> | ((current: LifeRecordSettings | null) => Partial<LifeRecordSettings>)): Promise<LifeRecordSettings> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
@@ -4299,8 +4354,10 @@ export const DB = {
           const req = store.get('main');
           let next: LifeRecordSettings;
           req.onsuccess = () => {
-              next = { ...req.result, ...patch, id: 'main' };
-              store.put(next);
+              try {
+                  next = { ...req.result, ...(typeof patch === 'function' ? patch(req.result ?? null) : patch), id: 'main' };
+                  store.put(next);
+              } catch { tx.abort(); }
           };
           tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(next); };
           tx.onabort = () => reject(tx.error || new Error('设置保存失败'));
@@ -5401,18 +5458,19 @@ export const DB = {
   },
 
   /** Atomic append: concurrent visitors and system announcements cannot replace each other. */
-  appendVRGuestbookMessages: async (messages: VRGuestbookState['messages']): Promise<void> => {
+  appendVRGuestbookMessages: async (messages: VRGuestbookState['messages'],source?:{stores:string[];check(tx:IDBTransaction):Promise<void>}): Promise<void> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_VR_GUESTBOOK, 'readwrite');
+      const tx = db.transaction([STORE_VR_GUESTBOOK,...(source?.stores||[])], 'readwrite');
       const store = tx.objectStore(STORE_VR_GUESTBOOK);
-      const request = store.get('board');
+      const append=()=>{const request=store.get('board');
       request.onsuccess = () => {
         const board: VRGuestbookState = request.result || { id: 'board', messages: [], updatedAt: 0 };
         const ids = new Set(board.messages.map(m => m.id));
         const fresh = messages.filter(m => { if (ids.has(m.id)) return false; ids.add(m.id); return true; });
         if (fresh.length) store.put({ ...board, messages: [...board.messages, ...fresh], updatedAt: Date.now() });
-      };
+      };};
+      if(source)void source.check(tx).then(append).catch(error=>{reject(error);try{tx.abort();}catch{/* already aborted */}});else append();
       tx.oncomplete = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event('vr-guestbook-updated')); resolve(); };
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('留言未能保存'));
@@ -5591,21 +5649,45 @@ export const DB = {
   },
 
   /** Apply UI changes against the latest persisted world without rolling back engine progress. */
-  updateWorld: async (id: string, patch: Partial<WorldProfile> | ((current: WorldProfile) => Partial<WorldProfile>)): Promise<void> => {
+  updateWorld: async (id: string, patch: Partial<WorldProfile> | ((current: WorldProfile) => Partial<WorldProfile> | null)): Promise<WorldProfile | null> => {
       const db = await openDB();
-      return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_WORLDS, 'readwrite');
-          const store = tx.objectStore(STORE_WORLDS);
-          const request = store.get(id);
-          request.onsuccess = () => {
-              if (!request.result) return;
-              const current = request.result as WorldProfile;
-              store.put({ ...current, ...(typeof patch === 'function' ? patch(current) : patch), id });
+      const tx = db.transaction(STORE_WORLDS, 'readwrite');
+      const store = tx.objectStore(STORE_WORLDS);
+      let saved: WorldProfile|null=null, failure: unknown;
+      const request=store.get(id);
+      request.onsuccess=()=>{
+          try {
+              if(!request.result)return;
+              const current=normalizeWorldRelationships(request.result);
+              const changes=typeof patch==='function'?patch(current):patch;
+              if(changes===null)return;
+              saved={...current,...changes,id};store.put(saved);
+          }catch(error){failure=error;tx.abort();}
+      };
+      await transactionDone(tx,'updateWorld').catch(error=>{throw failure??error;});
+      return saved;
+  },
+
+  /** Editor writes: distinguish new vs existing, and validate the selected member records in the same transaction. */
+  saveWorldSettings: async (draft:WorldProfile, create:boolean, merge:(current:WorldProfile)=>WorldProfile):Promise<WorldProfile>=>{
+      const db=await openDB(),tx=db.transaction([STORE_WORLDS,STORE_CHARACTERS,STORE_WORLD_EPISODES],'readwrite');
+      const done=transactionDone(tx,'saveWorldSettings');void done.catch(()=>{});
+      try{
+          const store=tx.objectStore(STORE_WORLDS),current=await idbRequest(store.get(draft.id));
+          if(create ? !!current : !current)throw Error(create?'世界 ID 已存在，请重新创建':'世界已删除，旧编辑不会复活它');
+          const saved=create?draft:merge(normalizeWorldRelationships(current));
+          const ids=[...new Set(saved.memberIds)];
+          if(!ids.length)throw Error('请至少选择一位真实角色');
+          const actors=await Promise.all(ids.map(id=>idbRequest(tx.objectStore(STORE_CHARACTERS).get(id))));
+          if(actors.some(actor=>!actor))throw Error('所选角色已删除，请移除失效成员后保存');
+          if(!create && (current.storyClock>0 || await idbRequest(tx.objectStore(STORE_WORLD_EPISODES).index('worldId').count(IDBKeyRange.only(draft.id)))>0) &&
+              ((current.timeMode||'real')!==(saved.timeMode||'real')||JSON.stringify(current.simStartDate)!==JSON.stringify(saved.simStartDate)))throw Error('世界已开始，时间模式与模拟起始日期不能更改');
+          const result={...saved,memberIds:ids,id:draft.id,
+              houses:saved.houses.map(h=>({...h,residentIds:[...new Set(h.residentIds)].filter(id=>ids.includes(id))})),
+              relationships:saved.relationships.filter(r=>ids.includes(r.fromId)&&ids.includes(r.toId)),
           };
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-      });
+          store.put(result);await done;return result;
+      }catch(error){try{tx.abort();}catch{/* already complete */}throw error;}
   },
 
   deleteWorld: async (id: string): Promise<void> => {
@@ -5621,13 +5703,13 @@ export const DB = {
       };
       return new Promise((resolve, reject) => {
           tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
+          tx.onerror = tx.onabort = () => reject(tx.error || Error('世界删除失败'));
       });
   },
 
   getWorldEpisodes: async (worldId: string, limit: number = 30): Promise<WorldEpisode[]> => {
       const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_WORLD_EPISODES)) return [];
+      if (!db.objectStoreNames.contains(STORE_WORLD_EPISODES)) throw Error('家园纪事存储不可用');
       return new Promise((resolve, reject) => {
           const index = db.transaction(STORE_WORLD_EPISODES, 'readonly').objectStore(STORE_WORLD_EPISODES).index('worldId');
           const request = index.getAll(IDBKeyRange.only(worldId));
@@ -5645,7 +5727,8 @@ export const DB = {
    */
   commitWorldEpisode: async (
       worldId: string, episodeId: string,
-      apply: (world: WorldProfile, episode: WorldEpisode | undefined) => WorldEpisode | null,
+      apply: (world: WorldProfile, episode: WorldEpisode | undefined, siblings?: WorldEpisode[]) => WorldEpisode | null,
+      includeSiblings = false,
   ): Promise<{ world: WorldProfile; episode: WorldEpisode } | null> => {
       const db = await openDB();
       const tx = db.transaction([STORE_WORLDS, STORE_WORLD_EPISODES], 'readwrite');
@@ -5654,12 +5737,13 @@ export const DB = {
       let committed: { world: WorldProfile; episode: WorldEpisode } | null = null;
       let failure: unknown;
       const worldRequest = worlds.get(worldId);
+      const siblingRequest = includeSiblings ? episodes.index('worldId').getAll(IDBKeyRange.only(worldId)) : undefined;
       const episodeRequest = episodes.get(episodeId);
       episodeRequest.onsuccess = () => {
           if (!worldRequest.result) return;
           try {
               const world = normalizeWorldRelationships(worldRequest.result);
-              const episode = apply(world, episodeRequest.result);
+              const episode = apply(world, episodeRequest.result, siblingRequest?.result);
               if (!episode) return;
               const { observationNumber: _displayOnly, ...stored } = episode;
               worlds.put(world);
@@ -5683,23 +5767,29 @@ export const DB = {
   ): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
-          const tx = db.transaction([STORE_WORLDS, STORE_WORLD_EPISODES, STORE_MESSAGES], 'readwrite');
+          const tx = db.transaction([STORE_WORLDS, STORE_WORLD_EPISODES, STORE_MESSAGES, STORE_CHARACTERS, STORE_ASSETS], 'readwrite');
           const worlds = tx.objectStore(STORE_WORLDS);
           const episodes = tx.objectStore(STORE_WORLD_EPISODES);
           const messages = tx.objectStore(STORE_MESSAGES);
           let failure: Error | undefined;
+          const actorRequest=tx.objectStore(STORE_CHARACTERS).get(charId);
+          const deliveryId=`world-card:${episode.id}:${charId}`;
           const abort = () => { failure = new Error('重演期间家园记录已变化，请重新重演'); tx.abort(); };
           const request = worlds.get(world.id);
           request.onsuccess = () => {
               const current = request.result as WorldProfile | undefined;
-              const fields = ['storyClock', 'threads', 'seeds', 'relationships', 'feedReactions'] as const;
-              if (!current || fields.some(key => JSON.stringify(current[key]) !== JSON.stringify(expectedWorld[key]))) { abort(); return; }
+              const fields = ['storyClock', 'threads', 'seeds', 'relationships', 'feedReactions','timeMode','simSummarizedClock','memberIds','injectToChat'] as const;
+              if (!current || !current.memberIds.includes(charId) || !actorRequest.result || fields.some(key => JSON.stringify(current[key]) !== JSON.stringify(expectedWorld[key]))) { abort(); return; }
               worlds.put({ ...current, threads: world.threads, seeds: world.seeds, relationships: world.relationships, feedReactions: world.feedReactions,
                   ...(consumedDirectiveId ? { directives: (current.directives || []).filter(d => d.id !== consumedDirectiveId) } : {}), updatedAt: Date.now() });
           };
+          const siblingRequest=episodes.index('worldId').getAll(IDBKeyRange.only(world.id));
           const epRequest = episodes.get(episode.id);
           epRequest.onsuccess = () => {
-              if (!epRequest.result || JSON.stringify(epRequest.result.beats) !== JSON.stringify(expectedEpisode.beats)) { abort(); return; }
+              if (!epRequest.result || epRequest.result.worldId!==world.id || epRequest.result.round!==expectedEpisode.round ||
+                  epRequest.result.storyTime!==expectedEpisode.storyTime ||
+                  (siblingRequest.result as WorldEpisode[]).some(ep=>ep.id!==episode.id&&ep.round===episode.round&&ep.beats.some(b=>b.charId===charId))||
+                  JSON.stringify(epRequest.result.beats) !== JSON.stringify(expectedEpisode.beats)) { abort(); return; }
               const { observationNumber: _display, ...stored } = episode;
               episodes.put(stored);
           };
@@ -5710,13 +5800,17 @@ export const DB = {
               if (cursor) {
                   const message = cursor.value as Message;
                   const meta = message.metadata as any;
-                  if (message.type === 'world_card' && meta?.worldId === world.id && meta.round === episode.round && meta.storyTime === episode.storyTime) {
+                  const oldBeat=expectedEpisode.beats.find(b=>b.charId===charId);
+                  const legacyMatch=!meta?.deliveryId && !!oldBeat && meta?.worldId===world.id && meta.round===episode.round && meta.storyTime===episode.storyTime && meta.narrative===oldBeat.narrative;
+                  if (message.type === 'world_card' && (meta?.deliveryId===deliveryId||legacyMatch)) {
                       found = true;
-                      cursor.update({ ...message, content: card.content, metadata: card.metadata });
+                      cursor.update({ ...message, content: card.content, metadata: {...message.metadata,...card.metadata,deliveryId} });
+                      clearStaleMemoryMirror(tx,charId,message.id!);
                   }
                   cursor.continue();
               } else if (!found && card.insertIfMissing) {
-                  messages.add({ charId, role: 'assistant', type: 'world_card', content: card.content, metadata: card.metadata, timestamp: Date.now() });
+                  const added=messages.add({ charId, role: 'assistant', type: 'world_card', content: card.content, metadata: {...card.metadata,deliveryId}, timestamp: Date.now() });
+                  added.onsuccess=()=>clearStaleMemoryMirror(tx,charId,added.result as number);
               }
           };
           tx.oncomplete = () => resolve();
@@ -5739,12 +5833,11 @@ export const DB = {
   // --- 彼方独立 API + 调用记录（vr_settings 单例 store）---
   getVRApiConfig: async (): Promise<any | null> => {
       const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_VR_SETTINGS)) return null;
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_VR_SETTINGS, 'readonly');
           const req = tx.objectStore(STORE_VR_SETTINGS).get('api');
           req.onsuccess = () => resolve(req.result?.config ?? null);
-          req.onerror = () => resolve(null);
+          req.onerror = () => reject(req.error);
       });
   },
 
@@ -5757,12 +5850,11 @@ export const DB = {
 
   getVRApiLog: async (): Promise<any[]> => {
       const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_VR_SETTINGS)) return [];
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_VR_SETTINGS, 'readonly');
           const req = tx.objectStore(STORE_VR_SETTINGS).get('apilog');
           req.onsuccess = () => resolve(req.result?.entries ?? []);
-          req.onerror = () => resolve([]);
+          req.onerror = () => reject(req.error);
       });
   },
 
@@ -5775,16 +5867,10 @@ export const DB = {
 
   appendVRApiLog: async (entry: any): Promise<void> => {
       const db = await openDB();
-      const read = (): Promise<any[]> => new Promise((resolve) => {
-          const tx = db.transaction(STORE_VR_SETTINGS, 'readonly');
-          const req = tx.objectStore(STORE_VR_SETTINGS).get('apilog');
-          req.onsuccess = () => resolve(req.result?.entries ?? []);
-          req.onerror = () => resolve([]);
-      });
-      const cur = await read();
-      cur.unshift(entry);
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
-      tx.objectStore(STORE_VR_SETTINGS).put({ id: 'apilog', entries: cur.slice(0, 120) });
+      const store = tx.objectStore(STORE_VR_SETTINGS);
+      const req = store.get('apilog');
+      req.onsuccess = () => store.put({ id: 'apilog', entries: [entry, ...(req.result?.entries ?? [])].slice(0, 120) });
       return transactionDone(tx, 'appendVRApiLog');
   },
 

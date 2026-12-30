@@ -407,7 +407,7 @@ export type ResetSystemResult =
 
 interface OSContextType {
   activeApp: AppID;
-  openApp: (appId: AppID) => void;
+  openApp: (appId: AppID) => boolean | void;
   closeApp: () => void;
   theme: OSTheme;
   updateTheme: (updates: Partial<OSTheme>) => Promise<void>;

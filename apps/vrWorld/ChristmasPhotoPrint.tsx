@@ -10,7 +10,7 @@ export function ChristmasPhotoPrint({ image, collected = false }: {image: string
     const [missing, setMissing] = useState(false);
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
-    const seen = useRef(false);
+    const seen = useRef(false), exporting=useRef(false);
     useEffect(() => {
         if (collected && !seen.current) trackChristmasFeature('photo-view');
         seen.current = true;
@@ -28,8 +28,8 @@ export function ChristmasPhotoPrint({ image, collected = false }: {image: string
         return () => { active = false; if (url) URL.revokeObjectURL(url); };
     }, [image]);
     const exportPrint = async () => {
-        if (!print || busy) return;
-        setBusy(true); setStatus('');
+        if (!print || exporting.current) return;
+        exporting.current=true;setBusy(true); setStatus('');
         try {
             const result = await shareOrDownloadBlob({
                 blob: print.blob, fileName: '彼方圣诞特快-2026.12.25.png', shareTitle: '彼方圣诞特快',
@@ -41,7 +41,7 @@ export function ChristmasPhotoPrint({ image, collected = false }: {image: string
             console.warn('[圣诞合照] 导出失败', error);
             trackChristmasFeature('photo-export-failed');
             setStatus('导出失败，请重试。');
-        } finally { setBusy(false); }
+        } finally { exporting.current=false;setBusy(false); }
     };
     if (missing) return <p role="alert">未找到合照原图，请恢复对应的媒体备份。</p>;
     return <div className="kanata-photo-print">

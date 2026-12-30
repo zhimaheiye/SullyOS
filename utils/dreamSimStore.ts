@@ -84,14 +84,17 @@ export const dreamSimStore = {
     /** 本机生成好了：先存进「还没看的梦」再收起进度，中途离开、刷新都能再看。 */
     finish: (charId: string, charName: string, script: DreamScript) => {
         try {
-            const pending: DreamCloudPending = { jobId: `local-${Date.now()}`, charName, script };
+            const pending: DreamCloudPending = { jobId: `local-${crypto.randomUUID()}`, charName, script };
             writeCloudGenPending('dream', charId, pending);
             local.delete(charId);
+            invalidate();
+            return true;
         } catch (error) {
             console.warn('[dream] 梦境存不进本机存储，仅保留在内存中', error);
             local.set(charId, { status: 'ready', charId, charName, script });
         }
         invalidate();
+        return false;
     },
     clear: (charId: string) => { if (local.delete(charId)) invalidate(); },
     /**

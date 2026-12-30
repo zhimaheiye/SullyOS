@@ -54,7 +54,7 @@ export function computeStreamPreviewBubbles(fullText: string): string[] {
     // Line-level suppression would otherwise reveal the second block's later lines.
     fullText = splitInlineThinking(fullText).content;
     // A streamed opening tag can itself span lines before its final ">" arrives.
-    fullText = fullText.replace(/<(?:think|thinking|thought)(?=\s|>)[^>]*$/i, '');
+    fullText = fullText.replace(/<(?:think|thinking|thought)(?::[a-z0-9_-]*|(?=\s|>|$))[^>]*$/i, '');
     fullText = extractFriendFeedReplyTags(extractFriendFeedReplyTags(fullText).text,'HOME_VISIT_REPLY').text;
     const lastNl = fullText.lastIndexOf('\n');
     const completed = lastNl < 0 ? '' : fullText.slice(0, lastNl);

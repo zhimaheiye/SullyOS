@@ -373,8 +373,9 @@ var fireLifeReminder = async (args) => {
 var fallbackLifeReminder = async (args) => {
   try {
     const record2 = args.readState ? await loadRecord(args.readState, args.reminderId) : null;
-    if (!record2) return;
-    console.warn("[amsg:life-reminder] \u89D2\u8272\u6CA1\u6709\u8BF4\u6210\uFF0C\u6539\u53D1\u5E94\u7528\u901A\u77E5", { reminder: record2.type, reason: args.reason });
+    if (!record2 || !args.taskUuid || !record2.taskUuids.includes(args.taskUuid)) return;
+    if (!Number.isFinite(args.occurrenceMs) || !evaluateLifeReminder(record2, dayKeyInZone(args.occurrenceMs, record2.tzId)).due) return;
+    console.warn(record2.sender === "app" ? "[amsg:life-reminder] \u5E94\u7528\u901A\u77E5\u6700\u540E\u8865\u63A8" : "[amsg:life-reminder] \u89D2\u8272\u6CA1\u6709\u8BF4\u6210\uFF0C\u6539\u53D1\u5E94\u7528\u901A\u77E5", { reminder: record2.type, reason: args.reason });
     if (!await emitNotice(args.emitResult, record2) && !await emitNotice(args.emitResult, record2)) {
       console.warn("[amsg:life-reminder] \u5E94\u7528\u901A\u77E5\u6CA1\u6709\u63A8\u9001\u51FA\u53BB", { reminder: record2.type });
     }
@@ -1090,10 +1091,11 @@ function adaptGeminiCompatibleRequestInit(url, init) {
 var COMPLETION_PATH = /\/chat\/completions\/?$/;
 var LLM_PATH = /\/(chat\/completions|models)\/?$/;
 function isOpenAiReasoningModel(model) {
-  return typeof model === "string" && /\bgpt-?5|(?:^|\/)o[134](?:[-._:]|$)/i.test(model);
+  return typeof model === "string" && /(?:\bgpt-?[56]|(?:^|[/:])o[134])(?:[-._:]|$)/i.test(model.trim());
 }
 function adaptOpenAiOfficialBody(body) {
   const reasoning = isOpenAiReasoningModel(body.model);
+  const latestChat = typeof body.model === "string" && /(?:^|\/)chat-latest$/i.test(body.model.trim());
   let changed = false;
   if (body.max_completion_tokens === void 0 && body.max_tokens !== void 0) {
     body.max_completion_tokens = body.max_tokens;
@@ -1104,8 +1106,8 @@ function adaptOpenAiOfficialBody(body) {
     changed = true;
   }
   const unsupported = ["max_tokens", "thinking", "extra_body", "top_k"];
-  if (reasoning) unsupported.push("temperature", "top_p", "frequency_penalty", "presence_penalty");
-  else unsupported.push("reasoning_effort");
+  if (reasoning || latestChat) unsupported.push("temperature", "top_p", "logprobs", "top_logprobs", "frequency_penalty", "presence_penalty");
+  if (!reasoning) unsupported.push("reasoning_effort");
   if (body.stream !== true) unsupported.push("stream_options");
   for (const key of unsupported) {
     if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
@@ -1780,8 +1782,9 @@ function readAssistantMessage(message) {
   const reasoning = [native2.trim() ? native2 : details || native2, parts.reasoning].filter(Boolean);
   return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
 }
+var THINKING_TAG_NAME = "(?:think|thinking|thought)(?::[a-z0-9_-]+)?";
 function splitInlineThinking(text2) {
-  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
+  const open2 = new RegExp(`<(${THINKING_TAG_NAME})(?:\\s[^>]*)?>`, "gi");
   let content = "", cursor = 0;
   const blocks = [];
   let match;
@@ -2124,10 +2127,29 @@ function withReasoningEffort(body, api) {
   return next;
 }
 
-// utils/amsg2ExpireGuard.ts
-var FIRE_GRACE_MS = 9e4;
-var DAY_MS = 24 * 36e5;
-var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS : recurrenceType === "weekly" ? 7 * DAY_MS : null;
+// utils/amsgLlmCredentials.ts
+var ALL_CREDENTIAL_PURPOSES = [
+  "chat",
+  "instant",
+  "emotion",
+  "memory",
+  "gen-schedule",
+  "gen-persona-sim",
+  "gen-dream",
+  "gen-date",
+  "gen-memory-extract",
+  "gen-memory-compress",
+  "gen-memory-digest",
+  "gen-memory-plate",
+  "gen-friend-feed",
+  "gen-friend-reply",
+  "gen-check-phone"
+];
+var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
+var parseCharCredId = (credId) => {
+  const m = CHAR_CRED_ID_PATTERN.exec(credId || "");
+  return m ? { charId: m[1], purpose: m[2] } : null;
+};
 
 // utils/timezone.ts
 var nowInTimeZone = (tz, base = /* @__PURE__ */ new Date()) => {
@@ -2794,81 +2816,6 @@ var parseFirePack = (value) => {
   } catch {
   }
   return null;
-};
-
-// utils/amsg2Tasks.ts
-var shortTaskId = (taskUuid) => taskUuid.slice(0, 8);
-var describeRecurrence = (recurrence) => recurrence === "daily" ? "\u6BCF\u5929" : recurrence === "weekly" ? "\u6BCF\u5468" : "\u4E00\u6B21\u6027";
-var AMSG2_SCHEDULE_SECRECY_NOTE = "\u4E0D\u8981\u5411\u7528\u6237\u590D\u8FF0\u6216\u63D0\u53CA\u8FD9\u4EFD\u6392\u7A0B\u4FE1\u606F\u672C\u8EAB\u7684\u5B58\u5728\u3002";
-var AMSG2_SCHEDULE_NOT_YET_NOTE = "\u6392\u5728\u672A\u6765\u7684\u4E8B\u5230\u70B9\u81EA\u5DF1\u4F1A\u54CD\uFF0C\u4E0D\u7528\u4F60\u73B0\u5728\u63D0\u524D\u66FF\u5B83\u5F00\u53E3\u2014\u2014\u8FD8\u6CA1\u5230\u90A3\u4E2A\u65F6\u523B\u7684\u5C31\u8BA9\u5B83\u5B89\u9759\u5F85\u7740\uFF0C\u522B\u6BCF\u8F6E\u90FD\u62FF\u5B83\u8D77\u8BDD\u5934\u3001\u8FFD\u7740\u95EE\u8FDB\u5C55\u3002\u5BF9\u65B9\u81EA\u5DF1\u63D0\u8D77\uFF0C\u6216\u8005\u771F\u5230\u4E86\u90A3\u4E2A\u70B9\uFF0C\u624D\u662F\u8BF4\u5B83\u7684\u65F6\u5019\u3002";
-var describeExpirePolicy = (policy, reader = "user") => policy === "force" ? "\u5230\u70B9\u5FC5\u53D1" : reader === "character" ? "\u5230\u70B9\u7531\u4F60\u5224\u65AD" : "\u5230\u70B9\u7531 TA \u5224\u65AD";
-var describeTaskMode = (task) => {
-  if (task.away) return "\u79BB\u5F00\u540E\u6D88\u606F";
-  if (task.dateLeave) return "\u89C1\u9762\u79BB\u5F00\u63D0\u9192";
-  if (task.mode === "fixed") return "\u56FA\u5B9A\u6D88\u606F";
-  if (task.mode === "prompted") return `\u63D0\u793A\u65B9\u5411\u300C${task.promptHint || ""}\u300D`;
-  return task.promptHint ? `\u81EA\u52A8\uFF08\u7075\u611F\uFF1A${task.promptHint}\uFF09` : "\u81EA\u52A8";
-};
-var isPendingTask = (task, nowMs) => {
-  if (task.status !== "scheduled") return false;
-  if (task.recurrenceType !== "none") return true;
-  const fireAt = new Date(task.firstSendTime).getTime();
-  return Number.isFinite(fireAt) && fireAt + FIRE_GRACE_MS > nowMs;
-};
-var currentOccurrenceMs = (task, nowMs) => {
-  const remoteNext = task.nextSendAt ? new Date(task.nextSendAt).getTime() : NaN;
-  if (Number.isFinite(remoteNext) && remoteNext + FIRE_GRACE_MS > nowMs) return remoteNext;
-  const first = new Date(task.firstSendTime).getTime();
-  if (!Number.isFinite(first)) return null;
-  const periodMs = recurrencePeriodMs(task.recurrenceType);
-  if (periodMs === null) return first;
-  const k = Math.max(0, Math.floor((nowMs - FIRE_GRACE_MS - first) / periodMs) + 1);
-  return first + k * periodMs;
-};
-var buildFireTaskListBlock = (tasks, opts) => {
-  const tz = { tzId: opts.tzId };
-  const listed = tasks.filter((t2) => isPendingTask(t2, opts.nowMs)).filter((t2) => !opts.excludeClientTaskId || t2.clientTaskId !== opts.excludeClientTaskId);
-  if (listed.length === 0) return "";
-  return [
-    "",
-    "",
-    "\u3010\u4F60\u8FD8\u6302\u7740\u8FD9\u4E9B\u6392\u7A0B\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
-    ...listed.map((t2) => {
-      const occurrenceMs = currentOccurrenceMs(t2, opts.nowMs);
-      const when = formatFireTimeShort(
-        occurrenceMs ?? new Date(t2.firstSendTime).getTime(),
-        tz
-      );
-      return `- [${shortTaskId(t2.taskUuid)}] ${when} ${describeRecurrence(t2.recurrenceType)} \xB7 ${describeTaskMode(t2)} \xB7 ${describeExpirePolicy(t2.expirePolicy, "character")}`;
-    }),
-    "\uFF08\u8FD9\u51E0\u6761\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u522B\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u628A\u540C\u4E00\u4EF6\u4E8B\u518D\u6392\u4E00\u904D\uFF0C\u4E5F\u522B\u5F53\u5B83\u4EEC\u4E0D\u5B58\u5728\u3002\uFF09",
-    AMSG2_SCHEDULE_NOT_YET_NOTE,
-    AMSG2_SCHEDULE_SECRECY_NOTE
-  ].join("\n");
-};
-
-// utils/amsgLlmCredentials.ts
-var ALL_CREDENTIAL_PURPOSES = [
-  "chat",
-  "instant",
-  "emotion",
-  "memory",
-  "gen-schedule",
-  "gen-persona-sim",
-  "gen-dream",
-  "gen-date",
-  "gen-memory-extract",
-  "gen-memory-compress",
-  "gen-memory-digest",
-  "gen-memory-plate",
-  "gen-friend-feed",
-  "gen-friend-reply",
-  "gen-check-phone"
-];
-var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
-var parseCharCredId = (credId) => {
-  const m = CHAR_CRED_ID_PATTERN.exec(credId || "");
-  return m ? { charId: m[1], purpose: m[2] } : null;
 };
 
 // utils/amsgClientStateDelete.ts
@@ -4585,7 +4532,7 @@ function stringifyDecisionForError(value) {
 }
 
 // node_modules/.pnpm/@rei-standard+amsg-server@4_240495f60eac34fb2edb6ed58239f3e6/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
-var DAY_MS2 = 24 * 60 * 60 * 1e3;
+var DAY_MS = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
 var formatterCache = /* @__PURE__ */ new Map();
@@ -4659,11 +4606,11 @@ function periodDaysOf(recurrenceType) {
 }
 function advanceOccurrence(occurrenceMs, recurrenceType, periods, tzId, anchorMs) {
   const days = periodDaysOf(recurrenceType) * periods;
-  if (!tzId) return occurrenceMs + days * DAY_MS2;
+  if (!tzId) return occurrenceMs + days * DAY_MS;
   try {
     const p = wallPartsOf(occurrenceMs, tzId);
     const time = timeOfDayFor(occurrenceMs, p, tzId, anchorMs);
-    const shiftedDate = new Date(utcFromParts(p.year, p.month, p.day, 0, 0, 0, 0) + days * DAY_MS2);
+    const shiftedDate = new Date(utcFromParts(p.year, p.month, p.day, 0, 0, 0, 0) + days * DAY_MS);
     return epochFromWallParts(
       {
         year: shiftedDate.getUTCFullYear(),
@@ -4678,11 +4625,11 @@ function advanceOccurrence(occurrenceMs, recurrenceType, periods, tzId, anchorMs
     );
   } catch (error) {
     console.warn(`[amsg-server] \u65F6\u533A ${tzId} \u6362\u7B97\u5931\u8D25\uFF0C\u672C\u6B21\u6309 UTC \u63A8\u8FDB\uFF1A`, error && error.message);
-    return occurrenceMs + days * DAY_MS2;
+    return occurrenceMs + days * DAY_MS;
   }
 }
 function planNextOccurrence(occurrenceMs, recurrenceType, nowMs, tzId, anchorMs) {
-  const periodMs = periodDaysOf(recurrenceType) * DAY_MS2;
+  const periodMs = periodDaysOf(recurrenceType) * DAY_MS;
   let periods = nowMs > occurrenceMs ? Math.max(1, Math.floor((nowMs - occurrenceMs) / periodMs)) : 1;
   let cursor = advanceOccurrence(occurrenceMs, recurrenceType, periods, tzId, anchorMs);
   for (let step = 0; step < MAX_ADJUST_STEPS && periods > 1; step++) {
@@ -16376,6 +16323,62 @@ var buildMcpFireBlock = (resolve, opts) => {
   ].join("\n");
 };
 
+// utils/amsg2ExpireGuard.ts
+var FIRE_GRACE_MS = 9e4;
+var DAY_MS2 = 24 * 36e5;
+var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS2 : recurrenceType === "weekly" ? 7 * DAY_MS2 : null;
+
+// utils/amsg2Tasks.ts
+var shortTaskId = (taskUuid) => taskUuid.slice(0, 8);
+var describeRecurrence = (recurrence) => recurrence === "daily" ? "\u6BCF\u5929" : recurrence === "weekly" ? "\u6BCF\u5468" : "\u4E00\u6B21\u6027";
+var AMSG2_SCHEDULE_SECRECY_NOTE = "\u4E0D\u8981\u5411\u7528\u6237\u590D\u8FF0\u6216\u63D0\u53CA\u8FD9\u4EFD\u6392\u7A0B\u4FE1\u606F\u672C\u8EAB\u7684\u5B58\u5728\u3002";
+var AMSG2_SCHEDULE_NOT_YET_NOTE = "\u6392\u5728\u672A\u6765\u7684\u4E8B\u5230\u70B9\u81EA\u5DF1\u4F1A\u54CD\uFF0C\u4E0D\u7528\u4F60\u73B0\u5728\u63D0\u524D\u66FF\u5B83\u5F00\u53E3\u2014\u2014\u8FD8\u6CA1\u5230\u90A3\u4E2A\u65F6\u523B\u7684\u5C31\u8BA9\u5B83\u5B89\u9759\u5F85\u7740\uFF0C\u522B\u6BCF\u8F6E\u90FD\u62FF\u5B83\u8D77\u8BDD\u5934\u3001\u8FFD\u7740\u95EE\u8FDB\u5C55\u3002\u5BF9\u65B9\u81EA\u5DF1\u63D0\u8D77\uFF0C\u6216\u8005\u771F\u5230\u4E86\u90A3\u4E2A\u70B9\uFF0C\u624D\u662F\u8BF4\u5B83\u7684\u65F6\u5019\u3002";
+var describeExpirePolicy = (policy, reader = "user") => policy === "force" ? "\u5230\u70B9\u5FC5\u53D1" : reader === "character" ? "\u5230\u70B9\u7531\u4F60\u5224\u65AD" : "\u5230\u70B9\u7531 TA \u5224\u65AD";
+var describeTaskMode = (task) => {
+  if (task.away) return "\u79BB\u5F00\u540E\u6D88\u606F";
+  if (task.dateLeave) return "\u89C1\u9762\u79BB\u5F00\u63D0\u9192";
+  if (task.mode === "fixed") return "\u56FA\u5B9A\u6D88\u606F";
+  if (task.mode === "prompted") return `\u63D0\u793A\u65B9\u5411\u300C${task.promptHint || ""}\u300D`;
+  return task.promptHint ? `\u81EA\u52A8\uFF08\u7075\u611F\uFF1A${task.promptHint}\uFF09` : "\u81EA\u52A8";
+};
+var isPendingTask = (task, nowMs) => {
+  if (task.status !== "scheduled") return false;
+  if (task.recurrenceType !== "none") return true;
+  const fireAt = new Date(task.firstSendTime).getTime();
+  return Number.isFinite(fireAt) && fireAt + FIRE_GRACE_MS > nowMs;
+};
+var currentOccurrenceMs = (task, nowMs) => {
+  const remoteNext = task.nextSendAt ? new Date(task.nextSendAt).getTime() : NaN;
+  if (Number.isFinite(remoteNext) && remoteNext + FIRE_GRACE_MS > nowMs) return remoteNext;
+  const first = new Date(task.firstSendTime).getTime();
+  if (!Number.isFinite(first)) return null;
+  const periodMs = recurrencePeriodMs(task.recurrenceType);
+  if (periodMs === null) return first;
+  const k = Math.max(0, Math.floor((nowMs - FIRE_GRACE_MS - first) / periodMs) + 1);
+  return first + k * periodMs;
+};
+var buildFireTaskListBlock = (tasks, opts) => {
+  const tz = { tzId: opts.tzId };
+  const listed = tasks.filter((t2) => isPendingTask(t2, opts.nowMs)).filter((t2) => !opts.excludeClientTaskId || t2.clientTaskId !== opts.excludeClientTaskId);
+  if (listed.length === 0) return "";
+  return [
+    "",
+    "",
+    "\u3010\u4F60\u8FD8\u6302\u7740\u8FD9\u4E9B\u6392\u7A0B\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
+    ...listed.map((t2) => {
+      const occurrenceMs = currentOccurrenceMs(t2, opts.nowMs);
+      const when = formatFireTimeShort(
+        occurrenceMs ?? new Date(t2.firstSendTime).getTime(),
+        tz
+      );
+      return `- [${shortTaskId(t2.taskUuid)}] ${when} ${describeRecurrence(t2.recurrenceType)} \xB7 ${describeTaskMode(t2)} \xB7 ${describeExpirePolicy(t2.expirePolicy, "character")}`;
+    }),
+    "\uFF08\u8FD9\u51E0\u6761\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u522B\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u628A\u540C\u4E00\u4EF6\u4E8B\u518D\u6392\u4E00\u904D\uFF0C\u4E5F\u522B\u5F53\u5B83\u4EEC\u4E0D\u5B58\u5728\u3002\uFF09",
+    AMSG2_SCHEDULE_NOT_YET_NOTE,
+    AMSG2_SCHEDULE_SECRECY_NOTE
+  ].join("\n");
+};
+
 // utils/amsgFireSchedule.ts
 var AMSG_FIRE_SCHEDULE_TOOL = "schedule_active_message";
 var AMSG_FIRE_CANCEL_TOOL = "cancel_active_message";
@@ -24062,6 +24065,8 @@ var amsgFireSettled = async (info) => {
   if (lifeReminderId && info.outboxed !== true && !(info.sentCount ?? 0) && (info.status === "failed" && info.willRetry === false || info.status === "skipped" && info.skipReason === "skip-push")) {
     await fallbackLifeReminder({
       reminderId: lifeReminderId,
+      taskUuid: typeof info.task?.uuid === "string" ? info.task.uuid : getFireStash(info.scratch)?.taskUuid,
+      occurrenceMs: getFireStash(info.scratch)?.occurrenceMs ?? Date.parse(String(info.task?.next_send_at ?? "")),
       readState: info.readState,
       emitResult: info.emitResult,
       reason: info.status
@@ -24858,7 +24863,7 @@ var amsgHooks = {
         scheduleOff
       });
       if (lifeReminderId) {
-        await fallbackLifeReminder({ reminderId: lifeReminderId, readState: ctx.readState, emitResult: ctx.emitResult, reason: "schedule-off" });
+        await fallbackLifeReminder({ reminderId: lifeReminderId, taskUuid: ctx.task.uuid, occurrenceMs, readState: ctx.readState, emitResult: ctx.emitResult, reason: "schedule-off" });
         return { skip: true };
       }
       await recordSkip(ctx, charId, "schedule-off", occurrenceMs, taskBrief);

@@ -1,5 +1,11 @@
 import type { CharacterProfile } from '../types';
 
+export const REQUIRED_DATE_EMOTIONS = ['normal', 'happy', 'angry', 'sad', 'shy'];
+
+export function getDateEmotionKeys(char: Pick<CharacterProfile, 'customDateSprites'>): string[] {
+    return [...REQUIRED_DATE_EMOTIONS, ...(char.customDateSprites || []).filter(key => key !== 'chibi')];
+}
+
 // 见面模式（DateApp）立绘兜底选择：角色没给当前情绪配图时，挑一张还能看的顶上。
 //
 // char.sprites 是个混装袋——除了见面情绪立绘（normal/happy/…/角色自定义的），还装着
@@ -12,19 +18,26 @@ import type { CharacterProfile } from '../types';
 // （见 utils/blobRef.ts），也可能是 data: / http(s)。消费方一律用 TokenImg 渲染，
 // 或用 useBlobRefUrl 解析后再拼 CSS url()，别直接塞进 <img src>。
 
+export function dateSpriteByKey(sprites: Record<string, string>, key?: string): string | undefined {
+    return key && key !== 'chibi' ? sprites[key] : undefined;
+}
+
+export function pickDateFallbackSpriteKey(
+    sprites: Record<string, string>,
+    dateEmotionKeys: string[],
+): string | undefined {
+    return ['normal', 'default', ...dateEmotionKeys].find(key => dateSpriteByKey(sprites, key))
+        ?? Object.entries(sprites).find(([key, value]) => key !== 'chibi' && value)?.[0];
+}
+
 export function pickDateFallbackSprite(
     sprites: Record<string, string> | undefined | null,
     dateEmotionKeys: string[],
     avatar?: string,
 ): string | undefined {
-    const s = sprites || {};
-    const direct = s['normal'] || s['default'];
-    if (direct) return direct;
-    const emoKey = dateEmotionKeys.find(k => s[k]);
-    if (emoKey) return s[emoKey];
-    const stray = Object.entries(s).find(([k, v]) => v && k !== 'chibi');
-    if (stray) return stray[1];
-    return avatar;
+    const available = sprites || {};
+    const key = pickDateFallbackSpriteKey(available, dateEmotionKeys);
+    return key === undefined ? avatar : available[key];
 }
 
 export function dateSpritesForSkin(

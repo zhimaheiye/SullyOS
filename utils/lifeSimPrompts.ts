@@ -196,18 +196,17 @@ export interface CharDecision {
 }
 
 /** 将LLM输出的扁平/嵌套JSON统一规范化为CharDecision格式 */
-export function normalizeCharDecision(raw: any): CharDecision {
-    if (!raw || typeof raw !== 'object') {
-        return { action: { type: 'DO_NOTHING' }, narrative: { innerThought: '', dialogue: '', commentOnWorld: '', emotionalTone: 'peaceful' } };
-    }
+export function normalizeCharDecision(raw: any): CharDecision | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
     // 兼容扁平格式（新）和嵌套格式（旧）
-    const hasNestedAction = raw.action && typeof raw.action === 'object' && raw.action.type;
+    const hasNestedAction = raw.action && typeof raw.action === 'object' && !Array.isArray(raw.action) && raw.action.type;
     const actionObj = hasNestedAction ? raw.action : raw;
+    if (typeof actionObj.type !== 'string') return null;
 
     const VALID_TYPES = ['ADD_NPC', 'MOVE_NPC', 'TRIGGER_EVENT', 'GO_SOLO', 'DO_NOTHING'];
-    const rawType = String(actionObj.type || '').toUpperCase().replace(/[^A-Z_]/g, '_');
-    const type = VALID_TYPES.includes(rawType) ? rawType as CharDecision['action']['type'] : 'DO_NOTHING';
+    const type = actionObj.type.toUpperCase().replace(/[^A-Z_]/g, '_') as CharDecision['action']['type'];
+    if (!VALID_TYPES.includes(type)) return null;
 
     const action: CharDecision['action'] = {
         type,
@@ -217,7 +216,9 @@ export function normalizeCharDecision(raw: any): CharDecision {
         targetFamilyId: actionObj.targetFamilyId,
         npcId: actionObj.npcId,
         newFamilyName: actionObj.newFamilyName,
-        eventType: actionObj.eventType ? String(actionObj.eventType).toLowerCase() as any : undefined,
+        eventType: typeof actionObj.eventType === 'string'
+            ? actionObj.eventType.trim().toLowerCase() as SimEventType
+            : undefined,
         involvedNpcIds: actionObj.involvedNpcIds,
         eventDescription: actionObj.eventDescription,
     };
@@ -252,7 +253,7 @@ export interface WorldDramaDecision {
     attachments: SimStoryAttachmentDraft[];
 }
 
-const WORLD_EVENT_TYPES: SimEventType[] = ['fight', 'party', 'gossip', 'romance', 'rivalry', 'alliance'];
+export const WORLD_EVENT_TYPES: SimEventType[] = ['fight', 'party', 'gossip', 'romance', 'rivalry', 'alliance'];
 const WORLD_TONES: CharNarrative['emotionalTone'][] = ['vengeful', 'romantic', 'scheming', 'chaotic', 'peaceful', 'amused', 'anxious'];
 
 function pickRandom<T>(items: T[]): T {
@@ -384,30 +385,17 @@ export function buildFallbackWorldDramaDecision(state: LifeSimState): WorldDrama
     };
 }
 
-export function normalizeWorldDramaDecision(raw: any): WorldDramaDecision {
-    const fallbackNarrative: CharNarrative = {
-        innerThought: '',
-        dialogue: '',
-        commentOnWorld: '',
-        emotionalTone: 'scheming',
-    };
+export function normalizeWorldDramaDecision(raw: any): WorldDramaDecision | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
-    if (!raw || typeof raw !== 'object') {
-        return {
-            headline: '主线剧情',
-            eventType: 'gossip',
-            involvedNpcIds: [],
-            eventDescription: '一段新的都市主线突然开始了。',
-            immediateResult: '围观情绪迅速升温。',
-            narrative: fallbackNarrative,
-            attachments: [],
-        };
-    }
+    const readText = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+    const headline = readText(raw.headline) || readText(raw.title);
+    const eventDescription = readText(raw.eventDescription) || readText(raw.description);
+    const eventType = readText(raw.eventType).toLowerCase() as SimEventType;
+    if (!headline || !eventDescription || !WORLD_EVENT_TYPES.includes(eventType)) return null;
 
     const validKinds = new Set(['image', 'item', 'fanfic', 'evidence']);
     const validRarity = new Set(['common', 'rare', 'epic']);
-    const rawEventType = typeof raw.eventType === 'string' ? raw.eventType.toLowerCase() : '';
-    const eventType = (WORLD_EVENT_TYPES.includes(rawEventType as SimEventType) ? rawEventType : 'gossip') as SimEventType;
     const rawNarrative = raw.narrative && typeof raw.narrative === 'object' ? raw.narrative : raw;
     const rawTone = typeof rawNarrative.emotionalTone === 'string' ? rawNarrative.emotionalTone.toLowerCase() : 'scheming';
 
@@ -425,10 +413,10 @@ export function normalizeWorldDramaDecision(raw: any): WorldDramaDecision {
         : [];
 
     return {
-        headline: String(raw.headline || raw.title || '主线剧情').slice(0, 40),
+        headline: headline.slice(0, 40),
         eventType,
         involvedNpcIds: Array.isArray(raw.involvedNpcIds) ? raw.involvedNpcIds.map(String) : [],
-        eventDescription: String(raw.eventDescription || raw.description || '一段新的都市主线突然开始了。').slice(0, 120),
+        eventDescription: eventDescription.slice(0, 120),
         immediateResult: String(raw.immediateResult || raw.result || '围观情绪迅速升温。').slice(0, 160),
         narrative: {
             innerThought: String(rawNarrative.innerThought || rawNarrative.thought || '').slice(0, 120),
@@ -586,6 +574,7 @@ DO_NOTHING示例：
 - type: 必填，以上5选1
 - eventType: TRIGGER_EVENT时必填，可选 fight/party/gossip/romance/rivalry/alliance
 - involvedNpcIds: TRIGGER_EVENT时必填，参与的小人ID数组
+- ADD_NPC时必填：newNpcName 为非空名字，newNpcPersonality 为至少含一项的性格文本数组，targetFamilyId 为当前公寓ID。
 - eventDescription: 游戏里发生了什么，一句话
 - thought: 你作为玩家的内心想法/吐槽（简短）
 - dialogue: 你对着屏幕说的话，或对其他玩家的评论

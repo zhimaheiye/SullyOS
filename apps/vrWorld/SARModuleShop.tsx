@@ -1,5 +1,7 @@
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { closeSARFacilityGuide } from '../../utils/vrWorld/sarFacilityGuides';
 import { SARFacilityGuide } from './SARFacilityGuide';
-import { characterModuleCount, consumeCharacterModule } from '../../utils/vrWorld/sarCharacterCommerce';
+import { characterModuleCount } from '../../utils/vrWorld/sarCharacterCommerce';
 import { readFishingMarketView } from '../../utils/vrWorld/fishingMarket';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -23,19 +25,16 @@ import {
     getSARModuleById,
     getSARModuleOffers,
     normalizeSARModuleConfiguration,
-    readSARModuleShopState,
+    createSARModuleShopState,
+    getSARModuleDayKey,
     SAR_MODULE_CATALOG,
     type SARModuleCategory,
     type SARModuleDefinition,
     type SARModuleShopState,
 } from '../../utils/vrWorld/sarModuleShop';
-import { buySARModuleWithPayment, consumeOwnedSARModule, ensureSARCommerce, newSARPurchaseId, readSARCommerceView, refreshSARModuleShelf } from '../../utils/vrWorld/sarCommerce';
+import { buySARModuleWithPayment, installOwnedSARModule, installCharacterSARModuleOnUser, ensureSARCommerce, newSARPurchaseId, readSARCommerceView, refreshSARModuleShelf } from '../../utils/vrWorld/sarCommerce';
 import { quoteSARModulePrice, type SARModuleBenefits, type SARModulePriceQuote } from '../../utils/vrWorld/sarFamiliarity/discounts';
 import { FISHING_MARKET_STORAGE_KEY } from '../../utils/vrWorld/fishingMarket';
-import {
-    installSARModuleOnCharacter,
-    installSARModuleOnUser,
-} from '../../utils/vrWorld/sarModuleRuntime';
 
 const SAFE_TOP = 'var(--chrome-top, var(--safe-top, 0px))';
 const SAFE_BOTTOM = 'var(--safe-bottom,0px)';
@@ -138,7 +137,7 @@ const ModuleDetail: React.FC<{
                     {module.supportsUserTarget && <span>用户 5 回合</span>}
                 </div>
                 {!inventoryMode && quote.source !== 'regular' && <div className="sar-module-discount" role="status"><Ticket size={14}/><div><b>{quote.label}</b><span>原价 <del>{quote.originalPrice}</del> → {quote.price} 鳞币 · {quote.source === 'coupon' ? '本次自动使用 1 张' : `有效至 ${new Date(quote.expiresAt!).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`}<br/>自动采用最优惠的一项，不叠加。</span></div></div>}
-                <button type="button" className="sar-module-buy" disabled={busy||(!inventoryMode&&balance<quote.price)} onClick={inventoryMode ? onInstall : onPurchase}>
+                <button type="button" className="sar-module-buy" disabled={busy||(inventoryMode?owned<1:balance<quote.price)} onClick={inventoryMode ? onInstall : onPurchase}>
                     <span>{inventoryMode ? <><MagicWand size={17} weight="fill" />{targetName ? `装载给 ${targetName}` : '选择装载对象'}</> : <><ShoppingBag size={17} weight="fill" />{busy?'正在保存…':balance<quote.price?'鳞币不足':'购买模块'}</>}</span>
                     <span>{inventoryMode ? '消耗 1 枚' : `${quote.price} 鳞币`}</span>
                 </button>
@@ -154,8 +153,8 @@ export const SARModuleShopOverlay: React.FC<{
     initialTargetCharacterId?: string | null;
     onClose: () => void;
 }> = ({ npcEnabled, initialTargetCharacterId = null, onClose }) => {
-    const { characters, userProfile, updateCharacter, updateUserProfile, addToast } = useOS();
-    const [state, setState] = useState<SARModuleShopState>(() => readSARModuleShopState());
+    const { characters, userProfile, updateUserProfile, addToast } = useOS();
+    const [state, setState] = useState<SARModuleShopState>(() => createSARModuleShopState());
     const [balance, setBalance] = useState(0);
     const [benefits, setBenefits] = useState<SARModuleBenefits>();
     const [quoteAt, setQuoteAt] = useState(Date.now);
@@ -163,18 +162,30 @@ export const SARModuleShopOverlay: React.FC<{
     const [paying, setPaying] = useState(false);
     const [paymentError, setPaymentError] = useState('');
     const payingRef = useRef(false);
+    const installLock = useRef(false);
+    const permissionLock = useRef(false);
+    const [permissionSaving, setPermissionSaving] = useState(false);
+    const [reload, setReload] = useState(0);
     const acceptCommerce = (value: ReturnType<typeof readSARCommerceView>) => {
         setState(value.shop); setBalance(value.balance); setBenefits(value.market.sarFamiliarity); setQuoteAt(Date.now());
     };
     useEffect(() => {
-        let live=true;
-        const refresh=()=>{try{const value=readSARCommerceView();if(live)acceptCommerce(value);}catch(cause){if(live)setPaymentError(cause instanceof Error?cause.message:'余额读取失败');}};
-        void ensureSARCommerce().then(value=>{if(live){acceptCommerce(value);setReady(true);}}).catch(cause=>{if(live)setPaymentError(cause.message);});
+        let live=true, preparing=false, day='';
+        const refresh=async()=>{
+            if (preparing || !live) return;
+            preparing=true;
+            try {
+                const value=day===getSARModuleDayKey()?readSARCommerceView():await ensureSARCommerce();
+                if(live){day=value.shop.market.dayKey;acceptCommerce(value);setReady(true);setPaymentError('');}
+            }catch(cause){day='';if(live){setReady(false);setPaymentError(cause instanceof Error?cause.message:'仓库读取失败');}}
+            finally{preparing=false;}
+        };
+        void refresh();
         const onStorage=(event:StorageEvent)=>{if(event.key===FISHING_MARKET_STORAGE_KEY)refresh();};
         window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);window.addEventListener('focus',refresh);
         const timer=window.setInterval(refresh,30000);
         return()=>{live=false;window.clearInterval(timer);window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',onStorage);window.removeEventListener('focus',refresh);};
-    },[]);
+    },[reload]);
     useEffect(() => {
         const expiresAt = Math.min(...(benefits?.discounts || []).map(discount => discount.expiresAt).filter(at => at > quoteAt));
         if (!Number.isFinite(expiresAt)) return;
@@ -188,6 +199,7 @@ export const SARModuleShopOverlay: React.FC<{
     const [installTargetId, setInstallTargetId] = useState<string | null>(initialTargetCharacterId);
     const [installPhase, setInstallPhase] = useState<'select' | 'confirm' | 'loading' | 'done'>('select');
     const [installConfigurationValue, setInstallConfigurationValue] = useState('');
+    const [installedName,setInstalledName] = useState('');
     const [reverseInstall, setReverseInstall] = useState<{ charName: string; moduleTitle: string } | null>(null);
     const offers = useMemo(() => getSARModuleOffers(state), [state]);
     const inventoryModules = useMemo(() => Object.entries(state.inventory)
@@ -254,15 +266,15 @@ export const SARModuleShopOverlay: React.FC<{
     }, [allowReverse, capturedTarget?.name, installConfiguration?.keyword, installPhase, installTarget?.name, installing, inventoryModules, offers, reverseInstall, selected, state.inventory, state.market.dayKey, state.market.rollsRemaining, view, balance, benefits, quoteAt]);
 
     const roll = async () => {
-        if (state.market.rollsRemaining <= 0 || payingRef.current || !ready) return;
+        if (state.market.rollsRemaining <= 0 || payingRef.current || installLock.current || !ready) return;
         payingRef.current=true;setPaying(true);setPaymentError('');
-        try { const next=await refreshSARModuleShelf();acceptCommerce(next);setSelectedId(null); }
-        catch(cause){setPaymentError(cause instanceof Error?cause.message:'货架刷新失败');}
+        try { const next=await refreshSARModuleShelf(undefined,undefined,state.market);acceptCommerce(next);setSelectedId(null); }
+        catch(cause){setPaymentError(cause instanceof Error?cause.message:'货架刷新失败');try{acceptCommerce(readSARCommerceView());}catch{/* 保留原错误 */}}
         finally{payingRef.current=false;setPaying(false);}
     };
 
     const purchase = async (module: SARModuleDefinition, shownPrice: number) => {
-        if(payingRef.current||!ready)return;
+        if(payingRef.current||installLock.current||!ready)return;
         payingRef.current=true;setPaying(true);setPaymentError('');
         try { const result=await buySARModuleWithPayment(module.id,{requestId:newSARPurchaseId(),maxCost:shownPrice});
             acceptCommerce(result);setReceipt({title:module.title,count:result.shop.inventory[module.id]||1});
@@ -271,7 +283,8 @@ export const SARModuleShopOverlay: React.FC<{
     };
 
     const beginInstall = (module: SARModuleDefinition) => {
-        setSelectedId(null);
+        if (!ready || payingRef.current || installLock.current || !(state.inventory[module.id] > 0) || (initialTargetCharacterId && !capturedTarget)) return;
+        setPaymentError('');setSelectedId(null);
         setInstallingId(module.id);
         setInstallTargetId(capturedTarget?.id || eligibleChars[0]?.id || null);
         setInstallPhase(capturedTarget ? 'confirm' : 'select');
@@ -279,24 +292,22 @@ export const SARModuleShopOverlay: React.FC<{
         setReverseInstall(null);
     };
 
-    const commitInstall = () => {
-        if (!installing || !installTarget || installPhase === 'loading') return;
+    const commitInstall = async () => {
+        if (!installing || !installTarget || installLock.current || payingRef.current || installPhase !== 'confirm' || !ready) return;
         if (installing.configuration && !installConfiguration) {
             addToast?.(`请先填写${installing.configuration.label}`, 'error');
             return;
         }
-        setInstallPhase('loading');
-        window.setTimeout(async () => {
-            try {
-            const consumed = await consumeOwnedSARModule(installing.id);
-            setState(consumed.shop);
-            const runtime = installSARModuleOnCharacter(installing, Date.now(), installConfiguration);
-            updateCharacter(installTarget.id, previous => ({
-                vrState: {
-                    ...(previous.vrState || { enabled: true, intervalMinutes: 120 }),
-                    sarModule: runtime,
-                },
-            }));
+        installLock.current=true;setInstallPhase('loading');setPaymentError('');setInstalledName(installTarget.name);
+        try {
+            await installOwnedSARModule(installTarget.id, installing.id, installTarget.vrState?.sarModule?.runId, installConfiguration?.keyword);
+        } catch(cause) {
+            installLock.current=false;setInstallPhase('confirm');
+            const message=cause instanceof Error?cause.message:'装载未完成';
+            setPaymentError(message);addToast?.(message,'error');return;
+        }
+        // The primary install has committed. An optional gesture must never turn it into a retry.
+        try {
 
             // 反向触发只在用户明确许可、本人此刻在 SAR、且确有角色逛到模块区时发生。
             // 角色购买的是自己的那枚，不动用户模块袋。
@@ -315,41 +326,51 @@ export const SARModuleShopOverlay: React.FC<{
                 const reverseModule = compatible[Math.floor(Math.random() * compatible.length)];
                 if (source && reverseModule) {
                     try {
-                    await consumeCharacterModule(source.id, reverseModule.id);
-                    updateUserProfile(previous => ({
-                        vrState: {
-                            ...(previous.vrState || { enabled: true }),
-                            sarModule: installSARModuleOnUser(reverseModule, source),
-                        },
-                    }));
+                    await installCharacterSARModuleOnUser(source.id, reverseModule.id, source.id === installTarget.id);
                     setReverseInstall({ charName: source.name, moduleTitle: reverseModule.title });
                     } catch { /* Optional return gesture cannot retry an already consumed user module. */ }
                 }
             }
-            setInstallPhase('done');
-            addToast?.(`${installing.title} 已装载到 ${installTarget.name}`, 'success');
-            } catch(cause) { setInstallPhase('confirm');addToast?.(cause instanceof Error?cause.message:'装载未完成','error'); }
-        }, 920);
+        } catch { /* Primary install is already committed. */ }
+        finally { installLock.current=false;setInstallPhase('done'); }
+        addToast?.(`${installing.title} 已装载到 ${installTarget.name}`, 'success');
     };
 
     const closeInstall = () => {
-        setInstallingId(null);
+        if (installLock.current) return;
+        setPaymentError('');setInstallingId(null);
         setInstallTargetId(capturedTarget?.id || null);
         setInstallPhase('select');
         setInstallConfigurationValue('');
         setReverseInstall(null);
     };
 
-    const toggleReversePermission = () => {
-        updateUserProfile(previous => ({
+    const toggleReversePermission = async () => {
+        if (permissionLock.current || installLock.current) return;
+        permissionLock.current=true;setPermissionSaving(true);setPaymentError('');
+        try { await updateUserProfile(previous => ({
             vrState: {
                 ...(previous.vrState || { enabled: false }),
-                allowCharacterModules: previous.vrState?.allowCharacterModules !== true,
+                allowCharacterModules: !allowReverse,
             },
-        }));
+        })); }
+        catch(cause){setPaymentError(cause instanceof Error?cause.message:'许可保存失败');}
+        finally{permissionLock.current=false;setPermissionSaving(false);}
     };
 
-    const modules = capturedTarget ? inventoryModules : view === 'market' ? offers : inventoryModules;
+    const back = () => {
+        if (closeSARFacilityGuide() || payingRef.current || installLock.current || permissionLock.current) return;
+        if (installing) {
+            if (installPhase === 'done' && capturedTarget) onClose();
+            else closeInstall();
+            return;
+        }
+        if (selectedId) { setSelectedId(null); return; }
+        onClose();
+    };
+    useLocalBackHandler(() => { back(); return true; }, 100);
+
+    const modules = !ready || (initialTargetCharacterId && !capturedTarget) ? [] : capturedTarget ? inventoryModules : view === 'market' ? offers : inventoryModules;
     const capturedChibi = capturedTarget ? getChibi(capturedTarget) : null;
     const installTargetChibi = installTarget ? getChibi(installTarget) : null;
 
@@ -396,13 +417,13 @@ export const SARModuleShopOverlay: React.FC<{
             `}</style>
             <style>{`.sar-module-buy{min-height:48px;font-size:13px}.sar-module-buy span:last-child{font:500 13px/1.4 system-ui,sans-serif;color:inherit}.sar-module-buy:disabled{opacity:.48;cursor:not-allowed}.sar-module-detail__owned{font-size:12px;line-height:1.8;color:#b0c1ba}.sar-module-original{font-size:10px;opacity:.75;margin-right:2px}.sar-module-discount{display:flex;gap:9px;align-items:flex-start;margin:14px 0;padding:11px 12px;border:1px solid rgba(199,164,112,.24);border-radius:10px;background:rgba(185,142,83,.07);color:#dbc39e}.sar-module-discount svg{flex-shrink:0;margin-top:3px}.sar-module-discount b{display:block;font-size:12px;font-weight:600;line-height:1.6}.sar-module-discount span{display:block;font-size:12px;line-height:1.7;color:inherit;opacity:.82}`}</style>
             <header className="sar-module-shop__header" data-statusbar-tone="light" style={{ paddingTop: SAFE_TOP, height: `calc(58px + ${SAFE_TOP})` }}>
-                <button type="button" className="sar-module-shop__back" onClick={onClose} aria-label={capturedTarget ? '放开角色并返回' : '离开模块商店'}><CaretLeft size={18} /></button>
+                <button type="button" className="sar-module-shop__back" disabled={paying||installPhase==='loading'||permissionSaving} onClick={back} aria-label={capturedTarget ? '放开角色并返回' : '离开模块商店'}><CaretLeft size={18} /></button>
                 <div className="sar-module-shop__title"><small>{capturedTarget ? 'SAR · FIELD LOADOUT' : 'SAR · MODULE COUNTER'}</small><h1>{capturedTarget ? '现场装载' : '模块商店'}</h1></div>
                 <div className="sar-module-shop__currency">{capturedTarget ? ownedTotal : balance}<span>{capturedTarget ? '袋中模块' : '鳞币'}</span></div>
-                <SARFacilityGuide facility="modules" auto={!capturedTarget}/>
+                <SARFacilityGuide facility="modules" auto={!initialTargetCharacterId}/>
             </header>
             <main className="sar-module-shop__body" style={{ top: `calc(58px + ${SAFE_TOP})` }}>
-                {capturedTarget && capturedChibi ? (
+                {initialTargetCharacterId && !capturedTarget ? <p role="alert">角色已退出彼方或不存在，请返回现场。</p> : capturedTarget && capturedChibi ? (
                     <div className="sar-module-captured">
                         <div className="sar-module-captured__figure">
                             {capturedChibi.img
@@ -431,7 +452,7 @@ export const SARModuleShopOverlay: React.FC<{
                                 <b>允许角色对我使用模块</b>
                                 <span>默认关闭。开启后，仅当你和逛商店的角色同时身处 SAR 时可能触发；用户端持续 5 次成功互动。</span>
                             </div>
-                            <button type="button" role="switch" aria-checked={allowReverse} aria-label="允许角色对我使用模块" className={allowReverse ? 'is-on' : ''} onClick={toggleReversePermission} />
+                            <button type="button" role="switch" aria-checked={allowReverse} aria-label="允许角色对我使用模块" className={allowReverse ? 'is-on' : ''} disabled={permissionSaving||!!initialTargetCharacterId} onClick={()=>void toggleReversePermission()} />
                         </div>
                         <div className="sar-module-shop__switch" role="tablist" aria-label="商店视图">
                             <button type="button" role="tab" aria-selected={view === 'market'} className={view === 'market' ? 'is-active' : ''} onClick={() => setView('market')}><span><Sparkle size={13} />今日货架 <i>5</i></span></button>
@@ -443,17 +464,18 @@ export const SARModuleShopOverlay: React.FC<{
                     <div><small>{capturedTarget ? 'SELECT FROM YOUR BAG' : view === 'market' ? 'DAILY ARRIVALS' : 'YOUR INVENTORY'}</small><h2>{capturedTarget ? `给 ${capturedTarget.name} 选模块` : view === 'market' ? '今日到货' : '我的模块'}</h2></div>
                     <div className="sar-module-shop__rack-date">{capturedTarget ? `${ownedTotal} 枚` : state.market.dayKey.replaceAll('-', '.')}</div>
                 </div>
+                {!ready && <p role="status">{paymentError || '正在读取仓库…'} {paymentError && <button type="button" onClick={()=>setReload(n=>n+1)}>重新读取</button>}</p>}
                 <div className="sar-module-grid">
                     {modules.map((module, index) => (
                         <ModuleCard key={module.id} module={module} index={index} owned={state.inventory[module.id] || 0} quote={view === 'market' && !capturedTarget ? quoteSARModulePrice(module, benefits, quoteAt) : undefined} onOpen={() => setSelectedId(module.id)} />
                     ))}
-                    {modules.length === 0 && (
+                    {ready && (!initialTargetCharacterId || capturedTarget) && modules.length === 0 && (
                         <div className="sar-module-empty"><Package size={25} /><h3>模块袋还是空的</h3><p>可以去今日货架选一枚。购买后会收入模块袋。</p></div>
                     )}
                 </div>
             </main>
-            {paymentError&&!selected&&<p role="alert" style={{position:'absolute',bottom:100,left:'max(16px, var(--safe-left, 0px))',right:'max(16px, var(--safe-right, 0px))',zIndex:5,color:'#efb6a3',fontSize:13}}>{paymentError}</p>}
-            {!capturedTarget && view === 'market' && (
+            {paymentError&&!selected&&!installing&&<p role="alert" style={{position:'absolute',bottom:100,left:'max(16px, var(--safe-left, 0px))',right:'max(16px, var(--safe-right, 0px))',zIndex:5,color:'#efb6a3',fontSize:13}}>{paymentError}</p>}
+            {!initialTargetCharacterId && view === 'market' && (
                 <div className="sar-module-roll">
                     <div className="sar-module-roll__copy"><b>今天还可重排 {state.market.rollsRemaining} 次</b><span>每日零点恢复，不影响已经购买的模块</span></div>
                     <button type="button" disabled={state.market.rollsRemaining <= 0||paying||!ready} onClick={()=>void roll()}><ArrowClockwise size={15} />重排货架 {state.market.rollsRemaining}/3</button>
@@ -464,11 +486,11 @@ export const SARModuleShopOverlay: React.FC<{
                     module={selected}
                     owned={state.inventory[selected.id] || 0}
                     npcEnabled={npcEnabled}
-                    onClose={() => setSelectedId(null)}
+                    onClose={() => { if(!payingRef.current) setSelectedId(null); }}
                     onPurchase={() => void purchase(selected, selectedQuote!.price)}
                     quote={selectedQuote!}
                     balance={balance}
-                    busy={paying||!ready}
+                    busy={paying||!ready||!!(initialTargetCharacterId&&!capturedTarget)}
                     error={paymentError}
                     inventoryMode={Boolean(capturedTarget) || view === 'inventory'}
                     onInstall={() => beginInstall(selected)}
@@ -500,7 +522,7 @@ export const SARModuleShopOverlay: React.FC<{
                                     <>
                                         <Check size={24} weight="bold" color="#a9e2d9" />
                                         <h3>装载完成</h3>
-                                        <p>「{installing.title}」已交给 {installTarget?.name}。<br />接下来 10 次成功互动中，仅外显表达会被模块改写。</p>
+                                        <p>「{installing.title}」已交给 {installedName}。<br />接下来 10 次成功互动中，仅外显表达会被模块改写。</p>
                                         {reverseInstall && (
                                             <div className="sar-module-reverse">
                                                 <b>{reverseInstall.charName} 趁机靠近了你。</b><br />
@@ -554,7 +576,9 @@ export const SARModuleShopOverlay: React.FC<{
                                 ) : (
                                     <>
                                         <div className="sar-module-install__summary">
-                                            <b>{installTarget?.name}</b>
+                                            <b>{installTarget?.name || '角色已退出彼方，请返回选择'}</b>
+                                            {paymentError&&<p role="alert">{paymentError}</p>}
+                                            {installTarget?.vrState?.sarModule && <p>将替换当前「{installTarget.vrState.sarModule.moduleTitle}」。</p>}
                                             <p>模块将在 Chat 与 Date 的下一次成功互动开始生效，共 10 回合；结束后保留 3 回合稳定提示。</p>
                                         </div>
                                         {installing.configuration && (
@@ -579,8 +603,8 @@ export const SARModuleShopOverlay: React.FC<{
                                             <button type="button" onClick={capturedTarget ? closeInstall : () => setInstallPhase('select')}>{capturedTarget ? '换个模块' : '返回选择'}</button>
                                             <button
                                                 type="button"
-                                                disabled={Boolean(installing.configuration && !installConfiguration)}
-                                                onClick={commitInstall}
+                                                disabled={!ready||!installTarget||Boolean(initialTargetCharacterId&&!capturedTarget)||Boolean(installing.configuration && !installConfiguration)}
+                                                onClick={()=>void commitInstall()}
                                             ><MagicWand size={15} weight="fill" />确认装载</button>
                                         </div>
                                     </>

@@ -32,14 +32,17 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
     const [market, setMarket] = useState<FishingMarketState | null>(null);
     const [clock, setClock] = useState(Date.now);
     const [error, setError] = useState('');
+    const [reload, setReload] = useState(0);
     const [ownerId, setOwnerId] = useState('user');
     const [filter, setFilter] = useState<'all' | SARWarehouseItem['kind']>('all');
     const [itemPage, setItemPage] = useState(0);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [collection, setCollection] = useState(false);
     const collectionBack = useRef<(() => boolean) | null>(null);
+    const titleBack=useRef<((navigate?:boolean)=>boolean)|null>(null);
     useEffect(() => { if (!npcEnabled) { setFilter('all'); setSelectedId(null); } }, [npcEnabled]);
     const goBack = () => {
+        if(titleBack.current?.())return true;
         if (collection) { if (!collectionBack.current?.()) setCollection(false); return true; }
         if (selectedId) { setSelectedId(null); return true; }
         return false;
@@ -77,7 +80,7 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
                 setClock(Date.now());
                 setError('');
             } catch (cause) {
-                failed = true;
+                failed = true;ready=false;
                 if (live) setError(cause instanceof Error ? cause.message : '仓库暂时无法读取');
             } finally {
                 preparing = false;
@@ -96,7 +99,7 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
             else if (ready) setClock(Date.now());
         }, 30_000);
         return () => { live = false; clearInterval(timer); window.removeEventListener('vr-fishing-market-updated', refresh); window.removeEventListener('storage', onStorage); window.removeEventListener('focus', refresh); };
-    }, [panel, actors, hasSavedTitle]);
+    }, [panel, actors, hasSavedTitle, reload]);
     useEffect(() => {
         const prior = document.activeElement as HTMLElement | null;
         root.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -122,8 +125,8 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
     };
     return <div className="sar-hub-backdrop">
         <section ref={root} className={`sar-hub-panel${collection ? ' is-collection' : ''}`} role="dialog" aria-modal="true" aria-label={panel === 'settings' ? '活动室设置' : collection ? '收集图鉴' : '随身仓库'} onKeyDown={keyDown}>
-            {collection && market ? <SARCollectionView npcEnabled={npcEnabled} market={market} owner={owner} actors={actors} onOwnerChange={setOwnerId} onClose={() => setCollection(false)} backRef={collectionBack} onOpenFamiliarity={onOpenFamiliarity}/> : <>
-            <header className="sar-hub-header"><button type="button" onClick={onClose} aria-label="返回活动室"><ArrowLeft size={21}/></button><div><small>SAR · ACTIVITY ROOM</small><h2>{panel === 'settings' ? '活动室设置' : '随身仓库'}</h2></div>{panel === 'warehouse' && <button className="sar-hub-collection-link" type="button" aria-label="打开收集图鉴" disabled={!market || !!error} onClick={() => { setSelectedId(null); setCollection(true); }}><BookOpen size={20}/><span>图鉴</span></button>}{panel === 'warehouse' && <SARFacilityGuide facility="warehouse"/>}</header>
+            {collection && market && !error ? <SARCollectionView npcEnabled={npcEnabled} market={market} owner={owner} actors={actors} onOwnerChange={setOwnerId} onClose={() => setCollection(false)} backRef={collectionBack} onOpenFamiliarity={onOpenFamiliarity}/> : <>
+            <header className="sar-hub-header"><button type="button" onClick={()=>{if(!goBack())onClose();}} aria-label="返回活动室"><ArrowLeft size={21}/></button><div><small>SAR · ACTIVITY ROOM</small><h2>{panel === 'settings' ? '活动室设置' : '随身仓库'}</h2></div>{panel === 'warehouse' && <button className="sar-hub-collection-link" type="button" aria-label="打开收集图鉴" disabled={!market || !!error} onClick={() => { if(titleBack.current?.(true))return;setSelectedId(null); setCollection(true); }}><BookOpen size={20}/><span>图鉴</span></button>}{panel === 'warehouse' && <SARFacilityGuide facility="warehouse"/>}</header>
             {panel === 'settings' ? <main className="sar-hub-settings">
                 <div className="sar-hub-residents" aria-hidden="true"><SARNpcChibi who="caian"/><SARNpcChibi who="aiven"/></div>
                 <div className="sar-hub-setting-row"><div><h3>常驻 NPC</h3><p>让凯恩与艾文出现在活动室里。</p></div>
@@ -134,9 +137,9 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
                     <button className="sar-hub-setting-action" type="button" onClick={onRequestRewind} disabled={!caianMet}>{caianMet?'回到初见前':'剧情未完成'}</button>
                 </div>}
             </main> : <main ref={warehouseRef} className="sar-hub-warehouse">
-                <div className="sar-hub-owner"><span>正在查看</span><label><select aria-label="仓库主人" disabled={!market || !!error} value={owner.id} onChange={event => setOwnerId(event.target.value)}>{actors.map(actor => <option key={actor.id} value={actor.id}>{actor.id === 'user' ? '我' : actor.name}</option>)}</select><CaretDown size={16}/></label></div>
-                {npcEnabled && market && !error && <KanataTitleEditor key={owner.id} ownerId={owner.id} unlocked={!!market.sarFamiliarity?.unlocks.includes('titles') || hasSavedTitle} earnedTitles={market.sarFamiliarity?.titles}/>}
-                {error ? <p role="alert" className="sar-hub-error">{error}</p> : !market ? <p role="status" className="sar-hub-muted">正在打开仓库…</p> : <>
+                <div className="sar-hub-owner"><span>正在查看</span><label><select aria-label="仓库主人" disabled={!market || !!error} value={owner.id} onChange={event => {if(!titleBack.current?.(true))setOwnerId(event.target.value);}}>{actors.map(actor => <option key={actor.id} value={actor.id}>{actor.id === 'user' ? '我' : actor.name}</option>)}</select><CaretDown size={16}/></label></div>
+                {npcEnabled && market && !error && <KanataTitleEditor key={owner.id} ownerId={owner.id} backRef={titleBack} unlocked={!!market.sarFamiliarity?.unlocks.includes('titles') || hasSavedTitle} earnedTitles={market.sarFamiliarity?.titles}/>}
+                {error ? <p role="alert" className="sar-hub-error">{error} <button type="button" onClick={()=>setReload(n=>n+1)}>重试读取</button></p> : !market || !Object.prototype.hasOwnProperty.call(market.accounts,owner.id) ? <p role="status" className="sar-hub-muted">正在打开仓库…</p> : <>
                     <div className="sar-hub-wallet"><div><span><Coins size={17}/>钱包余额</span><p><strong data-testid="sar-wallet-balance">{market.accounts[owner.id].toLocaleString()}</strong><small>鳞币</small></p></div><Package size={48} weight="light" aria-hidden="true"/></div>
                     <p className="sar-hub-allowance">今日还可回收 {remainingSARBuyback(market.buybackBudgets, owner.id, clock)} / {SAR_DAILY_BUYBACK} 鳞币</p>
                     <nav className="sar-hub-filters" aria-label="物品分类">{([['all', '全部'], ['chip', '芯片'], ['module', '模块'], ['catch', '收藏'], ['souvenir', '纪念'], ['coupon','优惠券'], ['candy','糖果']] as const).filter(([value])=>npcEnabled || value !== 'souvenir').map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); setSelectedId(null); setItemPage(0); }}>{label}</button>)}</nav>

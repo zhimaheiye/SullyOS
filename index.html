@@ -27,6 +27,20 @@
     <link rel="icon" type="image/png" href="./icons/jellyfish-192.png?v=38b1adde1d" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/jellyfish-180.png?v=38b1adde1d" />
 
+    <script>
+      // LAN HTTP exposes getRandomValues but can omit randomUUID. Install before app modules run.
+      (() => {
+        const crypto = window.crypto;
+        if (typeof crypto?.randomUUID === 'function' || typeof crypto?.getRandomValues !== 'function') return;
+        crypto.randomUUID = function randomUUID() {
+          const bytes = crypto.getRandomValues(new Uint8Array(16));
+          bytes[6] = (bytes[6] & 0x0f) | 0x40;
+          bytes[8] = (bytes[8] & 0x3f) | 0x80;
+          const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+          return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+        };
+      })();
+    </script>
     <script src="%BASE_URL%vendor/tailwind-3.4.17.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Ma+Shan+Zheng&family=Long+Cang&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
     <script>

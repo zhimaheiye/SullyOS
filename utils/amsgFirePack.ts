@@ -626,6 +626,8 @@ export interface AmsgFirePackChat {
 export interface AmsgFirePack {
   /** 模板是否含用户指定的内心独白协议；旧包缺省不回传原始推理。 */
   thinkingChainEnabled?: boolean;
+  /** 新客户端按设置原样同步定时聊天的模型名，救援导入时原样恢复。 */
+  scheduledModelUsesConfiguredId?: true;
   v: typeof FIRE_PACK_VERSION;
   /** 完整 prompt 模板，时间性内容与本次任务指令留 AMSG_SLOT_* 槽位。 */
   template: string;

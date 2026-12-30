@@ -46,6 +46,7 @@ export function SARFamiliarityRoster({ onOpenScene }: { onOpenScene: (npc: Famil
     const [tab, setTab] = useState<'profile' | 'memories'>('profile');
     const [state, setState] = useState<FamiliarityState>(() => freshFamiliarity());
     const [error, setError] = useState('');
+    const [reload,setReload]=useState(0);
     const [edits,setEdits]=useState<ExpressionEdit[]>([]),[reviewError,setReviewError]=useState('');
     const root = useRef<HTMLElement>(null);
     const scroll = useRef<HTMLElement>(null);
@@ -59,7 +60,7 @@ export function SARFamiliarityRoster({ onOpenScene }: { onOpenScene: (npc: Famil
         const storage = (event: StorageEvent) => { if (!event.key || event.key === FISHING_MARKET_STORAGE_KEY) refresh(); };
         refresh(); window.addEventListener('vr-fishing-market-updated', refresh); window.addEventListener('storage', storage); window.addEventListener('focus', refresh);
         return () => { window.removeEventListener('vr-fishing-market-updated', refresh); window.removeEventListener('storage', storage); window.removeEventListener('focus', refresh); };
-    }, []);
+    }, [reload]);
     useEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [npc, tab]);
     const profile = PROFILES[npc], progress = state.npcs[npc], scenes = SCENES[npc];
     const completedCount = scenes.filter(scene => progress.completed[scene.id]).length;
@@ -80,7 +81,7 @@ export function SARFamiliarityRoster({ onOpenScene }: { onOpenScene: (npc: Famil
                 <div className="sar-roster-familiarity"><span>熟悉度</span><div className="sar-roster-stars" role="img" aria-label={`熟悉度 ${progress.stars} / 5 星`}>{[1, 2, 3, 4, 5].map(star => <Star key={star} size={19} weight={progress.stars >= star ? 'fill' : 'regular'} className={progress.stars >= star ? 'is-lit' : ''}/>)}</div><small>{completedCount} 段回忆</small></div>
             </div>
             <nav className="sar-roster-detail-tabs" aria-label="名册内容"><button type="button" aria-pressed={tab === 'profile'} onClick={() => setTab('profile')}>人物档案</button><button type="button" aria-pressed={tab === 'memories'} onClick={() => setTab('memories')}>回忆 <span>{completedCount}</span></button></nav>
-            {error ? <p role="alert" className="sar-roster-error">{error}</p> : tab === 'profile' ? <article className="sar-roster-biography" key={npc}>
+            {error ? <p role="alert" className="sar-roster-error">{error} <button type="button" onClick={()=>{void import('../../utils/vrWorld/marketStore').then(m=>m.refreshMarketStore()).then(()=>setReload(n=>n+1)).catch(cause=>setError(String(cause)));}}>重新读取</button></p> : tab === 'profile' ? <article className="sar-roster-biography" key={npc}>
                 {profile.description.map(text => <p key={text}>{text}</p>)}
                 <blockquote>{profile.quote.map(text => <p key={text}>{text}</p>)}</blockquote>
             </article> : <div className="sar-roster-memories" key={npc}>

@@ -2051,6 +2051,12 @@ async function extractAndStoreMemories(
                 const extractionResult = await extractMemoriesFromBuffer(
                     chunk, charId, charName, llmConfig, charContext, userName, relatedMemoryRefs, pinnedRefs, fictionalDates, storyMemory,
                 );
+                // A chat batch that will advance the waterline must not hide malformed nodes as an empty success.
+                if (requireAllBatches && !fictionalDates && !storyCommit && extractionResult.memories.some(
+                    node => typeof node.content !== 'string' || !node.content.trim(),
+                )) {
+                    throw new Error('记忆提取返回了没有可用正文的节点，原文保留，请重试');
+                }
                 allMemories.push(...extractionResult.memories);
                 nothingNew &&= !!extractionResult.nothingNew;
                 allCrossTimeLinks.push(...extractionResult.crossTimeLinks);

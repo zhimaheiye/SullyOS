@@ -2208,20 +2208,25 @@ export default function MemoryPalaceApp() {
                 (s) => { if (activeRangeModalRef.current === modal) setRangeProgress(s); },
             );
             if (activeRangeModalRef.current !== modal) return;
+            const failedBatch = r.batches.find(batch => !batch.ok);
             if (r.error === 'lock') {
                 setRangeResult('[err]有其它记忆任务正在运行，请稍后再试');
             } else if (r.error === 'empty') {
                 setRangeResult('[err]选定区间没有可处理的消息');
             } else if (r.error === 'no_memories') {
-                setRangeResult('[warn]这段对话没有提取出新记忆（可能内容太碎，或都已存在于记忆里）');
+                setRangeResult(failedBatch
+                    ? `[err]第 ${failedBatch.index} 批提取失败，原文已保留，请重试`
+                    : '[warn]这段对话没有提取出新记忆（可能内容太碎，或都已存在于记忆里）');
             } else if (r.error) {
                 setRangeResult(`[err]总结失败：${r.error}`);
             } else {
-                setRangeResult(`[ok]完成！新增 ${r.stored} 条记忆${r.skipped > 0 ? `，${r.skipped} 条因重复跳过` : ''}（处理了 ${r.processedMessages} 条消息，未改动水位线）`);
+                setRangeResult(failedBatch
+                    ? `[warn]部分批次提取失败，已新增 ${r.stored} 条记忆，可重试原选区`
+                    : `[ok]完成！新增 ${r.stored} 条记忆${r.skipped > 0 ? `，${r.skipped} 条因重复跳过` : ''}（处理了 ${r.processedMessages} 条消息，未改动水位线）`);
                 // 弹出"记忆整理完成"结果弹窗（逐条列出新增内容，和水位线总结一致）
                 setRangeResultData(r);
-                // 复位选择，避免误点再跑同一段
-                clearRangeSelection();
+                // 有失败批次时保留选区，用户可重试；已写入的记忆仍按原规则去重。
+                if (!failedBatch) clearRangeSelection();
             }
             loadStats();
         } catch (e: any) {
@@ -2659,14 +2664,14 @@ export default function MemoryPalaceApp() {
                 // 同一批节点按日期合并进角色 memories。外部导入没有消息 ID，
                 // 因此只双写记忆，不推进 hideBeforeMessageId / 聊天水位线。
                 setExternalImportProgress(`正在把同一批记忆同步到【${target.name}】的神经链接档案…`);
-                const latestMemories = characters.find(c => c.id === target.id)?.memories || [];
-                const mergedMemories = mergePalaceFragmentsIntoMemories(
-                    latestMemories,
-                    result.archiveFragments,
-                );
-                updateCharacter(target.id, { memories: mergedMemories });
+                if (result.archiveFragments.length) {
+                    await updateCharacter(target.id, current => ({
+                        memories: mergePalaceFragmentsIntoMemories(current.memories || [], result.archiveFragments),
+                    }));
+                }
                 setExternalImportResult(
-                    `[ok]已放入【${target.name}】：${result.stored} 条向量记忆；同一批内容已同步到神经链接档案`
+                    `[ok]已放入【${target.name}】：${result.stored} 条向量记忆`
+                    + (result.archiveFragments.length ? '；同一批内容已同步到神经链接档案' : '')
                     + (result.skipped ? `，${result.skipped} 条重复内容已跳过` : ''),
                 );
                 setExternalMemoryText('');
@@ -4774,7 +4779,7 @@ export default function MemoryPalaceApp() {
                                     border: '1px solid rgba(124,58,237,0.15)', fontSize: 26,
                                 }}>🗂️</div>
                                 <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.25em', textTransform: 'uppercase', color: '#7c3aed' }}>Manual Summary</div>
-                                <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>手动总结完成</div>
+                                <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>手动总结结果</div>
                                 <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
                                     新增 {rangeResultData.stored} 条 · 去重跳过 {rangeResultData.skipped} 条
                                     {rangeResultData.batches.length > 1 && ` · ${rangeResultData.batches.length} 批`}

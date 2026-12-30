@@ -20,7 +20,7 @@ import {
 } from '../utils/lifeSimEngine';
 import {
     buildCharTurnSystemPrompt, formatRecentChatForSim, buildUserActionDescription, CharDecision, normalizeCharDecision,
-    buildWorldDramaPlannerPrompt, normalizeWorldDramaDecision, buildFallbackWorldDramaDecision,
+    buildWorldDramaPlannerPrompt, normalizeWorldDramaDecision, buildFallbackWorldDramaDecision, WORLD_EVENT_TYPES,
 } from '../utils/lifeSimPrompts';
 import { materializeStoryAttachments } from '../utils/lifeSimStoryAttachments';
 import { createLifeSimResetCardData } from '../utils/lifeSimChatCard';
@@ -595,6 +595,18 @@ const LifeSimApp: React.FC = () => {
 
     function executeCharDecision(state: LifeSimState, decision: CharDecision, char: CharacterProfile) {
         const act = decision.action;
+        if (act.type === 'TRIGGER_EVENT') {
+            if (!act.eventType || !WORLD_EVENT_TYPES.includes(act.eventType)) {
+                throw new Error('角色事件缺少有效的事件类型。');
+            }
+            const involved = Array.isArray(act.involvedNpcIds)
+                ? act.involvedNpcIds.filter(id => state.npcs.some(npc => npc.id === id))
+                : [];
+            if (involved.length === 0) throw new Error('角色事件缺少当前城市的参与小人。');
+
+            return applyTriggerEvent(state, act.eventType, involved, act.eventDescription || '发生了一些事');
+        }
+
         try {
             switch (act.type) {
                 case 'ADD_NPC': {
@@ -602,11 +614,6 @@ const LifeSimApp: React.FC = () => {
                     const targetId = act.targetFamilyId && state.families.find(f => f.id === act.targetFamilyId) ? act.targetFamilyId : state.families[0]?.id;
                     if (!targetId) return { newState: state, immediateResult: '没有可用的家庭。' };
                     return applyAddNPC(state, npc, targetId);
-                }
-                case 'TRIGGER_EVENT': {
-                    const involved = (act.involvedNpcIds || []).filter(id => state.npcs.find(n => n.id === id));
-                    const fallback = state.npcs.slice(0, 2).map(n => n.id);
-                    return applyTriggerEvent(state, act.eventType || 'gossip', involved.length ? involved : fallback, act.eventDescription || '发生了一些事');
                 }
                 default: return { newState: state, immediateResult: '……什么都没发生。' };
             }

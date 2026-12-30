@@ -25,6 +25,7 @@ import TokenImg from './os/TokenImg';
 import ApiSlotEditor from './settings/ApiSlotEditor';
 import { pickDialogueApi } from '../utils/characterApi';
 import { isImageValue } from '../utils/blobRef';
+import { dateSpriteByKey, getDateEmotionKeys } from '../utils/dateSprites';
 import { WhiteDaySession, isWhiteDayEventAvailable, WHITEDAY_RECORD_KEY } from './WhiteDayEvent';
 import { Like520Session, isLike520EventAvailable, isLike520Past, LIKE520_RECORD_KEY } from './Like520Event';
 import {
@@ -167,9 +168,7 @@ const getAvailableEmotions = (char: CharacterProfile): string[] => {
         return Object.keys(VALENTINE_SPRITES);
     }
     // 其他角色：从 sprites 配置 + customDateSprites 获取实际可用表情
-    const REQUIRED = ['normal', 'happy', 'angry', 'sad', 'shy'];
-    const custom = char.customDateSprites || [];
-    const available = [...REQUIRED, ...custom];
+    const available = getDateEmotionKeys(char);
     // 只保留角色真正有立绘的
     if (char.sprites) {
         return available.filter(e => char.sprites![e]);
@@ -204,7 +203,7 @@ const getSpriteForEmotion = (emotion: string, char?: CharacterProfile): { type: 
 
     // 非 Sully 角色：使用角色自己的见面立绘（和 DateApp 一致）
     if (char.sprites) {
-        const sprite = char.sprites[emotion] || char.sprites['normal'];
+        const sprite = dateSpriteByKey(char.sprites, emotion) || char.sprites.normal;
         if (sprite) {
             return { type: 'image', value: sprite };
         }

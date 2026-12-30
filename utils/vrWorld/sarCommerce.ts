@@ -1,6 +1,9 @@
-import { currentFishingMarket, ensureActorAccounts, marketId, mutateFishingMarket, readFishingMarketState, readFishingMarketView, type FishingMarketState, type MarketActor } from './fishingMarket';
+import { currentFishingMarket, ensureActorAccounts, marketId, mutateFishingMarket, readFishingMarketState, readFishingMarketView, parseFishingMarket, ensureMarketDay, type FishingMarketState, type MarketActor } from './fishingMarket';
 import { drawSARModule, getSARModuleById as getDrawModule, isSARFreeDrawAvailable, readSARGachaState, SAR_GACHA_STORAGE_KEY, type SARModulePool } from './sarGacha';
 import { consumeSARModule, getSARModuleById, readSARModuleShopState, rollSARModuleOffers, SAR_MODULE_SHOP_STORAGE_KEY } from './sarModuleShop';
+import { updateMarketWithCharacter } from './marketStore';
+import { installSARModuleOnCharacter, installSARModuleOnUser } from './sarModuleRuntime';
+import { normalizeSARModuleConfiguration } from './sarModuleShop';
 import type { SARStorage } from './sarCommerceStorage';
 import { rememberSARCollections } from './sarCollectionJournal';
 import { quoteSARModulePrice } from './sarFamiliarity/discounts';
@@ -81,8 +84,8 @@ const previousReceipt = (market: FishingMarketState, requestId: string) => {
 export const drawSARModuleWithPayment = async (pool: SARModulePool, options: PaymentOptions) => {
     if (pool !== 'story' && pool !== 'variant') throw new Error('卡池不存在');
     const storage = options.storage || localStorage;
-    const now = options.now || new Date();
     const market = await mutateFishingMarket(current => {
+        const now = options.now || new Date();
         const next = prepare(current, storage, now);
         const prior = previousReceipt(next, options.requestId);
         if (prior) {
@@ -136,10 +139,45 @@ export const buySARModuleWithPayment = async (moduleId: string, options: Payment
     return snapshot(market);
 };
 
-export const refreshSARModuleShelf = async (storage: SARStorage = localStorage, now = new Date()) => snapshot(await mutateFishingMarket(current => {
-    const next = prepare(current, storage, now);
+export const refreshSARModuleShelf = async (storage: SARStorage = localStorage, now?: Date, expected?: { dayKey: string; rollsRemaining: number; offerIds: string[] }) => snapshot(await mutateFishingMarket(current => {
+    const next = prepare(current, storage, now ?? new Date());
+    const rack = next.sarCommerce.moduleShop.market;
+    if (expected && (rack.dayKey !== expected.dayKey || rack.rollsRemaining !== expected.rollsRemaining || rack.offerIds.join('|') !== expected.offerIds.join('|'))) throw new Error('货架已变化，请重新确认后重排');
     return { ...next, sarCommerce: { ...next.sarCommerce, moduleShop: rollSARModuleOffers(next.sarCommerce.moduleShop, Math.random, null) } };
 }, storage));
+
+/** Player loadout and the optional reverse gesture use persisted participation and inventory. */
+export async function installOwnedSARModule(charId: string, moduleId: string, expectedRunId: string | undefined, keyword?: string) {
+    const module = getSARModuleById(moduleId);
+    if (!module) throw new Error('模块不存在');
+    const configuration = normalizeSARModuleConfiguration(module, keyword || '');
+    if (module.configuration && !configuration) throw new Error('请先填写模块关键词');
+    await updateMarketWithCharacter(charId, (raw, character) => {
+        if (!character.vrState?.enabled) throw new Error('角色已退出彼方，模块仍在袋中');
+        if (character.vrState.sarModule?.runId !== expectedRunId) throw new Error('角色的模块已变化，请重新选择确认');
+        const next = prepare(ensureMarketDay(parseFishingMarket(raw)), localStorage, new Date());
+        const consumed = consumeSARModule(next.sarCommerce.moduleShop, moduleId, null);
+        if (!consumed.ok) throw new Error('这枚模块已不在袋中，请重新选择');
+        return { raw: JSON.stringify({ ...next, sarCommerce: { ...next.sarCommerce, moduleShop: consumed.state } }),
+            character: { ...character, vrState: { ...character.vrState, sarModule: installSARModuleOnCharacter(module, Date.now(), configuration || undefined) } } };
+    });
+}
+
+export async function installCharacterSARModuleOnUser(charId: string, moduleId: string, captured = false) {
+    const module = getSARModuleById(moduleId);
+    if (!module?.supportsUserTarget || module.configuration) throw new Error('这枚模块不能直接对用户装载');
+    await updateMarketWithCharacter(charId, (raw, character, profile) => {
+        const target = profile?.vrState, source = character.vrState;
+        if (!profile || !target?.enabled || target.currentRoom !== 'sar' || !target.allowCharacterModules || target.sarModule
+            || !source?.enabled || source.currentRoom !== 'sar' || (!captured && source.sarActivity !== 'module-shop'))
+            throw new Error('现场或用户许可已变化，模块仍在角色仓库');
+        const next = rememberSARCollections(ensureMarketDay(parseFishingMarket(raw)));
+        const count = next.sarCharacterModules?.[charId]?.[moduleId] || 0;
+        if (!count) throw new Error('角色手里没有这枚模块');
+        return { raw: JSON.stringify({ ...next, sarCharacterModules: { ...next.sarCharacterModules, [charId]: { ...next.sarCharacterModules?.[charId], [moduleId]: count - 1 } } }),
+            user: { ...profile, vrState: { ...target, sarModule: installSARModuleOnUser(module, character) } } };
+    });
+}
 
 export const consumeOwnedSARModule = async (moduleId: string, storage: SARStorage = localStorage) => snapshot(await mutateFishingMarket(current => {
     const next = prepare(current, storage, new Date());

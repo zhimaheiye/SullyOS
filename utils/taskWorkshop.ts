@@ -155,7 +155,7 @@ export function buildTaskWorkshopWorkspaceSummary(
   focusId: string,
 ): string {
   const ordered = [...units]
-    .filter(unit => unit.status !== 'archived')
+    .filter(unit => unit.status !== 'archived' || unit.id === focusId)
     .sort((a, b) => (a.id === focusId ? -1 : b.id === focusId ? 1 : b.updatedAt - a.updatedAt))
     .slice(0, 12);
   const unitText = ordered.map(unit => {

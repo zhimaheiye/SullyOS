@@ -100,6 +100,23 @@ function idbPutMany<T>(db: IDBDatabase, storeName: string, items: T[]): Promise<
   });
 }
 
+function updateLifeSimApiSlot(db: IDBDatabase, getSlot: (slot: LifeSimState['independentApiConfig']) => DialogueApiConfig | undefined): Promise<void> {
+  if (!db.objectStoreNames.contains('life_sim')) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('life_sim', 'readwrite');
+    const store = transaction.objectStore('life_sim');
+    const read = store.get('main');
+    read.onsuccess = () => {
+      const city = read.result as LifeSimState | undefined;
+      if (!city) return;
+      const slot = getSlot(city.independentApiConfig);
+      if (slot) store.put({ ...city, independentApiConfig: slot });
+    };
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
 export interface PresetUsageSummary {
   /** 当前空间与全局共用入口的可读名称列表。 */
   currentSpaceLabels: string[];
@@ -268,10 +285,7 @@ async function refreshSpaceIdbSnapshots(spaceId: string, preset: ApiPreset): Pro
       }
     }
 
-    const lifeSimRow = await idbGet<LifeSimState & { id?: string }>(db, 'life_sim', 'main').catch(() => undefined);
-    if (lifeSimRow && isSlotActivelyBoundToPreset(lifeSimRow.independentApiConfig, preset.id)) {
-      await idbPutMany(db, 'life_sim', [{ ...lifeSimRow, id: 'main', independentApiConfig: nextSlot }]);
-    }
+    await updateLifeSimApiSlot(db, slot => isSlotActivelyBoundToPreset(slot, preset.id) ? nextSlot : undefined);
   } catch (err) {
     console.warn(`[apiSlotSync] 空间 ${spaceId} 刷新预设快照跳过`, err);
   }
@@ -433,13 +447,11 @@ export async function autoBindLegacyStorageSlotsOnce(presets: readonly ApiPreset
       }
     }
 
-    const lifeSimRow = await idbGet<LifeSimState & { id?: string }>(db, 'life_sim', 'main').catch(() => undefined);
-    if (lifeSimRow?.independentApiConfig && !lifeSimRow.independentApiConfig.presetId && !isBlankApiSlot(lifeSimRow.independentApiConfig)) {
-      const bound = autoBindUniquePreset(lifeSimRow.independentApiConfig as DialogueApiConfig, presets, { credentialsOnly: true });
-      if (bound?.boundPresetId) {
-        await idbPutMany(db, 'life_sim', [{ ...lifeSimRow, id: 'main', independentApiConfig: bound.slot }]);
-      }
-    }
+    await updateLifeSimApiSlot(db, slot => {
+      if (!slot || slot.presetId || isBlankApiSlot(slot)) return undefined;
+      const bound = autoBindUniquePreset(slot as DialogueApiConfig, presets, { credentialsOnly: true });
+      return bound?.boundPresetId ? bound.slot : undefined;
+    });
   } catch {
     // 无 IDB 环境静默跳过
   }

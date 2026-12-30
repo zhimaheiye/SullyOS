@@ -33,7 +33,7 @@ const PALETTE_SWATCHES: ReadonlyArray<{ id: LifeRecordThemeId; label: string; do
 const LifeRecordApp: React.FC = () => {
     const { closeApp } = useOS();
     const [todoLaunch, setTodoLaunch] = useState(0);
-    const [launchModule, setLaunchModule] = useState<'overview' | LifeRecordModule | null>(null);
+    const [launchModule, setLaunchModule] = useState<{ module: 'overview' | LifeRecordModule } | null>(null);
     const [futureDay, setFutureDay] = useState(false);
     const [bandTrigger, setBandTrigger] = useState(0);
     const [hiddenCount, setHiddenCount] = useState(0);
@@ -65,12 +65,12 @@ const LifeRecordApp: React.FC = () => {
     useAppShortcut(AppID.LifeRecord, intent => {
         const entry = intent.entryId || '';
         if (entry === 'life_todo' || entry === 'todo') {
-            setLaunchModule('todo');
+            setLaunchModule({ module: 'todo' });
             setTodoLaunch(n => n + 1);
             return;
         }
         if (VALID_MODULES.has(entry)) {
-            setLaunchModule(entry as 'overview' | LifeRecordModule);
+            setLaunchModule({ module: entry as 'overview' | LifeRecordModule });
         }
     });
 
@@ -85,7 +85,6 @@ const LifeRecordApp: React.FC = () => {
     }, []);
 
     const selectPalette = (next: LifeRecordThemeId) => {
-        setThemeId(next);
         applyThemeRef.current?.(next);
         setPaletteOpen(false);
     };

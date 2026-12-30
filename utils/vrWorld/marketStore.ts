@@ -1,3 +1,4 @@
+import type { CharacterProfile, UserProfile } from '../../types';
 import { SESSION_SPACE_ID } from '../userSpaces';
 import { IS_PACKAGED_APP } from '../iosPackage';
 import { HOST, REMOVE_APP } from '../platformWording';
@@ -179,6 +180,40 @@ export async function readMarketForBackup() {
     }
 }
 export const updateMarketRaw = (change: Change) => accessMarket(change);
+
+/** Settle an item or loadout against the actual character and, if needed, user profile in one transaction. */
+export async function updateMarketWithCharacter(charId: string, change: (raw: Raw, character: CharacterProfile, user: UserProfile | undefined) => {
+    raw: Raw; character?: CharacterProfile; user?: UserProfile;
+}) {
+    await initializeMarketStore();
+    const db = await (await import('../db')).openDB();
+    return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([STORE, 'characters', 'user_profile'], 'readwrite');
+        const marketStore = tx.objectStore(STORE), characters = tx.objectStore('characters'), users = tx.objectStore('user_profile');
+        const market = marketStore.get(MARKET_RECORD_ID), char = characters.get(charId), user = users.get('me');
+        let result: ReturnType<typeof change> | undefined, remaining = 3;
+        const apply = () => {
+            if (--remaining) return;
+            try {
+                if (!char.result) throw new Error('角色已不存在，原物品未改动');
+                result = change(market.result === undefined ? null : checkedRaw(market.result.raw), char.result, user.result);
+                marketStore.put({ id: MARKET_RECORD_ID, raw: result.raw });
+                if (result.character) characters.put(result.character);
+                if (result.user) users.put({ ...result.user, id: 'me' });
+            } catch (error) { tx.abort(); reject(storageError(error)); }
+        };
+        market.onsuccess = char.onsuccess = user.onsuccess = apply;
+        tx.onabort = () => reject(storageError(tx.error ?? new Error('操作未保存，原物品保留')));
+        tx.oncomplete = () => {
+            if (result) {
+                publish(result.raw);
+                notifyMarketChange(SESSION_SPACE_ID);
+                if(result.character||result.user)window.dispatchEvent(new CustomEvent('sar-loadout-committed', { detail: { character: result.character, user: result.user } }));
+            }
+            resolve();
+        };
+    });
+}
 export async function refreshMarketStore() {
     await readMarketRaw();
     notifyMarketChange(SESSION_SPACE_ID);

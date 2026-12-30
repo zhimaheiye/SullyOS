@@ -763,23 +763,32 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
               },
           );
 
-          if (importRes.success && importRes.extractedLegacyMemories.length > 0) {
-              const newMems = importRes.extractedLegacyMemories;
-              if (editingIdRef.current === targetId) {
-                  if (importTargetLegacy) handleChange('memories', [...(formData.memories || []), ...newMems]);
-                  setShowImportModal(false);
-                  addToast(`成功提炼并导入 ${newMems.length} 条记忆！`, 'success');
-              } else {
-                  if (importTargetLegacy) {
-                      const currentMems = characters.find(c => c.id === targetId)?.memories || [];
-                      updateCharacter(targetId, { memories: [...currentMems, ...newMems] });
-                  }
-                  addToast('后台任务完成：记忆已保存到角色', 'success');
+          const errors = [...importRes.errors];
+          const outcomes: string[] = [];
+          const newMemories = importRes.extractedLegacyMemories;
+          if (newMemories.length) {
+              try {
+                  await editorWrites.current;
+                  await updateCharacter(targetId, current => ({ memories: [...(current.memories || []), ...newMemories] }));
+                  outcomes.push(`传统记忆新增 ${newMemories.length} 条`);
+              } catch (error) {
+                  errors.push(error instanceof Error ? `传统记忆写入失败：${error.message}` : '传统记忆写入失败');
               }
-          } else {
-              const errDetail = importRes.errors.length > 0 ? importRes.errors.join('; ') : '未能解析出有效记忆';
-              addToast(`导入未完成: ${errDetail}`, 'error');
           }
+          if (importRes.palaceStoredCount) outcomes.push(`记忆宫殿新增 ${importRes.palaceStoredCount} 条`);
+          if (importRes.palaceSkippedCount) outcomes.push(`记忆宫殿跳过 ${importRes.palaceSkippedCount} 条重复记忆`);
+          const details = errors.join('；');
+          if (!outcomes.length) {
+              const status = `导入未完成：${details || '没有可导入的记忆'}`;
+              setImportStatus(status);
+              addToast(status, 'error');
+              return;
+          }
+
+          const status = `${errors.length ? '部分导入完成' : '导入完成'}，${outcomes.join('，')}`;
+          setImportStatus(details ? `${status}。${details}` : status);
+          if (!errors.length && editingIdRef.current === targetId) setShowImportModal(false);
+          addToast(status, errors.length ? 'info' : 'success');
       } catch (e: any) {
           setImportStatus(`错误: ${e.message || '未知错误'}`);
           addToast(`记忆提炼失败: ${e.message || '未知错误'}`, 'error');

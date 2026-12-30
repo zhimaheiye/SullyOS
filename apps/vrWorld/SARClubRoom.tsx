@@ -57,8 +57,8 @@ export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,
     };
     const finishNotice=(read:boolean)=>{
         const notice=pendingNotice.current;if(!notice)return;
-        pendingNotice.current=null;setUpdateNotice(null);
         if(read)acknowledgeSARUpdateNotice(notice);
+        pendingNotice.current=null;setUpdateNotice(null);
         enterFacility(notice);
     };
     useEffect(()=>{if(!npcEnabled&&pendingNotice.current)finishNotice(false);},[npcEnabled]);

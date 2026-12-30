@@ -48,7 +48,12 @@ export function scanHtmlRoot(source: string, start: number) {
         const next = source.indexOf('<', pos);
         if (next < 0) return null;
         const tag = tagAt(source, next);
-        if (!tag) return null;
+        if (!tag) {
+            // Literal text such as <3 or a < b is not the start of an HTML tag.
+            // An actual malformed tag/declaration must still fail the structural check.
+            if (!/[a-z/!?]/i.test(source[next + 1] || '')) { pos = next + 1; continue; }
+            return null;
+        }
         if (tag.closing) {
             if (stack.pop() !== tag.name) return null;
             if (!stack.length) return { end: tag.end, bodies };

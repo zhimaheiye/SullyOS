@@ -12,6 +12,7 @@ import { sarNpcContentEnabled } from './sarNpcPreference';
 import { SAR_STARTING_BALANCE, SAR_WANDERER_BALANCE, SAR_DAILY_BUYBACK, SAR_ECONOMY_VERSION, sarEconomyDay, remainingSARBuyback, creditSARWallet, type SARBuybackBudget } from './sarEconomy';
 import type { CharacterProfile, RealtimeConfig, UserProfile } from '../../types';
 import type { DinosaurGarden, DinoOrigin } from './dinosaurTypes';
+import { reconcileGardenInventory } from './dinosaurGarden';
 import { readDinosaurGarden } from './dinosaurStorage';
 import { AIVEN_FISH_SALE_REPLIES, validAivenFishSale, type AivenFishSale } from './fishingSale';
 import { marketEncounterText, realizeMarketEncounter, validMarketEncounter, validMarketEncounterResult, validMarketPersona, type MarketNPCPersona, type MarketEncounter, type MarketEncounterResult } from './marketEncounters';
@@ -187,7 +188,7 @@ export function readFishingMarketView(): Readonly<FishingMarketState> {
     return marketView(marketSnapshot(localStorage), parseFishingMarket);
 }
 
-const parseFishingMarket = (source: string | null): FishingMarketState => {
+export const parseFishingMarket = (source: string | null): FishingMarketState => {
     if (source === null) return createFishingMarketState();
     let raw: FishingMarketState;
     try { raw = JSON.parse(source); } catch { throw new Error('水域存档无法读取，请先导出备份；未覆盖原存档'); }
@@ -288,16 +289,22 @@ export async function openFishingMarket(actors: MarketActor[]) {
 }
 /** 正式存档在 IndexedDB 事务里读最新值并结算。模型调用留在事务外。 */
 export const mutateFishingMarket = (change: (state: FishingMarketState) => FishingMarketState, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Promise<FishingMarketState> => {
+    const apply = (raw:FishingMarketState) => {
+        const before=ensureMarketDay(raw),next=change(before);
+        // Only inventory/availability changes need to reconcile physical garden placement.
+        return next.dinosaurGarden&&(raw.inventory!==next.inventory||raw.listings!==next.listings||raw.fishingTrips!==next.fishingTrips)
+            ? reconcileGardenInventory(raw,next):next;
+    };
     const run = async (): Promise<FishingMarketState> => {
         if (usesMarketDatabase(storage)) {
             let result: FishingMarketState;
             await updateMarketRaw(raw => {
-                result = change(ensureMarketDay(parseFishingMarket(raw)));
+                result = apply(parseFishingMarket(raw));
                 return JSON.stringify(result);
             });
             return result!;
         }
-        const perform = () => saveFishingMarketState(change(ensureMarketDay(readFishingMarketState(storage))), storage);
+        const perform = () => saveFishingMarketState(apply(readFishingMarketState(storage)), storage);
         // Return a promise from the lock callback even when validation throws synchronously.
         return typeof navigator !== 'undefined' && navigator.locks ? await navigator.locks.request('vr-fishing-market', async () => perform()) : perform();
     };
@@ -504,7 +511,7 @@ export function sellFishBatchToAiven(state: FishingMarketState, actor: MarketAct
     const day = sarEconomyDay(at), previousDay = current.buybackBudgets?.[actor.id]?.day;
     const ids = new Set(catchIds);
     const names = catches.map(c => speciesById(c.speciesId)!.name);
-    const sale = { amount: total, at, replyIndex: marketHash(`${catchIds.join(':')}:${at}`) % AIVEN_FISH_SALE_REPLIES.length };
+    const sale: AivenFishSale = { amount: total, at, recipient:sarNpcContentEnabled()?'aiven':'recycle', replyIndex: marketHash(`${catchIds.join(':')}:${at}`) % AIVEN_FISH_SALE_REPLIES.length };
     const reply = AIVEN_FISH_SALE_REPLIES[sale.replyIndex];
     const next = { ...current, inventory: current.inventory.filter(c => !ids.has(c.id)),
         accounts: { ...current.accounts, [actor.id]: balance },
@@ -521,7 +528,7 @@ export function sellFishToAiven(state: FishingMarketState, actor: MarketActor, c
     const current = ensureMarketDay(state, at);
     const caught = requireCatch(current, actor, catchId, at);
     if (speciesById(caught.speciesId)?.category !== 'fish') throw new Error('艾文这里只收鱼，橡皮泥恐龙可以收藏或挂板转让');
-    const sale = { amount: catchValue(current, caught), at, replyIndex: marketHash(`${catchId}:${at}`) % AIVEN_FISH_SALE_REPLIES.length };
+    const sale:AivenFishSale = { amount: catchValue(current, caught), at, recipient:sarNpcContentEnabled()?'aiven':'recycle', replyIndex: marketHash(`${catchId}:${at}`) % AIVEN_FISH_SALE_REPLIES.length };
     const next = handleCollection(current, actor, catchId, 'sell', at);
     const reply = AIVEN_FISH_SALE_REPLIES[sale.replyIndex];
     const receipt = next.ledger[next.ledger.length - 1];
@@ -589,7 +596,7 @@ export function settleFishingTrip(state: FishingMarketState, actor: MarketActor,
         settled = { ...sold.state, fishingTrips: sold.state.fishingTrips!.map(t => t.catch.id === catchId ? { ...t, sale: sold.sale } : t) };
     }
     if (result.disposition === 'release') settled.ledger[settled.ledger.length - 1].id = 'fishing_release_' + catchId;
-    const recorded = logMarketEvent(settled, actor.name + '完成这一竿：' + speciesById(trip.catch.speciesId)!.name + (result.disposition === 'release' ? '已放生' : result.disposition === 'sell' ? '已卖给艾文' : '已保留在自己的收藏柜') + '。' + (result.shareToUser ? '分享原话等待发送。' : '没有选择私聊分享。'), [actor.id], [{ name: actor.name, content: result.reaction }], at);
+    const recorded = logMarketEvent(settled, actor.name + '完成这一竿：' + speciesById(trip.catch.speciesId)!.name + (result.disposition === 'release' ? '已放生' : result.disposition === 'sell' ? (settled.fishingTrips?.find(t=>t.catch.id===catchId)?.sale?.recipient==='recycle'?'已交给回收站':'已卖给艾文') : '已保留在自己的收藏柜') + '。' + (result.shareToUser ? '分享原话等待发送。' : '没有选择私聊分享。'), [actor.id], [{ name: actor.name, content: result.reaction }], at);
     recorded.ledger[recorded.ledger.length - 1].id = 'fishing_result_' + catchId;
     return recorded;
 }

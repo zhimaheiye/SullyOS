@@ -60,21 +60,24 @@ function ClimateDialog({ title, onClose, busy, children }: {
 export function SARClimate({ mode, config, onClose, onFish }: {
     mode: 'intro' | 'picker'; config?: RealtimeConfig; onClose: () => void; onFish: () => void;
 }) {
-    const { fishingClimate, seed } = useKanataSeason();
+    const { fishingClimate, seed, error:readError } = useKanataSeason();
     const [line, setLine] = useState(0);
     const [unlocked, setUnlocked] = useState(false);
-    const [choice, setChoice] = useState<{ kind: FishingWeatherKind; day: string; remaining: number }>();
+    const [choice, setChoice] = useState<{ kind: FishingWeatherKind; day: string; remaining: number; seed:number }>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const lock = useRef(false), counted = useRef(false);
+    const lock = useRef(false), counted = useRef(false), mounted=useRef(false);
+    useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
     const intro = mode === 'intro';
+    const openedSeed=useRef(seed);
+    const retryRead=()=>void import('../../utils/vrWorld/marketStore').then(m=>m.refreshMarketStore()).then(()=>setError('')).catch(cause=>setError(String(cause)));
     const [speaker, expression, text] = scene[line];
     const spraying = line === 3;
-    const { weather, day } = useFishingWeather(intro ? undefined : { seed, fishingClimate }, config);
+    const { weather, day } = useFishingWeather(intro || readError ? undefined : { seed, fishingClimate }, config);
     const remaining = fishingClimate ? remainingClimateChanges(fishingClimate) : 0;
-    const selected = choice?.day === day && choice.remaining === remaining ? choice.kind : weather?.kind;
+    const selected = choice?.seed===seed && choice.day === day && choice.remaining === remaining ? choice.kind : weather?.kind;
     const fish = FISH_CATALOG.filter(f => f.category === 'fish' && selected && f.weathers.includes(selected) && inFishingSeason(f));
-    const canChange = !busy && !!remaining && !!weather && !!selected && selected !== weather.kind;
+    const canChange = !busy && !readError && !!remaining && !!weather && !!selected && selected !== weather.kind;
     const close = () => {
         if (lock.current) return;
         if (!unlocked) trackFishingClimate(intro ? 'leave' : 'cancel');
@@ -96,18 +99,21 @@ export function SARClimate({ mode, config, onClose, onFish }: {
 
     const save = async () => {
         if (lock.current || (!intro && !canChange)) return;
+        if(readError){setError(readError);return;}
         lock.current = true;
         setBusy(true);
         setError('');
         try {
             let changed = false;
             await mutateFishingMarket(state => {
+                if(state.seed!==(intro?openedSeed.current:choice?.seed))throw new ClimateChoiceError('存档已变化，请返回并重新选择。');
                 if (!sarNpcContentEnabled()) throw new ClimateChoiceError('常驻 NPC 已关闭。');
                 if (!intro && !choice) throw new ClimateChoiceError('请先选择天气。');
                 const next = choice ? changeFishingClimate(state, choice.kind, choice) : unlockFishingClimate(state);
                 changed = next !== state;
                 return next;
             });
+            if(!mounted.current||!sarNpcContentEnabled())return;
             if (changed) trackFishingClimate(intro ? 'unlock' : 'change');
             if (intro && changed) setUnlocked(true);
             else if (intro) onClose();
@@ -145,7 +151,7 @@ export function SARClimate({ mode, config, onClose, onFish }: {
         castSpeaker={speaker} expression={expression} keepGuest={line > 0} text={text}
         prop={line > 0 && line <= 4 && <SnowSpray spraying={spraying}/>}
         speaker={spraying ? '旁白' : undefined} lineClassName={spraying ? 'is-narration' : undefined}
-        busy={busy} error={error} onClose={close}
+        busy={busy} error={(error||readError)&&<>{error||readError}{readError&&<button type="button" onClick={retryRead}>重新读取</button>}</>} onClose={close}
         hint={error ? '重试保存' : line === scene.length - 1 ? '解锁人造气候' : undefined}
         onAdvance={() => line === scene.length - 1 ? void save() : setLine(line + 1)}>
         {line >= 4 && <Snowfall/>}
@@ -159,7 +165,7 @@ export function SARClimate({ mode, config, onClose, onFish }: {
                 {kinds.map(kind => {
                     const Icon = fishingWeatherIcons[kind];
                     return <button key={kind} disabled={busy} aria-pressed={selected === kind}
-                        onClick={() => { setChoice({ kind, day, remaining }); setError(''); }}>
+                        onClick={() => { setChoice({ kind, day, remaining, seed }); setError(''); }}>
                         <Icon size={26} weight="duotone"/>{WEATHER_LABELS[kind]}
                     </button>;
                 })}
@@ -170,7 +176,7 @@ export function SARClimate({ mode, config, onClose, onFish }: {
                     <p>{fish.map(f => f.name).join('、')}</p></div>
             </div>
             <p>{remaining ? '新天气持续到今天结束。每周一零点恢复次数。' : '本周次数已用完，周一零点恢复。'}</p>
-            {error && <p role="alert">{error}</p>}
+            {(error||readError) && <p role="alert">{error||readError} {readError&&<button type="button" onClick={retryRead}>重新读取</button>}</p>}
             <button className="sar-climate-action" disabled={!canChange} onClick={() => void save()}>
                 {busy ? '正在修改…' : !remaining ? '本周次数已用完' : !weather ? '正在同步水域天气…' : canChange && selected ? '改为' + WEATHER_LABELS[selected] + '并去钓鱼 · 用 1 次' : '当前天气无需修改'}
             </button>

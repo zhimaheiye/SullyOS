@@ -4,7 +4,7 @@ import Modal from '../os/Modal';
 import { checkNativeAlarm, createNativeAlarm } from '../../utils/nativeAlarm';
 import { trackDiaryEvent } from '../../utils/analytics';
 
-export interface AlarmTarget { title: string; date?: string; kind: 'task' | 'anniversary' }
+export interface AlarmTarget { title: string; date?: string; kind: 'task' | 'anniversary'; validate?:()=>Promise<boolean> }
 export default function SystemAlarmDialog({ target, onClose, onOpened }: { target: AlarmTarget | null; onClose: () => void; onOpened: () => void }) {
     const [time, setTime] = useState('09:00');
     const [error, setError] = useState('');
@@ -26,6 +26,7 @@ export default function SystemAlarmDialog({ target, onClose, onOpened }: { targe
         if (!target || !ready || inFlight.current) return;
         inFlight.current = true; setBusy(true); setError('');
         try {
+            if(target.validate&&!await target.validate())throw Error('原条目已改变或删除，请重新打开后再设置闹钟');
             await createNativeAlarm(time, target.title);
             trackDiaryEvent('时光契约系统闹钟结果', { outcome: 'opened' });
             onOpened(); onClose();
@@ -38,7 +39,7 @@ export default function SystemAlarmDialog({ target, onClose, onOpened }: { targe
         footer={<button disabled={!ready || busy || !time} onClick={submit} className="w-full rounded-xl bg-slate-800 text-white py-3 text-sm disabled:opacity-40">{busy ? '正在打开…' : '创建闹钟并打开时钟'}</button>}>
         <div className="space-y-4 text-slate-700">
             <p className="text-sm font-semibold break-words">{target?.title}</p>
-            <label className="block text-xs">响铃时间（手机本地时间）<input aria-label="响铃时间" type="time" value={time} onChange={e => setTime(e.target.value)} className="mt-2 block w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-base text-slate-800 [color-scheme:light]" /></label>
+            <label className="block text-xs">响铃时间（手机本地时间）<input aria-label="响铃时间" type="time" disabled={busy} value={time} onChange={e => setTime(e.target.value)} className="mt-2 block w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-base text-slate-800 [color-scheme:light]" /></label>
             <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
                 {target?.date && <p className="font-semibold mb-1">条目日期：{target.date.slice(0, 10)}</p>}
                 <p>系统接口仅接收时刻，不接收年月日。此处创建的是下一次该时刻的闹钟，不会自动绑定条目日期，也不会设置每年重复。</p>

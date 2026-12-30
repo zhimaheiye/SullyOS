@@ -50,8 +50,8 @@ const WORLDBOOK_SCENE: WorldbookSceneId = 'apps.customApps';
 
 /** 思考标签的名字，和 utils/assistantThinking.ts 的 splitInlineThinking 认的同一组。 */
 const THINKING_TAG_NAMES = ['think', 'thinking', 'thought'];
-/** 末尾一截没写完的标签：`<`、`<thi`、`<think a="1"`。 */
-const UNFINISHED_TAG = /<([a-z]*)(\s[^<>]*)?$/i;
+/** 末尾一截没写完的标签：`<`、`<thi`、`<think:`、`<think:6124`、`<think a="1"`。 */
+const UNFINISHED_TAG = /<([a-z]*)(:[a-z0-9_-]*)?(\s[^<>]*)?$/i;
 
 /**
  * 流式正文里现在可以交给 App 的部分。和最终正文（extractContent）同一套分流：去掉明确的思考标签块；
@@ -62,7 +62,9 @@ export function visibleStreamText(fullText: string): string {
   const tail = UNFINISHED_TAG.exec(content);
   if (tail) {
     const name = tail[1].toLowerCase();
-    const maybeThinking = tail[2] === undefined ? THINKING_TAG_NAMES.some((tag) => tag.startsWith(name)) : THINKING_TAG_NAMES.includes(name);
+    const maybeThinking = tail[2] === undefined && tail[3] === undefined
+      ? THINKING_TAG_NAMES.some((tag) => tag.startsWith(name))
+      : THINKING_TAG_NAMES.includes(name);
     if (maybeThinking) content = content.slice(0, tail.index);
   }
   return content.trim();

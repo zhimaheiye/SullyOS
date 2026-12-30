@@ -1150,6 +1150,8 @@ export interface DailySchedule {
     date: string;         // YYYY-MM-DD
     slots: ScheduleSlot[];
     generatedAt: number;
+    /** Last committed plan change, not changes to cover or theater playback. */
+    lastPlanChangedAt?: number;
     coverImage?: string;  // 用户自定义角色看板图。生成时未指定则沿用，空串表示移除并停止沿用。
     /**
      * 角色当地凌晨、早、午、晚的独白，按 preDawn、morning、afternoon、evening 取用。
@@ -1865,7 +1867,7 @@ export interface VRCardMeta {
         weatherLabel: string;
         weatherSource: import('./utils/vrWorld/fishingClimate').FishingWeather['source'];
         decision: 'keep' | 'guestbook' | 'dm' | 'market' | 'release' | 'sell';
-        sale?: { amount: number; at: number; replyIndex: number; reply: string; expression: string; sellerWords?: string };
+        sale?: { amount: number; at: number; replyIndex: number; recipient?:'aiven'|'recycle'; reply: string; expression: string; sellerWords?: string };
         exactWords?: string;
     };
 }
@@ -2058,7 +2060,7 @@ export interface WorldProfile {
     /** sim 模式的起始日期（不设时按创建当天） */
     simStartDate?: WorldSimDate;
     /** real 模式：这个世界活在哪个时区（IANA id，如 'Asia/Tokyo'）。不设 = 跟随本机。
-     *  一个世界只有一个钟——它同时决定「早/中/晚/凌晨」的段判定、离线 tick 的触发时刻，
+     *  一个世界只有一个钟——它决定「早/中/晚/凌晨」的观测时段判定，
      *  并**覆盖**成员各自的 customTimezone（同一个世界里的人不可能各活一个时区，
      *  否则世界钟和角色 prompt 里的「当前时间」会互相打架）。sim 模式不使用此字段。 */
     timezone?: string;
@@ -2089,7 +2091,7 @@ export interface WorldProfile {
     directives?: WorldDirective[];
     /** 社交动态的互动：key = `${round}_${charId}_${postIdx}`，值含点赞数 + 评论（NPC/路人）。 */
     feedReactions?: Record<string, { likes: number; comments: { from: string; text: string }[] }>;
-    /** 每天离线 tick 的时段（凌晨/早/午/晚），空数组 = 仅手动观测推进 */
+    /** 退役的离线 tick 旧档（保留备份兼容）；现行家园仅由手动观测推进。 */
     offlineTickSlots?: ('latenight' | 'morning' | 'noon' | 'evening')[];
     /** 剧情时钟：累计推进的段数（0 = 第1天早上；一天四段：早/中/晚/凌晨） */
     storyClock: number;

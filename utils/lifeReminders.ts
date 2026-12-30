@@ -91,7 +91,10 @@ const buildItem = async (draft: LifeReminderDraft, tzId: string): Promise<Item> 
 };
 
 const scheduleTasks = async (deps: LifeReminderDeps, { draft, record }: Item, tzId: string, confirmed: string[]) => {
-  const char = deps.characters.find(c => c.id === draft.sender);
+  const char = draft.sender === 'app' ? null : await DB.getCharacter(draft.sender);
+  if (draft.sender !== 'app' && (!char || !isAmsg2EnabledForChar(char) || !char.activeMsg2Config)) {
+    throw new Error('所选角色已不可用');
+  }
   let packReady = false;
   for (const [index, time] of draft.times.entries()) {
     const uuid = record.taskUuids[index];
@@ -159,7 +162,7 @@ const removeOne = async (id: string, mark: LifeReminderMark) => {
 
 /** missing：有提醒没排上；fallback：选的角色排不了，已改由应用通知。界面按这两样决定要不要告诉用户。 */
 export class LifeReminderSyncError extends Error {
-  constructor(message: string, readonly missing: boolean, readonly fallback: boolean, cause: unknown) {
+  constructor(message: string, readonly missing: boolean, readonly fallback: boolean, cause: unknown, readonly removalPending = false) {
     super(message, { cause });
     this.name = 'LifeReminderSyncError';
   }
@@ -174,14 +177,15 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
   const marks = readLifeReminderMarks();
   if (desired.length === 0 && Object.keys(marks.reminders).length === 0) return;
 
-  const recheck = marks.workerUrl !== config.workerUrl || Date.now() - marks.checkedAt > RECHECK_MS;
+  const sameWorker = marks.workerUrl === config.workerUrl;
+  const recheck = !sameWorker || Date.now() - marks.checkedAt > RECHECK_MS;
   const trusted = recheck ? {} : marks.reminders;
   const wanted = new Set(desired.map(item => item.record.id));
   const changed = desired.filter(item => trusted[item.record.id]?.value !== item.value);
   const removed = Object.keys(marks.reminders).filter(id => !wanted.has(id));
   if (changed.length === 0 && removed.length === 0) return;
 
-  const isConfirmed = (item: Item | null) => !!item
+  const isConfirmed = (item: Item | null) => sameWorker && !!item
     && item.record.taskUuids.every(uuid => confirmedTaskUuids(marks.reminders[item.record.id]).includes(uuid));
   /** 选的角色没排上，但这套钟点已有应用通知在响。 */
   const isStoodIn = (item: Desired) => !isConfirmed(item) && isConfirmed(item.standIn);
@@ -192,7 +196,7 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
     const support = await ActiveMsgClient.probeLifeReminderSupport();
     if (support !== 'supported') {
       const reason = support === 'unsupported' ? 'Worker 版本过旧，不支持提醒' : '无法确认 Worker 是否支持提醒';
-      throw new LifeReminderSyncError(reason, changed.some(isMissing), changed.some(isStoodIn), support);
+      throw new LifeReminderSyncError(reason, changed.some(isMissing), changed.some(isStoodIn), support, removed.length > 0);
     }
   }
 
@@ -201,6 +205,7 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
   let fallback = false;
   /** 有没有哪一项停在了半路；角色换成应用通知的算处理完了。 */
   let incomplete = false;
+  let removalPending = false;
   let firstError: unknown;
   for (const item of changed) {
     const id = item.record.id;
@@ -229,6 +234,7 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
       await removeOne(id, marks.reminders[id]);
     } catch (error) {
       incomplete = true;
+      removalPending = true;
       firstError ??= error;
     }
   }
@@ -238,7 +244,7 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
     });
   }
   if (firstError) {
-    throw new LifeReminderSyncError(firstError instanceof Error ? firstError.message : String(firstError), missing, fallback, firstError);
+    throw new LifeReminderSyncError(firstError instanceof Error ? firstError.message : String(firstError), missing, fallback, firstError, removalPending);
   }
 };
 
@@ -256,7 +262,9 @@ const cancelAll = async (uuids: string[], options?: { allowWhenDisabled?: boolea
 let chain: Promise<unknown> = Promise.resolve();
 /** 按调用顺序一次一趟，后一趟总能看到前一趟写下的结果。失败会抛给调用方。 */
 export const syncLifeReminders = (deps: LifeReminderDeps): Promise<void> => {
-  const run = chain.then(() => runSync(deps));
+  const run = chain.then(() => typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request(`sully-life-reminder-sync:${SESSION_SPACE_ID}`, () => runSync(deps))
+    : runSync(deps));
   chain = run.catch(() => {});
   return run;
 };

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { LifeRecord, LifeRecordSettings } from '../../types';
-import { WaterReminderField } from './LifeReminderField';
+import { WaterReminderField, type LifeSettingsPatch } from './LifeReminderField';
+import { useOS } from '../../context/OSContext';
 import {
     FourPointStar,
     LifeIcons,
@@ -14,7 +15,7 @@ export interface HydrationPanelProps {
     dateLabel: string;
     records: LifeRecord[];
     settings: LifeRecordSettings | null;
-    onSaveSettings: (patch: Partial<LifeRecordSettings>) => Promise<void>;
+    onSaveSettings: (patch: LifeSettingsPatch) => Promise<void>;
     onAddDrink: (amountMl: number, drinkType?: string) => Promise<void>;
     onEditRecord: (rec: LifeRecord) => void;
     onDeleteRecord: (rec: LifeRecord) => Promise<void>;
@@ -29,6 +30,7 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
     onEditRecord,
     onDeleteRecord,
 }) => {
+    const { addToast } = useOS();
     const goal = settings?.waterDailyGoalMl || 1600;
     const totalMl = useMemo(
         () => records.reduce((sum, r) => sum + (Number(r.payload?.amountMl) || 0), 0),
@@ -39,9 +41,9 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
     const [customDrink, setCustomDrink] = useState('');
 
     const handleCustomAdd = async () => {
-        const ml = parseInt(customMl, 10);
-        if (!Number.isFinite(ml) || ml < 10 || ml > 5000) return;
-        await onAddDrink(ml, customDrink.trim() || undefined);
+        const ml = Number(customMl);
+        if (!Number.isInteger(ml) || ml < 10 || ml > 5000) { addToast('请输入 10–5000ml 的整数', 'error'); return; }
+        try { await onAddDrink(ml, customDrink.trim() || undefined); } catch { return; }
         setCustomMl('');
         setCustomDrink('');
     };
@@ -60,12 +62,13 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
                                 min={400}
                                 max={6000}
                                 step={100}
-                                defaultValue={goal}
+                                key={goal} defaultValue={goal}
                                 onBlur={e => {
-                                    const n = parseInt(e.target.value, 10);
-                                    if (Number.isFinite(n) && n >= 400 && n <= 6000 && n !== goal) {
-                                        void onSaveSettings({ waterDailyGoalMl: n });
-                                    }
+                                    const n = Number(e.target.value);
+                                    if (Number.isInteger(n) && n >= 400 && n <= 6000 && n !== goal) {
+                                        const input = e.currentTarget;
+                                        void onSaveSettings({ waterDailyGoalMl: n }).catch(() => { input.value = String(goal); addToast('饮水目标未保存，请重试', 'error'); });
+                                    } else if (n !== goal) { e.currentTarget.value = String(goal); addToast('请输入 400–6000ml 的日目标', 'error'); }
                                 }}
                                 className="lf-ruled-input w-14 text-center font-bold tabular-nums !py-0.5"
                             />
@@ -90,21 +93,21 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
                 <div className="grid grid-cols-3 gap-2 pt-1">
                     <button
                         type="button"
-                        onClick={() => void onAddDrink(200, '温水')}
+                        onClick={() => void onAddDrink(200, '温水').catch(() => {})}
                         className="py-2 rounded-xl text-xs font-bold lf-btn-primary"
                     >
                         +200ml 温水
                     </button>
                     <button
                         type="button"
-                        onClick={() => void onAddDrink(350, '大杯水')}
+                        onClick={() => void onAddDrink(350, '大杯水').catch(() => {})}
                         className="py-2 rounded-xl text-xs font-bold lf-btn-brass"
                     >
                         +350ml 大杯
                     </button>
                     <button
                         type="button"
-                        onClick={() => void onAddDrink(250, '清茶/咖')}
+                        onClick={() => void onAddDrink(250, '清茶/咖').catch(() => {})}
                         className="py-2 rounded-xl text-xs font-bold lf-btn-brass"
                     >
                         +250ml 茶咖
@@ -151,7 +154,7 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
                             >
                                 <span className="flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
                                     {LifeIcons.water('var(--lf-slate)')}
-                                    <span className="tabular-nums font-semibold">{r.payload?.amountMl || 200}ml</span>
+                                    <span className="tabular-nums font-semibold">{Number(r.payload?.amountMl) > 0 ? `${r.payload.amountMl}ml` : '未记录饮水量'}</span>
                                     {r.payload?.drinkType ? <span>· {r.payload.drinkType}</span> : null}
                                     {r.recordedBy !== 'user' && (
                                         <span className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>
@@ -181,7 +184,7 @@ export interface SleepPanelProps {
     dateLabel: string;
     records: LifeRecord[];
     settings: LifeRecordSettings | null;
-    onSaveSettings: (patch: Partial<LifeRecordSettings>) => Promise<void>;
+    onSaveSettings: (patch: LifeSettingsPatch) => Promise<void>;
     onAddSleep: (kind: string, payload: Record<string, any>) => Promise<void>;
     onEditRecord: (rec: LifeRecord) => void;
     onDeleteRecord: (rec: LifeRecord) => Promise<void>;
@@ -191,7 +194,7 @@ export interface SleepPanelProps {
 export function calcDurationMinutes(sleepAt: string, wakeAt: string): number | undefined {
     const m1 = sleepAt.match(/^(\d{1,2}):(\d{2})$/);
     const m2 = wakeAt.match(/^(\d{1,2}):(\d{2})$/);
-    if (!m1 || !m2) return undefined;
+    if (!m1 || !m2 || Number(m1[1]) > 23 || Number(m2[1]) > 23 || Number(m1[2]) > 59 || Number(m2[2]) > 59) return undefined;
     const sMin = parseInt(m1[1], 10) * 60 + parseInt(m1[2], 10);
     const wMin = parseInt(m2[1], 10) * 60 + parseInt(m2[2], 10);
     let diff = wMin - sMin;
@@ -209,6 +212,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
     onDeleteRecord,
     onOpenBandImport,
 }) => {
+    const { addToast } = useOS();
     const targetBed = settings?.sleepTargetBedtime || '23:30';
     const [sleepAt, setSleepAt] = useState('23:30');
     const [wakeAt, setWakeAt] = useState('07:30');
@@ -228,6 +232,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
 
     const handleLogSleepSpan = async () => {
         const durationMin = calcDurationMinutes(sleepAt, wakeAt);
+        if (!durationMin) { addToast('请核对入睡和起床时间', 'error'); return; }
         await onAddSleep('sleep_log', {
             sleepAt,
             wakeAt,
@@ -248,10 +253,11 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
                             <span>早睡约定</span>
                             <input
                                 type="time"
-                                defaultValue={targetBed}
+                                key={targetBed} defaultValue={targetBed}
                                 onBlur={e => {
                                     if (e.target.value && e.target.value !== targetBed) {
-                                        void onSaveSettings({ sleepTargetBedtime: e.target.value });
+                                        const input = e.currentTarget;
+                                        void onSaveSettings({ sleepTargetBedtime: input.value }).catch(() => { input.value = targetBed; addToast('早睡约定未保存，请重试', 'error'); });
                                     }
                                 }}
                                 className="lf-ruled-input font-bold tabular-nums !py-0.5"
@@ -264,7 +270,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
                     <button
                         type="button"
                         disabled={hasEarlyCheckIn}
-                        onClick={() => void handleEarlyBedCheck()}
+                        onClick={() => void handleEarlyBedCheck().catch(() => {})}
                         className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-65 ${hasEarlyCheckIn ? 'lf-btn-brass' : 'lf-btn-primary'}`}
                     >
                         {LifeIcons.sleep('currentColor')}
@@ -307,7 +313,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
                         </div>
                         <button
                             type="button"
-                            onClick={() => void handleLogSleepSpan()}
+                            onClick={() => void handleLogSleepSpan().catch(() => {})}
                             className="px-4 py-1.5 rounded-xl text-xs font-bold lf-btn-primary"
                         >
                             记入睡眠

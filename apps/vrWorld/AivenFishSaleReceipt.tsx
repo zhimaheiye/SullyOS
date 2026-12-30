@@ -5,7 +5,7 @@ import { SARPortrait } from './SARNpcArt';
 import './aiven-fish-sale.css';
 
 export function AivenFishSaleReceipt({ sale, sellerName, sellerWords }: { sale: AivenFishSale; sellerName: string; sellerWords?: string }) {
-    if (!sarNpcContentEnabled()) return <section className="fish-aiven-sale" aria-label="鱼获回收回执"><div className="fish-aiven-sale-copy"><small>回收完成</small><span>{sellerName}获得 <strong>{sale.amount}</strong> 鳞币</span></div></section>;
+    if (sale.recipient==='recycle'||!sarNpcContentEnabled()) return <section className="fish-aiven-sale" aria-label="鱼获回收回执"><div className="fish-aiven-sale-copy"><small>回收完成</small><span>{sellerName}获得 <strong>{sale.amount}</strong> 鳞币</span></div></section>;
     const reply = AIVEN_FISH_SALE_REPLIES[sale.replyIndex];
     if (!reply) return null;
     return <section className="fish-aiven-sale" aria-label="艾文的售鱼回执">

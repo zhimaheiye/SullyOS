@@ -72,7 +72,8 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
     const toy = useRef<HTMLSpanElement>(null), cache = useRef(new Map<string, HTMLImageElement>());
     const locked = useRef(false), counted = useRef(false);
     const friends = useMemo(() => new Map(characters.map(c => ['char:' + c.id, c])), [characters]);
-    const people = useMemo<Person[]>(() => poses.map((p, i) => {
+    const missingGuest = poses.some(p=>p.id.startsWith('char:')&&!friends.has(p.id));
+    const people = useMemo<Person[]>(() => poses.filter(p=>!p.id.startsWith('char:')||friends.has(p.id)).map((p, i) => {
         const char = friends.get(p.id);
         const person = p.id === 'caian' ? {name: '凯恩', img: caian} : p.id === 'aiven' ? {name: '艾文', img: aiven}
             : {name: (char || user)?.name || '我', ...face(char || user)};
@@ -81,6 +82,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         return { ...person, ...p, costume: p.costume !== undefined ? p.costume :
             outfit !== undefined ? outfit : CHRISTMAS_COSTUMES[[3,0,2,4,1][i % 5]].id };
     }), [poses, friends, user, outfits]);
+    useEffect(()=>{if(missingGuest){setPoses(previous=>previous.filter(p=>!p.id.startsWith('char:')||friends.has(p.id)));if(selected.startsWith('char:')&&!friends.has(selected))select('user');setLine(-1);setError('有入镜角色已不存在，已移出构图，请重新确认。');}},[missingGuest,friends,selected]);
     const current = people.find(p => p.id === selected);
     const locationActive = !current;
     const currentCharacter = friends.get(selected);
@@ -90,7 +92,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
     const edit = (id: string, patch: Partial<Pose>) =>
         setPoses(prev => prev.map(p => p.id === id ? constrain({...p, ...patch}) : p));
     const size = background && backgroundSize(background);
-    const interactive = visible && !paused && !busy && line < 0 && ready && !!size && !backgroundError && !assetError;
+    const interactive = visible && !missingGuest && !paused && !busy && line < 0 && ready && !!size && !backgroundError && !assetError;
     const drag = useFrameGesture(stage, (id, x, y) => edit(id, {x, y}), interactive && size ? (scale, from, to) => {
         select('background');
         setView(prev => transformView(prev, size, prev.zoom * scale, from, to));
@@ -191,12 +193,16 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
 
     const act = async (save: boolean) => {
         if (locked.current || drag.active()) return;
+        if(save ? !print || !!saved : !canvas.current||!background||!ready||missingGuest||paused||!!assetError||!!backgroundError){setLine(-1);setError('当前画面还没准备好，请重新确认构图。');return;}
         locked.current = true; setBusy(true); setError(''); setLine(-1);
         try {
             if (save && print) {
                 await onCollect(print);
                 trackChristmasFeature('photo-save');
             } else if (canvas.current) {
+                const ctx=canvas.current.getContext('2d'),images=cache.current,dino=images.get('dino');
+                if(!ctx||!background||!dino||bodyKey.some(({src,optional})=>!optional&&!images.has(src)))throw new Error('构图资源尚未加载');
+                drawPhoto(ctx,background,view,people,images,dino);
                 posed.current = true;
                 setPrint(await capturePhoto(canvas.current));
             }

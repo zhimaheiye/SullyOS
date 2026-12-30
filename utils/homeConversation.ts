@@ -104,7 +104,7 @@ async function buildHomeConversationRequest({char,user,api,scene,records,signal,
  ]));
  const requestChar={...char,...(regenerating?{buffInjection:'',activeBuffs:[]}:{}),memoryPalaceInjection:'',roomPlatesInjection:''};
  const socialScene=scene.participants&&scene.participants.filter(p=>p.id!=='user').length>1
-  ?'\n多人同场：'+JSON.stringify(scene.participants)+'\n你本轮只扮演 '+char.name+'，不能替其他角色或用户说话、行动。其他人的发言是共享现场事实，不是你的私聊。可以接前一位的话，不必重复回答用户；不猜别人的内心或私密经历。你的单向关系（不代表对方态度）：'+JSON.stringify(homeSocialRelationPrompt(char,scene.participants))+'。不想说话可以输出 {"silent":true,"text":"","actionIds":[]}。'
+  ?'\n多人同场：'+JSON.stringify(scene.participants)+'\n你本轮只扮演 '+char.name+'，不能替其他角色或用户说话、行动。其他人的发言是共享现场事实，不是你的私聊。可以接前一位的话，不必重复回答用户；不猜别人的内心或私密经历。你的单向关系（不代表对方态度）：'+JSON.stringify(homeSocialRelationPrompt(char,scene.participants))+'。'+(regenerating?'':'不想说话可以输出 {"silent":true,"text":"","actionIds":[]}。')
   :'';
  const payload=await stage('组装聊天上下文',()=>buildChatRequestPayload({
   scene: 'offline.home3d',

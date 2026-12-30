@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CharacterProfile, DailySchedule, ScheduleSlot } from '../../types';
 import ScheduleCard from './ScheduleCard';
+import {isScheduleFeatureOn} from '../../utils/scheduleFeature';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/scheduleTime';
 import { useOS } from '../../context/OSContext';
 import { resolveScheduleCardPalette, resolveScheduleDesktopPalette } from '../../utils/scheduleAppearance';
@@ -10,6 +11,7 @@ import { useBlobRefUrl } from '../../utils/blobRef';
 import { resolveReducedGlassCardStyle, useReducedBlur } from '../../utils/blurPolicy';
 
 interface ScheduleSquareWidgetProps {
+    readError?:boolean;
     schedule: DailySchedule | null;
     character: CharacterProfile | null;
     contentColor?: string;
@@ -20,9 +22,10 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
     schedule,
     character,
     contentColor: inheritedContentColor = '#ffffff',
-    onOpen,
+    onOpen,readError=false,
 }) => {
     const { theme } = useOS();
+    if(!isScheduleFeatureOn(character))schedule=null;
     const currentIdx = schedule ? getCurrentScheduleSlotIndex(schedule.slots, character) : -1;
     const currentSlot = currentIdx >= 0 ? schedule!.slots[currentIdx] : null;
     const nextSlot = schedule && currentIdx < schedule.slots.length - 1
@@ -127,7 +130,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
                         <span className="text-xl shrink-0 drop-shadow-md">{currentSlot.emoji}</span>
                     )}
                     <span className="sully-schedule-activity text-[13px] font-bold truncate drop-shadow-md leading-tight">
-                        {currentSlot?.activity || (schedule ? '休息中' : '未生成')}
+                        {currentSlot?.activity || (!isScheduleFeatureOn(character)?'未开启日程':readError?'日程读取失败':schedule?'休息中':'未生成')}
                     </span>
                 </div>
                 {nextSlot ? (
@@ -159,6 +162,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
 const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进入私聊即可生成';
 
 interface ScheduleHomeWidgetProps {
+    readError?:boolean;
     board?: boolean;
     schedule: DailySchedule | null;
     character: CharacterProfile | null;
@@ -173,11 +177,12 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     board=false,
     character,
     contentColor: inheritedContentColor = '#ffffff',
-    onOpen,
+    onOpen,readError=false,
     acnh = false,
     paper = false,
 }) => {
     const { theme } = useOS();
+    if(!isScheduleFeatureOn(character))schedule=null;
     // 头像光晕是 CSS 背景，拿不到 <img> 的自动解析，这里在组件顶层先把令牌解开
     const avatarUrl = useBlobRefUrl(character?.avatar);
     const currentIdx = schedule ? getCurrentScheduleSlotIndex(schedule.slots, character) : -1;
@@ -259,7 +264,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                             <div className="flex items-center gap-1.5 min-w-0">
                                 {currentSlot?.emoji && <span className="text-base shrink-0">{currentSlot.emoji}</span>}
                                 <span className="sully-schedule-activity text-[15px] font-bold truncate leading-tight" style={{ color: '#725d42' }}>
-                                    {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
+                                    {currentSlot?.activity || (!isScheduleFeatureOn(character)?'未开启日程':readError?'日程读取失败':schedule?'休息中 · 暂无安排':'尚未生成日程')}
                                 </span>
                             </div>
                             {upcoming.map((slot, i) => (
@@ -409,7 +414,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 <span className={`text-lg shrink-0 ${effectivePaper ? '' : 'drop-shadow-md'}`}>{currentSlot.emoji}</span>
                             )}
                             <span className={`sully-schedule-activity text-[15px] font-bold truncate leading-tight ${effectivePaper ? '' : 'drop-shadow-md'}`}>
-                                {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
+                                {currentSlot?.activity || (!isScheduleFeatureOn(character)?'未开启日程':readError?'日程读取失败':schedule?'休息中 · 暂无安排':'尚未生成日程')}
                             </span>
                         </div>
                         {/* 接下来两项优先；后面没有安排了才显示当前这项的说明 */}
@@ -473,6 +478,8 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
 };
 
 interface ScheduleFullscreenViewerProps {
+    readError?:boolean;
+    onReadRetry?:()=>void;
     open: boolean;
     onClose: () => void;
     characters: CharacterProfile[];
@@ -495,7 +502,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
     onSwitchCharacter,
     schedule,
     activeCharacter,
-    onPlayTheater,
+    onPlayTheater,readError,onReadRetry,
 }) => {
     const contentColor = VIEWER_TEXT_COLOR;
     // Lock scroll of background
@@ -609,13 +616,13 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                 className="flex-1 min-h-0 overflow-y-auto px-5 pb-[calc(var(--safe-bottom,0px)+1.5rem)] no-scrollbar"
                 onClick={(e) => e.stopPropagation()}
             >
-                <ScheduleCard
+                {readError?<div role="alert" className="rounded-xl border p-3 text-sm">日程读取失败。<button onClick={onReadRetry} className="ml-2 underline">重试读取</button></div>:!isScheduleFeatureOn(activeCharacter)?<div className="p-5 text-sm opacity-70">未开启日程</div>:<ScheduleCard
                     schedule={schedule}
                     character={activeCharacter}
                     contentColor={contentColor}
                     compact={true}
                     onPlayTheater={onPlayTheater}
-                />
+                />}
                 <div className="text-xs text-center opacity-70 mt-4 tracking-widest">
                     TAP OUTSIDE TO CLOSE · 点击空白处关闭
                 </div>

@@ -11,14 +11,14 @@ import { modelRejectsEffortWithTools, shouldSendThinkingParams } from './thinkin
 
 /**
  * 开思考时的模型名：packycode / anyrouter 等第三方 Claude 中转认模型名的 -thinking 后缀，
- * 原生 Anthropic 端点保留真实模型 ID。即时对话（请求体终值）和定时类（chat 凭据行）共用。
+ * 仅用于即时私聊的兼容模式，原生 Anthropic 端点保留真实模型 ID。
  */
 export const withThinkingModelSuffix = (model: string, baseUrl: string): string =>
   !isAnthropicEndpoint(baseUrl) && /^claude-/i.test(model) && !/-thinking$/i.test(model)
     ? `${model}-thinking` : model;
 
 export interface DialogueLlmParams {
-  /** 请求体终值：兼容模式下 claude 系开思考时带 -thinking 后缀。 */
+  /** 角色当前对话 API 配置的模型 ID。 */
   model: string;
   /** 开思考时不带（Claude 系开思考只接受默认温度）；指定了推理强度时按模型决定。 */
   temperature?: number;
@@ -79,13 +79,13 @@ export const resolveDialogueLlmParams = (input: {
   if (!thinkingAllowed) return { model, temperature, maxTokens };
   const thinking = { type: 'enabled', budget_tokens: budget };
   return {
-    model: withThinkingModelSuffix(model, input.api.baseUrl),
+    model,
     maxTokens,
     extraBody: { thinking, reasoning_effort: 'medium', extra_body: { thinking } },
   };
 };
 
-/** 去掉 withThinkingModelSuffix 加上的后缀（救援导回本地时用）。 */
+/** 老版云端定时任务曾自动加后缀，导回旧版救援文件时还原。 */
 export const withoutThinkingModelSuffix = (model: string, baseUrl: string): string =>
   !isAnthropicEndpoint(baseUrl) && /^claude-.+-thinking$/i.test(model) ? model.replace(/-thinking$/i, '') : model;
 
