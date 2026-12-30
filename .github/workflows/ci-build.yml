@@ -1,7 +1,8 @@
 name: Build
 
 # 公开仓库在 master 更新或 Pull Request 时只做构建检查。
-# 不上传 Pages 产物，不部署 Cloudflare Worker，不读取生产凭据。
+# 不上传 Pages 部署产物，不部署 Cloudflare Worker，不读取生产凭据。
+# 明确手动触发公开 master 时，可额外生成仅供公开 Netlify 静态发布的根路径构建产物。
 on:
   push:
     branches: [master]
@@ -38,4 +39,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm run build
+
+      - name: Save public static release for Netlify
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v7
+        with:
+          name: public-root-dist-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

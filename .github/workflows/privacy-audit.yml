@@ -6,17 +6,11 @@ name: 隐私审计 · 外部检查
 # 等第二档把 SSH 私钥放进 secret 之后，就要处理 fork / pull_request_target /
 # secret 可见性的一整套麻烦。现在就不给它这个机会。
 #
-# push 触发用 paths 限定这个文件自己：改业务代码不该顺手对线上做一次探测。
+# 公开二改只允许手动审计自己的站点，合并上游时不得自动探测上游统计服务。
 
 on:
   # 公开版不每天探测上游统计站。需要审计自己的统计站时再手动运行。
   workflow_dispatch:
-  push:
-    branches: [master, main]
-    paths:
-      - '.github/workflows/privacy-audit.yml'
-      - 'scripts/audit-online-bundle.mjs'
-      - 'infra/**'
 
 permissions:
   contents: read

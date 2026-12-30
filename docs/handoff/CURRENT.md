@@ -9,6 +9,7 @@
 - **备份恢复修复与分页链路统一**：合入 `8361a6b8`，在公开版 `context/OSContext.tsx` 移除重复的 `assets` 语音附件遍历（`openLegacyBackup` 的 `onFieldReadFor: 'assets'` 钩子已覆盖旧 `data.json`、分片校验与实际读取）。同时补齐上游 v3.25 `utils/backupFormat.ts`、`utils/userSpaceBackup.ts` 及 13 份配套助手的分片分页读取链路，保留公开版自有表兼容。
 - **委托 Agent → 只读委托（芝麻的个人二改功能）**：依据 2026-12-30 确认的公开边界批准单独迁入只读委托流程（角色拟定、可选方向、内置/自定义模板、审阅复制、结果 JSON 预览确认、原角色理解、外部观察卡及任务/模板备份）。备份仅收录 `local-agent:templates` 与 `local-agent:task:*`，导入前后清理 `local-agent:epoch`。严格排除私有「角色工作区」（`CharacterWorkspacePanel`、`local-agent:workspace:*`、完整记忆启动包、个人经历回填、私用 Meta 接线与本机路径/私人模板）。
 - **其他已批准二改与稳定性修复**：补迁辩论赛「再选 8 人」、附注气泡、笔友会旁批删除、时间胶囊、人生重映、番外与 HTML 卡片、API 轮询与 OpenAI 官方适配、表情原图补全（剥离 `localPicgoMediaPath`）及公开版适用的稳定性修复。清理合并与移植遗留的 157 处关键符号/语法残留。
+- 移除本次同步带入的 APNs relay / companion test 自动部署工作流；统计审计仍只手动，避免公开版推送触发其他服务。公开根路径构建可由现有 Build 工作流手动生成临时静态产物，Netlify 只发布该产物。
 - **发布范围**：仅推送公开仓库 `zhimaheiye/SullyOS`（`master`）并发布 GitHub Pages 与公开 Netlify（`zhima-sullyos`，`f049daac-0cc7-4c1d-b2e6-0c9ac68fa9c0`），不操作私人站点或 Worker。验证范围限于静态 AST、定向符号 TS 检查、隐私扫描、Worker 与 Vite 生产构建及线上构建标识核对；未运行单元测试、完整 `tsc --noEmit`、浏览器交互、真实模型调用或真实备份导入测试。
 
 ## 2026-12-30 公开版 v3.26
