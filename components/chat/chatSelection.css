@@ -1,0 +1,33 @@
+/* No forward action: keep the remaining selection actions level and compact. */
+.sully-chat-selection-compact {
+    align-items: center;
+    justify-content: center;
+}
+.sully-chat-selection-compact > button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 12px;
+    box-shadow: none;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.sully-chat-selection-compact > button:only-child { flex: 0 1 180px; }
+.sully-chat-selection-compact > button > svg { width: 17px; height: 17px; flex: none; }
+.sully-chat-selection-compact > button strong { font-weight: 800; font-variant-numeric: tabular-nums; }
+.sully-chat-selection-compact > button:disabled { opacity: .4; }
+.sully-chat-selection-compact > .sully-chat-selection-favorite { background: #fef3c7; color: #78350f; }
+.sully-chat-selection-compact > .sully-chat-selection-delete { background: #fef2f2; color: #b91c1c; }
+.sully-chat-selection-compact > .sully-chat-selection-favorite:active:enabled { background: #fde68a; }
+.sully-chat-selection-compact > .sully-chat-selection-delete:active:enabled { background: #fee2e2; }
+@supports (width: 1cqw) {
+    .sully-chat-selection-compact { container-type: inline-size; }
+    .sully-chat-selection-compact > button { font-size: clamp(10px, 4cqw, 13px); }
+}

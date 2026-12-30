@@ -15,9 +15,9 @@ export function loadStoryMaskWords(): string[] {
     catch { return []; }
 }
 
-export function saveStoryMaskWords(values: string[]): void {
-    try { localStorage.setItem(SIDE_STORY_MASK_WORDS_KEY, JSON.stringify(normalizeStoryMaskWords(values))); }
-    catch { /* unavailable storage leaves this session usable */ }
+export function saveStoryMaskWords(values: string[]): boolean {
+    try { localStorage.setItem(SIDE_STORY_MASK_WORDS_KEY, JSON.stringify(normalizeStoryMaskWords(values))); return true; }
+    catch { return false; }
 }
 
 function blankWidthEm(value: string): number {

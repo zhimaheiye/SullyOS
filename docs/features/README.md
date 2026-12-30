@@ -45,7 +45,7 @@
 - [`study-knowledge.md`](./study-knowledge.md)：自习室中的 Markdown 单知识卡、可编辑 DAG 与 AI 整理预览。
 - [`life-replay.md`](./life-replay.md)：人生重映，把过去事件整理成可编辑预设，与角色共同进入并改变模拟走向。
 - [`character-card-workbench.md`](./character-card-workbench.md)：角色卡创作工坊、单题作答预览与显式采纳。
-- [居委会](./community-committee.md)记录围桌调解、换位试说、假设、议事回看和散会写回。桌面入口继续隐藏，沿用原有存档。
+- [居委会](./community-committee.md)记录围桌调解、换位试说、假设、议事回看和散会写回。桌面入口已恢复，沿用原有存档。
 - [`task-workshop.md`](./task-workshop.md)：任务工坊，多位角色轮流查看共享任务空间并留下有限建议；用户确认后才带到聊天或工具流程。
 - [`time-capsule.md`](./time-capsule.md)：时间胶囊，用户与角色把内容封存到一年以内的未来；角色可被主动邀请或按前台来访顺序自己留下胶囊。
 - [`my-schedule.md`](./my-schedule.md)：我的日程，用自然语言形成用户现实时间轴；随笔保持原文，并自动把新日程卡同步给控制中心所选角色。

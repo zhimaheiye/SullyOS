@@ -143,7 +143,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.HeartSync, name: '心心相印', icon: 'HeartSync', color: 'rose' },
   { id: AppID.Debate, name: '辩论赛', icon: 'Debate', color: 'amber' },
   { id: AppID.LifeReplay, name: '人生重映', icon: 'LifeReplay', color: 'indigo' },
-  // { id: AppID.CommunityCommittee, name: '居委会', icon: 'CommunityCommittee', color: 'emerald' }, // Hidden temporarily, pending update
+  { id: AppID.CommunityCommittee, name: '居委会', icon: 'CommunityCommittee', color: 'emerald' },
   { id: AppID.TaskWorkshop, name: '任务工坊', icon: 'TaskWorkshop', color: 'emerald' },
   { id: AppID.ReadingRoom, name: '阅读室', icon: 'ReadingRoom', color: 'emerald' },
   // 愿望寄存处和回神小站仍在开发，暂时隐藏公开版桌面入口。

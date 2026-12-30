@@ -70,7 +70,8 @@ const SideStoryModal: React.FC<Props> = ({ char, group, user, api, isCurrentChar
     const copyFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const copyRequestId = useRef(0);
 
-    const changeMaskWords = (next: string[]) => { setMaskWords(next); saveStoryMaskWords(next); };
+    const [maskSaveFailed, setMaskSaveFailed] = useState(false);
+    const changeMaskWords = (next: string[]) => { setMaskWords(next); setMaskSaveFailed(!saveStoryMaskWords(next)); };
     const addMaskWord = () => {
         if (!newMaskWord.trim()) return;
         if (!maskWords.includes(newMaskWord)) changeMaskWords([...maskWords, newMaskWord]);
@@ -176,6 +177,7 @@ const SideStoryModal: React.FC<Props> = ({ char, group, user, api, isCurrentChar
         }, 2500);
     };
 
+    const copyButton = <button type="button" onClick={() => void copyFullText()} className={`rounded-xl border px-3 py-2 text-sm ${copied ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>{copied ? '复制成功' : '复制全文'}</button>;
     const reading = maskOn && screenshotView && !!text && maskWords.length > 0;
     const activeWords = maskOn ? maskWords : [];
     return <Modal isOpen title={<MaskedText text={`${group?.group.name || char!.name} · 番外创作`} words={activeWords} />} onClose={close} footer={<button type="button" onClick={close} className="w-full rounded-2xl bg-slate-100 px-4 py-3 font-bold text-slate-600">丢弃并关闭</button>}>
@@ -195,7 +197,8 @@ const SideStoryModal: React.FC<Props> = ({ char, group, user, api, isCurrentChar
                     <button type="button" onClick={addMaskWord} disabled={!newMaskWord.trim()} className="shrink-0 rounded-lg bg-fuchsia-100 px-3 py-2 font-bold text-fuchsia-700 disabled:opacity-50">添加</button>
                 </div>
                 {!!maskWords.length && <div className="mt-2 max-h-28 overflow-y-auto space-y-1">{maskWords.map(word => <div key={word} className="flex items-center justify-between gap-2"><span className="min-w-0 break-all">{word}</span><button type="button" aria-label={`删除打码词 ${word}`} onClick={() => changeMaskWords(maskWords.filter(item => item !== word))} className="shrink-0 text-slate-500">删除</button></div>)}</div>}
-                {!!maskWords.length && <button type="button" onClick={() => changeMaskWords([])} className="mt-2 text-rose-600">清空词表</button>}
+                {maskSaveFailed && <p role="alert">词表未保存。<button type="button" onClick={() => changeMaskWords(maskWords)}>重试保存</button></p>}
+                {!!maskWords.length && <button type="button" onClick={() => { if (window.confirm('确定删除全部打码词？')) changeMaskWords([]); }} className="mt-2 text-rose-600">清空词表</button>}
             </details>
             </>}
             {!!maskWords.length && !!text && <div className="flex flex-wrap gap-2">
@@ -208,12 +211,13 @@ const SideStoryModal: React.FC<Props> = ({ char, group, user, api, isCurrentChar
                     <button type="button" disabled={!request.trim()} onClick={() => void generate('replace')} className="rounded-xl bg-fuchsia-100 px-3 py-2 text-sm font-bold text-fuchsia-700 disabled:opacity-50">{text ? '重新生成（替换）' : '生成番外'}</button>
                     {text && <button type="button" onClick={() => void generate('continue')} className="rounded-xl bg-fuchsia-100 px-3 py-2 text-sm font-bold text-fuchsia-700">继续写</button>}
                 </>}
-                {text && <button type="button" onClick={() => void copyFullText()} className={`rounded-xl border px-3 py-2 text-sm ${copied ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200'}`}>{copied ? '复制成功' : '复制全文'}</button>}
+                {text && copyButton}
             </div>
             {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-600">{error}</p>}
             {text && <section aria-label="番外正文" className="rounded-2xl border border-slate-200 bg-white p-4">
                 <p className="mb-3 text-xs text-slate-500">当前正文 {countSideStoryCharacters(text).toLocaleString()} 字{incomplete ? ' · 本轮未完成' : ''}。篇幅以实际字数为准，不足时可手动继续写。</p>
                 <StoryText text={text} words={activeWords} streaming={busy} />
+                <div className="mt-4 flex justify-end select-none">{copyButton}</div>
             </section>}
         </div>
     </Modal>;

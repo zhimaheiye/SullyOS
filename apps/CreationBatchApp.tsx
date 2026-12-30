@@ -27,7 +27,7 @@ const label: Record<Status, string> = { waiting: '等待', working: '生成中',
 const button = 'rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40 dark:border-slate-600';
 const primary = 'rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40';
 const field = 'rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800';
-const identity = (char: CharacterProfile) => JSON.stringify([char.id, char.name, char.systemPrompt]);
+const identity = (char: CharacterProfile) => JSON.stringify([char.id, char.name, char.systemPrompt, char.worldview]);
 const resumable = (item: Item) => item.status === 'waiting' || item.status === 'interrupted';
 const stopped = () => new DOMException('创作已中断', 'AbortError');
 
@@ -78,8 +78,9 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
     const resultHeading = useRef<HTMLParagraphElement>(null);
     const runner = useRef<AbortController | null>(null);
     const mounted = useRef(false);
-    const environment = useRef({ activeApp, apiConfig, userProfile, sysOperation });
-    environment.current = { activeApp, apiConfig, userProfile, sysOperation };
+    const environment = useRef({ activeApp, apiConfig, userProfile, sysOperation, characters });
+    environment.current = { activeApp, apiConfig, userProfile, sysOperation, characters };
+    const eligible = (row: Item) => environment.current.characters.some(char => char.id === row.id && identity(char) === row.identity);
     const replace = (next: Batch | null) => {
         batchRef.current = next;
         setBatch(next && { ...next, items: [...next.items] });
@@ -88,13 +89,13 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
         planRef.current = next;
         setPlan(next);
     };
-    const clear = () => {
+    const clear = (keepInputs = false) => {
         setMaskEditorOpen(false);
         maskEditor.reset();
         runner.current?.abort();
         replace(null);
-        setInstruction('');
-        setSelection([]);
+        if (!keepInputs) { setInstruction(''); setSelection([]); }
+        setNotice('');
         replacePlan(null);
         setRound(null);
         setDetail('');
@@ -131,11 +132,15 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
         const retry = action.kind === 'retry' || action.kind === 'relay-retry';
         if (action.kind === 'relay-retry' ? planRef.current !== action.plan : !!planRef.current) return;
         const ids = current.items.filter(row => {
+            if (retry && !eligible(row)) return false;
             if (action.kind === 'relay-retry') return row.status === 'failed' && action.plan.ids.includes(row.id);
             if (action.kind === 'retry') return row.status === 'failed' && (!action.id || row.id === action.id);
             return resumable(row);
         }).map(row => row.id);
-        if (!ids.length) return;
+        if (!ids.length) {
+            if (retry) { replacePlan(null); setNotice('本轮角色已移除或正式卡已变化，请新建批次。'); }
+            return;
+        }
         const controller = new AbortController();
         runner.current = controller;
         setRunning(true);
@@ -172,7 +177,7 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
                     if (!item || item.status === 'done' || item.status === 'working') { consumed++; continue; }
                     const char = await DB.getCharacter(id);
                     check();
-                    if (!char || identity(char) !== item.identity) {
+                    if (!char || !eligible(item) || identity(char) !== item.identity) {
                         update(id, { status: 'failed', error: '角色已删除或身份已改变' });
                         consumed++;
                         continue;
@@ -198,7 +203,7 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
                                 check();
                                 const live = await DB.getCharacter(id);
                                 check();
-                                if (!live || identity(live) !== item.identity
+                                if (!live || !eligible(item) || identity(live) !== item.identity
                                     || JSON.stringify(resolveDialogueApi(api, live)) !== JSON.stringify(resolveDialogueApi(api, char))) {
                                     throw new Error('角色或角色 API 已改变，未发送请求');
                                 }
@@ -211,6 +216,7 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
                         if (html) {
                             const card = await generateCardDraft(request);
                             check();
+                            if (!eligible(item)) throw Error('角色已移除或正式卡已变化');
                             update(id, { status: 'done', card });
                         } else {
                             const result = await generateSideStory({ ...request, onText: text => {
@@ -219,6 +225,7 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
                                 update(id, { story: text });
                             } });
                             check();
+                            if (!eligible(item)) throw Error('角色已移除或正式卡已变化');
                             update(id, { status: result.complete ? 'done' : 'failed', story: result.text, error: result.complete ? undefined : '正文未完成，可重试' });
                         }
                         settleApiDiagnostic(diagnosticResult, current.items.find(row => row.id === id)?.status === 'done' ? 'success' : 'failure', '批次结果已更新');
@@ -266,7 +273,7 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
     const visible = batch?.items.filter(row => !round || round.ids.has(row.id)) ?? [];
     const item = visible.find(row => row.id === detail);
     const working = visible.findIndex(row => row.status === 'working');
-    const failedCount = batch?.items.filter(row => row.status === 'failed').length ?? 0;
+    const failedCount = batch?.items.filter(row => row.status === 'failed' && eligible(row)).length ?? 0;
     const hasUnfinished = batch?.items.some(resumable);
     const roundLabel = round ? round.kind === 'retry' ? '本轮重试 · ' : '本轮继续 · ' : '';
     return <div className="flex h-full min-h-0 flex-col bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100">
@@ -339,7 +346,7 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
                                 {failedCount > 0 && <button type="button" data-manual-relay-action className={button} onClick={() => void run(batchRef.current, { kind: 'retry' })}>重试全部失败（{failedCount}）</button>}
                             </>}
                             <button type="button" className={button} onClick={() => setConfirmNew(value => !value)}>新建批次</button>
-                            {confirmNew && <button type="button" className={button} onClick={clear}>丢弃本批并新建</button>}
+                            {confirmNew && <button type="button" className={button} onClick={() => clear(true)}>丢弃本批结果，保留要求和已选角色</button>}
                         </>}
                     </div>
                 </section>}
@@ -351,7 +358,9 @@ export default function CreationBatchApp({ kind, scrollTopRef }: { kind: 'story'
                             setMasked(!showMasked);
                         }}>{showMasked ? '关闭打码' : '截图打码'}</button>}
                         {(item.card || item.story) && <button type="button" className={button} onClick={() => void copyTextToClipboard(item.card?.html || item.story || '').then(ok => addToast(ok ? '已复制' : '复制失败', ok ? 'success' : 'error'))}>{html ? '复制源码' : '复制原文'}</button>}
-                        {!running && !plan && item.status === 'failed' && <button type="button" data-manual-relay-action className={button} onClick={() => void run(batchRef.current, { kind: 'retry', id: item.id })}>单独重试</button>}
+                        {!running && !plan && item.status === 'failed' && (eligible(item)
+                            ? <button type="button" data-manual-relay-action className={button} onClick={() => void run(batchRef.current, { kind: 'retry', id: item.id })}>单独重试</button>
+                            : <span>角色已移除或正式卡已变化，请新建批次。</span>)}
                     </div>
                     {item.error && <p className="mb-2 break-words text-sm text-amber-700 dark:text-amber-300">{item.error}</p>}
                     {item.card && <div className="flex justify-center"><HtmlCard html={item.card.html} /></div>}

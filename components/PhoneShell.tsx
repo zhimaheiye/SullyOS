@@ -69,6 +69,7 @@ const CharCreatorDevApp = lazyApp(() => import('../apps/CharCreatorDevApp'));
 const SpecialMomentsApp = lazyApp(() => import('./ValentineEvent').then(m => ({ default: m.SpecialMomentsApp })));
 const HeartSyncApp = lazyApp(() => import('../apps/HeartSyncApp'));
 const DebateApp = lazyApp(() => import('../apps/DebateApp'));
+const CommunityCommitteeApp = lazyApp(() => import('../apps/CommunityCommitteeApp'));
 const LifeReplayApp = lazyApp(() => import('../apps/LifeReplayApp'));
 const HealingApp = lazyApp(() => import('../apps/HealingApp'));
 const TaskWorkshopApp = lazyApp(() => import('../apps/TaskWorkshopApp'));
@@ -96,7 +97,7 @@ const APP_IDLE_PRELOAD_ORDER: PreloadableLazy[] = [
   StudyApp, GameApp, BoardGameApp, MurderMysteryApp, NovelApp, BankApp, WorldbookApp, MemoryPalaceApp,
   VRWorldApp, WorldHomeApp, LifeSimApp, SongwritingApp, GuidebookApp, FAQApp, HotNewsApp,
   XhsStockApp, XhsFreeRoamApp, VoiceDesignerApp, ThemeMaker,
-  SpecialMomentsApp, HeartSyncApp, DebateApp, LifeReplayApp, HealingApp, OneChangeApp, TaskWorkshopApp, TimeCapsuleApp, MyScheduleApp, MetaExperienceApp,
+  SpecialMomentsApp, HeartSyncApp, DebateApp, CommunityCommitteeApp, LifeReplayApp, HealingApp, OneChangeApp, TaskWorkshopApp, TimeCapsuleApp, MyScheduleApp, MetaExperienceApp,
   PersonalSpaceApp,
 ];
 
@@ -124,6 +125,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.WorldHome]: WorldHomeApp,
   [AppID.HeartSync]: HeartSyncApp,
   [AppID.Debate]: DebateApp,
+  [AppID.CommunityCommittee]: CommunityCommitteeApp,
   [AppID.LifeReplay]: LifeReplayApp,
   [AppID.Healing]: HealingApp,
   [AppID.TaskWorkshop]: TaskWorkshopApp,
@@ -1098,6 +1100,7 @@ const PhoneShell: React.FC = () => {
       case AppID.SpecialMoments: return <SpecialMomentsApp />;
       case AppID.HeartSync: return <HeartSyncApp />;
       case AppID.Debate: return <DebateApp />;
+      case AppID.CommunityCommittee: return <CommunityCommitteeApp />;
       case AppID.LifeReplay: return <LifeReplayApp />;
       case AppID.Healing: return <HealingApp />;
       case AppID.TaskWorkshop: return <TaskWorkshopApp />;

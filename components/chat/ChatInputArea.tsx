@@ -1,3 +1,4 @@
+import './chatSelection.css';
 import EmojiExportDialog from './EmojiExportDialog';
 import ChatCamera from './ChatCamera';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
@@ -749,10 +750,10 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             )}
         <div ref={inputBarRef} className={`sully-chat-inputbar ${shellClass} ${!isDiscordStyle && !isPixelStyle ? 'text-slate-800' : ''} pb-safe shrink-0 z-40 relative`}>
             {selectionMode ? (
-                <div className={`p-3 flex gap-2 ${isPixelStyle ? 'bg-[#f3e7d6]' : isDiscordStyle ? (reducedBlur ? 'bg-slate-900/95' : 'bg-slate-900/60 backdrop-blur-md') : (reducedBlur ? 'bg-white/95' : 'bg-white/50 backdrop-blur-md')}`}>
+                <div className={`p-3 flex gap-2 ${!onForwardSelected ? 'sully-chat-selection-compact' : ''} ${isPixelStyle ? 'bg-[#f3e7d6]' : isDiscordStyle ? (reducedBlur ? 'bg-slate-900/95' : 'bg-slate-900/60 backdrop-blur-md') : (reducedBlur ? 'bg-white/95' : 'bg-white/50 backdrop-blur-md')}`}>
                     {onFavoriteSelected && <button type="button" onClick={onFavoriteSelected} disabled={!favoriteSelectedCount}
-                        className="flex-1 min-w-0 py-3 text-xs font-bold rounded-xl bg-amber-100 text-amber-900 disabled:opacity-40 flex flex-col items-center justify-center gap-1">
-                        <Star size={18} weight="bold" />合并收藏 ({favoriteSelectedCount})
+                        className={onForwardSelected ? 'flex-1 min-w-0 py-3 text-xs font-bold rounded-xl bg-amber-100 text-amber-900 disabled:opacity-40 flex flex-col items-center justify-center gap-1' : 'sully-chat-selection-favorite'}>
+                        <Star size={18} weight="bold" />{onForwardSelected ? <>合并收藏 ({favoriteSelectedCount})</> : <span>合并收藏 <strong>({favoriteSelectedCount})</strong></span>}
                     </button>}
                     {onForwardSelected && (
                         <button
@@ -766,10 +767,10 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                     )}
                     <button
                         onClick={() => { onDeleteSelected(); trackEvent('批量删除选中的消息'); }}
-                        className={`${onForwardSelected ? 'flex-1' : 'w-full'} py-3 bg-red-500 text-white font-bold rounded-xl shadow-lg active:scale-95 transition-transform flex items-center justify-center gap-2`}
+                        className={onForwardSelected ? 'flex-1 py-3 bg-red-500 text-white font-bold rounded-xl shadow-lg active:scale-95 transition-transform flex items-center justify-center gap-2' : 'sully-chat-selection-delete'}
                     >
                         <Trash className="w-5 h-5" weight="bold" />
-                        删除 ({selectedCount})
+                        {onForwardSelected ? <>删除 ({selectedCount})</> : <span>删除 <strong>({selectedCount})</strong></span>}
                     </button>
                 </div>
             ) : (

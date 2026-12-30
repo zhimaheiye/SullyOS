@@ -45,14 +45,18 @@ export async function importGoodsImage(input: Blob | string): Promise<string> {
   } finally { URL.revokeObjectURL(objectUrl); }
 }
 
-export async function sendGoodsImage(characterId: string, image: Blob): Promise<void> {
+export async function sendGoodsImage(characterId: string, image: Blob, work?: { id: string; updatedAt: number }): Promise<void> {
   if (!image.size || !image.type.startsWith('image/')) throw Error('请先生成成品图');
   const { token } = await putImageBlobDeduped(image);
   await DB.saveMessageOnce('goods-image:' + crypto.randomUUID(), {
     charId: characterId, role: 'user', type: 'image', content: token,
   }, undefined, {
-    stores: ['characters'],
+    stores: work ? ['characters', 'goods_works'] : ['characters'],
     async check(tx) {
+      if (work) {
+        const current = await idbRequest(tx.objectStore('goods_works').get(work.id));
+        if (current?.kind !== 'goods_work' || current.updatedAt !== work.updatedAt) throw Error('作品已变化，请重新打开作品集');
+      }
       if (!await idbRequest(tx.objectStore('characters').getKey(characterId))) throw Error('接收角色已不存在');
     },
   });

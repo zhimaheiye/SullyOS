@@ -49,7 +49,7 @@ function VoicePreview({ children, trigger, onRead }: { children: ReactNode; trig
 }
 
 export default function Visit({space,roomId,onClose,onEdit,onBox}:Props) {
-    const {characters,apiConfig,userProfile,activeApp} = useOS();
+    const {characters,apiConfig,userProfile,activeApp,addToast} = useOS();
     const active = activeApp===AppID.PERSONAL_SPACE;
     const available = space.rooms.filter(r=>canSeeRoom(space,r,SELF));
     const [targetRoom,setTargetRoom] = useState(roomId);
@@ -294,7 +294,7 @@ export default function Visit({space,roomId,onClose,onEdit,onBox}:Props) {
             return;
         }
         if(settled!=='door' && id==='door') {
-            void mark('leave').catch(()=>setFeedback('这次来访没有保存。'));
+            void mark('leave').catch(()=>addToast('已离开，但这次离开记录未保存。','error'));
             setSince(Date.now());
         }
         setSettled(id);
@@ -314,7 +314,7 @@ export default function Visit({space,roomId,onClose,onEdit,onBox}:Props) {
             if(next==='close') onClose();
             else if(!locked) {setTargetRoom(next.roomId);setFocus('door');setSince(Date.now());}
         } else if(next==='close' && exitObstructed.current) {
-            void mark('leave').catch(()=>{});
+            void mark('leave').catch(()=>addToast('已离开，但这次离开记录未保存。','error'));
             onClose();
         } else {afterExit.current=next;select('door');}
     }

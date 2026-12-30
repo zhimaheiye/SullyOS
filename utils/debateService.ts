@@ -30,12 +30,13 @@ async function callApi(input: {
   const data = await safeFetchJson(endpoint(apiConfig), {
     method: 'POST',
     signal: input.signal,
+    __sullyApiType: apiConfig.apiType,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey || 'sk-none'}` },
     body: JSON.stringify({
       model: apiConfig.model,
       messages,
       temperature: temperature ?? apiConfig.temperature ?? 0.75,
-      max_tokens: 8000,
+      max_tokens: typeof apiConfig.maxTokens === 'number' && apiConfig.maxTokens > 0 ? Math.round(apiConfig.maxTokens) : 8000,
       stream: false,
     }),
   }, 2, 0, { appName, charId: char?.id, charName: char?.name, purpose,
@@ -182,7 +183,8 @@ export async function persistDebateShare(input: {
     content: summary,
     metadata: { scoreCard, source: 'debate', debateSessionId: session.id },
   });
-  const date = new Date(session.report?.generatedAt || Date.now()).toISOString().slice(0, 10);
+  const day = new Date(Math.min(session.report?.generatedAt || Date.now(), Date.now()));
+  const date = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
   const memoryId = `mem-debate-${session.id}-${char.id}`;
   const memories: MemoryFragment[] = [
     ...(char.memories || []).filter(item => item.id !== memoryId),

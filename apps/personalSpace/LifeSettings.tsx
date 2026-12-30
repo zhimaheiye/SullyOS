@@ -31,6 +31,7 @@ const modes = { off: '关闭', individual: '按人定时', random: '随机一人
 export function LifeSettings({ space, onClose, roomId, outside = false }: { space: Space; onClose: () => void; roomId?:string; outside?:boolean }) {
   const { characters: installedCharacters, userProfile, apiConfig } = useOS();
   const characters = installedCharacters.filter(isPersonalSpaceCharacter);
+  const [baseline] = useState(() => ({ access: space.access, life: space.life }));
   const [settings, setSettings] = useState(() => space.life ?? DEFAULT_SPACE_LIFE);
   const [access, setAccess] = useState(() => space.access);
   const [manual, setManual] = useState('');
@@ -51,11 +52,14 @@ export function LifeSettings({ space, onClose, roomId, outside = false }: { spac
   const members = [{ id: SELF, name: userProfile.name || '我' }, ...characters.map(char => ({ id: char.id, name: personalSpaceCharacterLabel(char.id, char.name) }))];
   const setLife = (change: Partial<SpaceLife>) => setSettings(current => ({ ...current, ...change }));
   const save = async () => {
+    if (job.current) return;
+    const controller = new AbortController();
+    job.current = controller;
     setBusy(true);
     setError('');
-    try { await savePersonalSpaceLife(space.id, settings, access, space.revision); onClose(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '无法保存来往设置'); }
-    finally { setBusy(false); }
+    try { await savePersonalSpaceLife(space.id, settings, access, baseline, controller.signal); if (!controller.signal.aborted) onClose(); }
+    catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '无法保存来往设置'); }
+    finally { if (job.current === controller) { job.current = undefined; setBusy(false); } }
   };
   const act = async () => {
     const charId = (liveChoices.find(char => char.id === manual) ?? liveChoices[0])?.id;
@@ -93,7 +97,7 @@ export function LifeSettings({ space, onClose, roomId, outside = false }: { spac
     }
   };
   return <section className="ps-life-settings" aria-label="空间来往">
-    <header><div><Users size={21} weight="duotone" /><h2>空间来往</h2></div><button type="button" onClick={onClose} aria-label="关闭来往设置"><X size={18} /></button></header>
+    <header><div><Users size={21} weight="duotone" /><h2>空间来往</h2></div><button type="button" disabled={busy} onClick={onClose} aria-label="关闭来往设置"><X size={18} /></button></header>
     <div className="ps-life-body">
       <div className="ps-life-members">{members.map(member => <label key={member.id}><span>{member.id === SELF ? `${member.name}（我）` : member.name}</span>
         {member.id === space.ownerId ? <small>空间主人</small> : <select disabled={busy} value={access[member.id] ?? (member.id === SELF ? 'deny' : '')} onChange={event => {
@@ -141,7 +145,7 @@ export function LifeSettings({ space, onClose, roomId, outside = false }: { spac
       {message && <p role="status" className="ps-life-subtle">{message}</p>}
       {error && <p role="alert" className="ps-life-error">{error}</p>}
     </div>
-    <footer><button type="button" onClick={onClose}>关闭</button><button className="ps-life-primary" type="button" disabled={busy} onClick={() => void save()}>保存设置</button></footer>
+    <footer><button type="button" disabled={busy} onClick={onClose}>关闭</button><button className="ps-life-primary" type="button" disabled={busy} onClick={() => void save()}>保存设置</button></footer>
   </section>;
 }
 

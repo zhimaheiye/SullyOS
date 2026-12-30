@@ -1,4 +1,4 @@
-import type { SpaceLife } from './model';
+import type { SpaceLife, Space } from './model';
 import { canEnter } from './model';
 import { mutateSpaces } from './store';
 
@@ -13,12 +13,17 @@ export function validActivityMinutes(value: number) {
   return Number.isInteger(value) && value >= 1 && value <= 1440;
 }
 
-export async function savePersonalSpaceLife(spaceId: string, draft: SpaceLife, access: import('./model').Space['access'], revision: number) {
+function lifeSettingsVersion(space: Pick<Space, 'access' | 'life'>) {
+  const life = space.life ?? DEFAULT_SPACE_LIFE;
+  return JSON.stringify([Object.entries(space.access).sort(), life.mode, life.minMinutes, life.maxMinutes, Object.entries(life.intervals).sort()]);
+}
+
+export async function savePersonalSpaceLife(spaceId: string, draft: SpaceLife, access: Space['access'], baseline: Pick<Space, 'access' | 'life'>, signal?: AbortSignal) {
   if (!validActivityMinutes(draft.minMinutes) || !validActivityMinutes(draft.maxMinutes) || draft.minMinutes > draft.maxMinutes ||
       Object.values(draft.intervals).some(value => !validActivityMinutes(value))) throw new Error('间隔应为 1 至 1440 分钟，最长须不少于最短');
   await mutateSpaces((spaces, { characters }) => {
     const space = spaces.find(space => space.id === spaceId && !space.archived);
-    if (!space || space.revision !== revision) throw new Error('空间已有新变化，请重新打开设置');
+    if (!space || lifeSettingsVersion(space) !== lifeSettingsVersion(baseline)) throw new Error('来往设置已有新变化，请重新打开设置');
     const mapped = Object.fromEntries(Object.entries(access).filter(([id]) => id === '@me' || characters.some(char => char.id === id)));
     const effective = { ...space, access: mapped };
     const intervals = Object.fromEntries(Object.entries(draft.intervals).filter(([id]) =>
@@ -35,7 +40,7 @@ export async function savePersonalSpaceLife(spaceId: string, draft: SpaceLife, a
       }
     }
     return { put: [{ ...effective, life }], value: undefined };
-  });
+  }, signal);
 }
 
 export async function claimPersonalSpaceActivity(signal: AbortSignal) {

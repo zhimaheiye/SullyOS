@@ -62,7 +62,7 @@ const DesktopClock = React.memo(() => {
         const weekdayTitle = dayName.charAt(0) + dayName.slice(1).toLowerCase();
         const monthTitle = monthName.charAt(0) + monthName.slice(1).toLowerCase();
         return (
-            <div className="row-span-2 min-h-0 flex flex-col justify-center text-center animate-fade-in select-none">
+            <div className="mt-7 mb-5 text-center animate-fade-in select-none">
                 <div className="text-[13px] font-extrabold tracking-wide" style={{ color: '#8a7a5c' }}>
                     🍃 {greeting}, Resident
                 </div>
@@ -77,7 +77,7 @@ const DesktopClock = React.memo(() => {
     }
 
     return (
-        <div className="row-span-2 min-h-0 flex flex-col justify-center relative animate-fade-in" style={{ color: contentColor }}>
+        <div className="flex flex-col mb-5 mt-5 relative animate-fade-in" style={{ color: contentColor }}>
             {/* 顶部装饰 — 状态胶囊 + 细线 */}
             <div className="flex items-center gap-2 mb-3 opacity-90">
                 <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
@@ -148,8 +148,8 @@ const CharacterWidget = React.memo(({
     // 动森：村民头像 + AC 对话气泡（显示最近消息，点开聊天）
     if (acnh) {
         return (
-            <div className="flex items-center animate-fade-in" onClick={onClick}>
-                <div className="w-full flex items-end gap-2.5 cursor-pointer active:scale-[0.98] transition-transform">
+            <div className="mb-4 animate-fade-in" onClick={onClick}>
+                <div className="flex items-end gap-2.5 cursor-pointer active:scale-[0.98] transition-transform">
                     {/* 村民头像（圆角方块 + 白边） */}
                     <div className="relative w-[60px] h-[60px] shrink-0 rounded-[26%] overflow-hidden bg-[#e8e2d6]"
                         style={{ border: '3px solid #ffffff', boxShadow: '0 4px 10px -2px rgba(61,52,40,0.28)' }}>
@@ -182,9 +182,9 @@ const CharacterWidget = React.memo(({
     }
 
     return (
-        <div className="flex items-center min-h-0 group animate-fade-in">
+        <div className="mb-3 group animate-fade-in">
              <div
-                className="relative h-full max-h-24 w-full overflow-hidden rounded-3xl cursor-pointer transition-transform duration-300 active:scale-[0.98]"
+                className="relative h-24 w-full overflow-hidden rounded-3xl cursor-pointer transition-transform duration-300 active:scale-[0.98]"
                 onClick={onClick}
                 style={paper ? {
                     background: 'rgba(224,221,215,0.40)',
@@ -216,7 +216,7 @@ const CharacterWidget = React.memo(({
 
                  <div className="relative flex items-center p-3 gap-3 h-full">
                      {/* 头像 */}
-                     <div className={`h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
+                     <div className={`w-[68px] h-[68px] shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
                          style={{
                              border: paper ? '1px solid rgba(91,72,51,0.14)' : acnh ? '2px solid #e8e2d6' : '1.5px solid rgba(255,255,255,0.25)',
                              boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : acnh ? '0 4px 12px -4px rgba(61,52,40,0.25)' : '0 4px 14px rgba(0,0,0,0.25)',
@@ -1076,43 +1076,6 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           padding-left: max(1.5rem, env(safe-area-inset-left));
           padding-right: max(1.5rem, env(safe-area-inset-right));
         }
-        .launcher-page.launcher-app-page {
-          padding-bottom: 1.5rem;
-          --launcher-column-gap: .75rem;
-          --launcher-row-gap: .375rem;
-        }
-        @media (orientation: portrait) {
-          .launcher-page.launcher-app-page {
-            padding-left: max(1rem, env(safe-area-inset-left));
-            padding-right: max(1rem, env(safe-area-inset-right));
-          }
-        }
-        @supports (height: 1cqh) {
-          .launcher-grid-scroll {
-            container-type: size;
-            --launcher-row: max(5.25rem, (min(100cqh, max(90cqh, 150cqw + 4rem)) - 5 * var(--launcher-row-gap)) / 6);
-          }
-        }
-        .launcher-home-grid {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          grid-template-rows: repeat(6, var(--launcher-row, 6rem));
-          row-gap: var(--launcher-row-gap);
-          margin-block: auto;
-        }
-        .launcher-app-page .launcher-icon-grid {
-          column-gap: var(--launcher-column-gap);
-          row-gap: var(--launcher-row-gap);
-          grid-auto-rows: var(--launcher-row, minmax(4.875rem, 1fr));
-          align-items: start;
-        }
-        .launcher-pinwheel-content { flex: 1 1 0%; min-height: 0; justify-content: center; }
-        @media (max-height: 500px), (orientation: landscape) {
-          .launcher-grid-scroll { --launcher-row: 6rem; }
-        }
-        @media (orientation: landscape) {
-          .launcher-page.launcher-app-page { --launcher-column-gap: 1rem; --launcher-row-gap: .5rem; }
-        }
         @media (orientation: landscape) and (max-height: 500px) and (min-width: 420px) {
           .sully-launcher-dots {
             left: calc(50% + 10.5rem); right: max(1.5rem, env(safe-area-inset-right));
@@ -1191,7 +1154,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
         onClickCapture={handleClickCapture}
-        className="launcher-pages flex-1 flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-grab active:cursor-grabbing"
+        className="launcher-pages flex-1 min-h-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar cursor-grab active:cursor-grabbing"
         style={{
             scrollBehavior: 'smooth',
             overscrollBehaviorX: 'contain',
@@ -1207,15 +1170,14 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           {appPages.map((pageApps, idx) => (
               <div
                 key={idx}
-                className="launcher-page launcher-app-page w-full flex-shrink-0 snap-center snap-always flex flex-col h-full"
+                className="launcher-page w-full flex-shrink-0 snap-center snap-always flex flex-col px-6 pt-12 pb-8 h-full"
                 style={{ contentVisibility: 'auto', contain: 'layout paint', transform: 'translateZ(0)' }}
               >
                   {idx === 0 ? (
                       // Page 1 (original): Clock + Chat + 4x2 App Grid
-                      <div className="relative min-h-0 flex-1 flex flex-col">
+                      <div className="relative flex flex-col flex-1 min-h-0">
                         {renderAppSearch(idx)}
-                        <div data-launcher-grid-scroll className="launcher-grid-scroll min-h-0 flex-1 overflow-y-auto no-scrollbar pt-3 pb-2 flex flex-col">
-                         <div className="launcher-home-grid shrink-0">
+                        <div data-launcher-grid-scroll className="min-h-0 flex-1 overflow-y-auto no-scrollbar pt-3 pb-2 flex flex-col">
                           <DesktopClock />
                           <CharacterWidget
                               char={widgetChar}
@@ -1225,10 +1187,10 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                               contentColor={contentColor}
                               paper={paper}
                           />
-                          <div className="row-span-2">
+                          <div className="flex-1">
                               <LauncherAppGrid items={pageApps} offset={0} {...gridProps} />
                           </div>
-                         </div>
+
                         </div>
                       </div>
                   ) : idx === 1 ? (
@@ -1282,7 +1244,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                       // Page 3+: Widget Images (idx===2 only) + Free Decorations + Apps
                       <div className="relative min-h-0 flex-1 flex flex-col" style={{ flexShrink: 1 }}>
                         {renderAppSearch(idx)}
-                        <div data-launcher-grid-scroll className="launcher-grid-scroll min-h-0 flex-1 overflow-y-auto no-scrollbar pt-4 pb-2 flex flex-col relative">
+                        <div data-launcher-grid-scroll className="min-h-0 flex-1 overflow-y-auto no-scrollbar pt-4 pb-2 flex flex-col relative">
                           {idx === 2 && (() => {
                             const raw = theme.launcherWidgets || {};
                             const w = { ...raw };
@@ -1374,11 +1336,11 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
 
       {/* Floating Dock - Updated Margin and Safe Area handling */}
       <div
-           className="mt-auto flex justify-center w-full px-4 relative z-30"
+           className="sully-dock-area mt-auto flex justify-center w-full px-4 relative z-30"
            style={{ paddingBottom: launcherBottomInset }}
       >
            <div
-             className={`rounded-[1.75rem] px-4 py-3 flex gap-3 sm:gap-6 items-center mx-auto max-w-full justify-between overflow-x-auto no-scrollbar transform-gpu ${acnh || paper ? '' : 'bg-white/30 border border-white/25 shadow-[0_8px_40px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]'}`}
+             className={`sully-dock rounded-[1.75rem] px-4 py-3 flex gap-3 sm:gap-6 items-center mx-auto max-w-full justify-between overflow-x-auto no-scrollbar transform-gpu ${acnh || paper ? '' : 'bg-white/30 border border-white/25 shadow-[0_8px_40px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]'}`}
              style={acnh ? { background: 'transparent' } : paper ? {
                background: 'rgba(224,221,215,0.42)',
                border: '1px solid rgba(91,72,51,0.07)',
@@ -1386,7 +1348,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
              } : undefined}
            >
                {dockAppsConfig.map(app => (
-                   <div key={app.id} data-launcher-item={app.id} data-launcher-kind="dock" className={`relative ${layoutEditing ? 'launcher-edit-item' : ''}`}>
+                   <div key={app.id} data-launcher-item={app.id} data-launcher-kind="dock" className={`sully-dock-item relative ${layoutEditing ? 'launcher-edit-item' : ''}`}>
                         <AppIcon app={app} onClick={() => { if (!layoutEditing) openApp(app.id); }} variant="dock" size="md" />
                         {app.id === 'chat' && totalUnread > 0 && (
                             <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[9px] flex items-center justify-center border-2 border-white/20 shadow-sm font-bold pointer-events-none animate-pop-in">

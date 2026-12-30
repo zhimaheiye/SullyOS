@@ -27,7 +27,7 @@ export const shouldUseIdleAppPreload = (
 // 与 PhoneShell 的 lazy 定义指向同一批模块；Vite 按模块 URL 去重，
 // 「按下即预取」与「空闲预取/懒加载」共用同一份 chunk，绝不重复下载。
 // 新增 App 时若忘记在此登记，仅会少一次按下预取优化，不影响功能（打开时照常懒加载）。
-// 桌面入口被注释隐藏的 App（浏览器、手账、QQ 桥、居委会）不登记，避免预取用户打不开的代码。
+// 只预取桌面可打开的应用。
 const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.Xiaoyuzhou]: () => import('../../apps/XiaoyuzhouApp'),
   [AppID.SideStoryBatch]: () => import('../../apps/CreationBatchApp'),
@@ -68,6 +68,7 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.CharCreatorDev]: () => import('../../apps/CharCreatorDevApp'),
   [AppID.HeartSync]: () => import('../../apps/HeartSyncApp'),
   [AppID.Debate]: () => import('../../apps/DebateApp'),
+  [AppID.CommunityCommittee]: () => import('../../apps/CommunityCommitteeApp'),
   [AppID.LifeReplay]: () => import('../../apps/LifeReplayApp'),
   [AppID.TaskWorkshop]: () => import('../../apps/TaskWorkshopApp'),
   [AppID.ReadingRoom]: () => import('../../apps/ReadingRoomApp'),

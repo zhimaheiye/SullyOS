@@ -87,7 +87,7 @@
 | **角色卡创作工坊** | [`docs/features/character-card-workbench.md`](./docs/features/character-card-workbench.md) | 改正式卡、问卷作答、预览采纳或工作区备份前必读 |
 | **林间聊愈室 / 聊愈** | [`docs/features/healing.md`](./docs/features/healing.md) | 改聊愈原文、跨角色共享用户记忆、抽取/召回、静态陪伴画面、疗愈手记、图片或隔离备份前必读 |
 | **只做一个改变** | [`docs/features/one-change.md`](./docs/features/one-change.md) | 改正式/冻结记录、稳定/重新稳定、增加资格、并行收缩、单任务观察、标准版本、历史补记或独立备份前必读 |
-| **居委会** | [`docs/features/community-committee.md`](./docs/features/community-committee.md) | 改围桌调解、试说与假设、议事小结、散会写回或旧档兼容前必读。公开版桌面入口继续隐藏 |
+| **居委会** | [`docs/features/community-committee.md`](./docs/features/community-committee.md) | 改围桌调解、试说与假设、议事小结、散会写回或旧档兼容前必读。公开版已恢复桌面入口 |
 | **任务工坊** | [`docs/features/task-workshop.md`](./docs/features/task-workshop.md) | 改任务盒、工具箱、多角色轮流来访、便签或聊天卡片前必读。公开版没有共享提醒控制台 |
 | **时间胶囊** | [`docs/features/time-capsule.md`](./docs/features/time-capsule.md) | 改用户/角色胶囊、一年开启边界、主动邀请、前台轮换来访、到期开启或隐私边界前必读 |
 | **我的日程** | [`docs/features/my-schedule.md`](./docs/features/my-schedule.md) | 改用户现实时间轴、自然语言时间解析、随笔原文、多角色收件控制或聊天卡同步前必读。公开版没有活动采集、睡眠同步或生活提醒 |

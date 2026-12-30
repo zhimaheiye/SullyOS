@@ -71,6 +71,7 @@ export default function CharacterCardWorkbench() {
         requestAnimationFrame(() => reopen.current?.focus());
     };
     const closeFloating = () => {
+        if (work.applying) return;
         work.dismissAnswer();
         work.stop();
         setFloating('closed');
@@ -208,6 +209,8 @@ export default function CharacterCardWorkbench() {
         </nav>}
         <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
             <div className="mx-auto grid w-full max-w-3xl gap-3">
+                {work.loadError && <div role="alert" className={panel}>{work.loadError}
+                    <button type="button" className="ml-2 underline" onClick={work.retryLoad}>重新读取工作区</button></div>}
                 {work.card.error && <div role="alert" className={panel}>{work.card.error}
                     <button type="button" className={`${button} ml-2`} onClick={() => void work.card.refresh()}>重新读取</button></div>}
                 {state?.cardDraft && tab !== 'card' && <button type="button" className={button} onClick={() => setTab('card')}>

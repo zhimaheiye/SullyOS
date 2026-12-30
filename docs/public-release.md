@@ -4,7 +4,9 @@
 
 ## 2026-12-30 公开版 v3.26
 
-在角色日程提示词和 Gemini 原生接口更新上补齐[首页搜索](features/launcher-folder.md)、常用页面字号和桌面网格，尺寸参考上游 `c738be2d7`。特别时光更新为[来我家过年](features/new-year-dumpling-courtyard.md)，保留旧版活动记录，暂不分发配乐。
+在角色日程提示词和 Gemini 原生接口更新上补齐[首页搜索](features/launcher-folder.md)，常用页面字号参考上游 `c738be2d7`，首页按内容排列。特别时光更新为[来我家过年](features/new-year-dumpling-courtyard.md)，保留旧版活动记录，暂不分发配乐。
+
+恢复[居委会](features/community-committee.md)桌面入口。同步辩论赛、番外、聊天多选、角色卡工坊、批量创作、周边工坊和个人空间的修复。回神小站和愿望寄存处仍在开发，继续隐藏。详见[个人日志](../public/changelogs/personal-2026-12-30.html)。
 
 ## 2026-12-23 公开仓库更新
 

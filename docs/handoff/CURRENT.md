@@ -4,7 +4,9 @@
 
 ## 2026-12-30 公开版 v3.26
 
-基于 `ce5744bc2` 补齐[首页搜索](../features/launcher-folder.md)和[七段除夕活动](../features/new-year-dumpling-courtyard.md)，同步上游桌面尺寸及共用页面的小字号调整。搜索复用原有最近使用记录，除夕活动沿用小院表和备份字段，无需升级数据库。本次发布目标为公开 GitHub Pages 与公开 Netlify。
+基于 `ce5744bc2` 补齐[首页搜索](../features/launcher-folder.md)和[七段除夕活动](../features/new-year-dumpling-courtyard.md)，同步共用页面的小字号调整。搜索复用原有最近使用记录，除夕活动沿用小院表和备份字段，无需升级数据库。本次发布目标为公开 GitHub Pages 与公开 Netlify。
+
+接续 `c36b0ced9` 修正时钟与角色卡间距，恢复居委会桌面入口和路由。辩论赛新增可选的名字快照与解析失败原文，沿用场次备份。聊天多选、番外与批量创作、角色卡工坊、个人空间和周边工坊更新见[玩家日志](../../public/changelogs/personal-2026-12-30.html)。今后迁移同时对照上次发布后的提交与各功能档案，分别检查入口、路由、存档和后续改动。
 
 ## 2026-12-23 公开仓库迁入与存档盘点
 

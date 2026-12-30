@@ -47,6 +47,13 @@ export default function SpaceHome({ Box }:{Box:React.ComponentType<{char:Charact
     const chatShared = useMemo(() => selected !== SELF && personalSpaceChatShared(selected), [selected, shareChange]);
     const owners = characters.filter(char=>boxes.includes(char.id));
     const box = characters.find(char=>char.id===boxId);
+    const openBox = (id:string) => {
+        if (!characters.some(char=>char.id===id)) { setError('提问箱绑定的角色已不存在或不可用。'); return; }
+        setBoxId(id);
+    };
+    useEffect(()=>{
+        if (boxId && !box) { setBoxId(''); setError('提问箱绑定的角色已不存在或不可用。'); }
+    },[boxId,box]);
     const all = useMemo(()=>spaces?.filter(space=>!space.archived).sort(sortDoors) ?? [],[spaces]);
     const archived = spaces?.filter(space=>space.archived) ?? [];
     const zones = Array.from(new Set(all.map(space=>space.zone).filter((name):name is string=>!!name)));
@@ -85,15 +92,19 @@ export default function SpaceHome({ Box }:{Box:React.ComponentType<{char:Charact
                 const id = door?.spaceId;
                 const [rows, ids] = await Promise.all([listSpaces(!!id,id,event?.type==='focus'?undefined:cache.current),listBoxOwners()]);
                 if(serial!==sequence) return;
-                const target = id ? rows.find(row=>row.id===id && !row.archived) : undefined;
+                let target = id ? rows.find(row=>row.id===id && !row.archived) : undefined;
+                if (target && door?.roomId) {
+                    const requested = target.rooms.find(room=>room.id===door.roomId);
+                    if (!requested || !canSeeRoom(target,requested,SELF) || (!canEnter(target,SELF) && target.access[SELF]!=='invite')) target=undefined;
+                }
                 cache.current=target;
                 setSpaces(rows);
                 setBoxes(ids);
                 setLoaded(target?.id ?? '');
                 if(id && !target) {
                     setDoor(undefined);
-                    setError('这扇门已收起或不存在了。');
-                } else setError('');
+                    setError('指定空间或房间已收起、移除或不可访问。');
+                } else setError(previous=>id || previous==='空间暂时无法读取，请重试。' ? '' : previous);
             } catch {
                 if(serial===sequence) setError('空间暂时无法读取，请重试。');
             }
@@ -102,7 +113,7 @@ export default function SpaceHome({ Box }:{Box:React.ComponentType<{char:Charact
         window.addEventListener(PERSONAL_SPACE_CHANGED,refresh);
         window.addEventListener('focus',refresh);
         return ()=>{sequence++;window.removeEventListener(PERSONAL_SPACE_CHANGED,refresh);window.removeEventListener('focus',refresh);};
-    },[active,door?.spaceId,retry]);
+    },[active,door?.spaceId,door?.roomId,retry]);
     useEffect(()=>{
         if (!active || !byRole || selected===SELF || door || editor || !all.length) {setLocation(undefined);return;}
         let serial = 0;
@@ -145,7 +156,7 @@ export default function SpaceHome({ Box }:{Box:React.ComponentType<{char:Charact
     };
     const archive = async (space:Space) => {
         try {
-            await changeSpace(space.id,s=>({...s,archived:!space.archived,presence:{}}));
+            await changeSpace(space.id,s=>Boolean(s.archived)===!space.archived ? s : ({...s,archived:!space.archived,presence:{}}));
         } catch {setError('未能更改门的状态。');}
     };
     const cards = (list:Space[],heading:string) => list.length>0 && <section>
@@ -172,8 +183,8 @@ export default function SpaceHome({ Box }:{Box:React.ComponentType<{char:Charact
                 setDoor({spaceId:id});
                 setRetry(n=>n+1);
             }}/> : door ? current && loaded===door.spaceId ?
-                <Visit key={door.spaceId} space={current} roomId={door.roomId} onClose={()=>setDoor(undefined)}
-                    onEdit={()=>start('edit',current)} onBox={setBoxId}/> : loading :
+                <Visit key={JSON.stringify([door.spaceId,door.roomId])} space={current} roomId={door.roomId} onClose={()=>setDoor(undefined)}
+                    onEdit={()=>start('edit',current)} onBox={openBox}/> : loading :
                 <div className="psh-home">
                     <header className="psh-top"><button aria-label="返回" onClick={back}><CaretLeft size={23}/></button>
                         <h1>个人空间</h1>{showAdd && <button aria-label="添加空间" onClick={()=>openSheet('add')}><Plus size={22}/></button>}

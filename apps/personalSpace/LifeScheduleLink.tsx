@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { AppID, type ScheduleSlot } from '../../types';
 import { requestPersonalSpaceDoorLaunch } from '../../utils/personalSpace/lifeLaunch';
@@ -20,7 +20,7 @@ function readSpaces() {
 function visibleDoor(spaces: Space[], link: PersonalSpaceScheduleLink) {
   const space = spaces.find(entry => entry.id === link.spaceId);
   const room = space?.rooms.find(entry => entry.id === link.roomId);
-  return !!space && !!room && canSeeRoom(space, room, SELF) &&
+  return !!space && !space.archived && !!room && canSeeRoom(space, room, SELF) &&
     (canEnter(space, SELF) || space.access[SELF] === 'invite');
 }
 
@@ -29,6 +29,8 @@ export default function LifeScheduleLink({ slot, charId }: { slot: ScheduleSlot;
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState('');
   const [link, setLink] = useState<PersonalSpaceScheduleLink>();
+  const pending = useRef(false);
+  const latest = useRef(0);
   useEffect(() => {
     let generation = 0;
     setLink(undefined);
@@ -43,14 +45,18 @@ export default function LifeScheduleLink({ slot, charId }: { slot: ScheduleSlot;
     };
     refresh();
     window.addEventListener(PERSONAL_SPACE_CHANGED, refresh);
-    return () => { generation++; window.removeEventListener(PERSONAL_SPACE_CHANGED, refresh); };
+    return () => { latest.current++; generation++; window.removeEventListener(PERSONAL_SPACE_CHANGED, refresh); };
   }, [slot, charId, characters]);
   if (!link) return null;
   const open = async () => {
+    if (pending.current) return;
+    const ticket = latest.current;
+    pending.current = true;
     setWorking(true);
     setMessage('');
     try {
       const spaces = await import('../../utils/personalSpace/store').then(store => store.listSpaces());
+      if (latest.current !== ticket) return;
       const character = characters.find(char => char.id === charId);
       const currentLink = character && resolveIndoorScheduleLocation(character, slot, spaces, characters);
       if (!currentLink || currentLink.spaceId !== link.spaceId || currentLink.roomId !== link.roomId) throw new Error('这个日程的空间入口已变化');
@@ -61,8 +67,8 @@ export default function LifeScheduleLink({ slot, charId }: { slot: ScheduleSlot;
       requestPersonalSpaceDoorLaunch({ spaceId: space.id, roomId: room.id });
       openApp(AppID.PERSONAL_SPACE);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '空间暂时不可用');
-    } finally { setWorking(false); }
+      if (latest.current === ticket) setMessage(error instanceof Error ? error.message : '空间暂时不可用');
+    } finally { pending.current = false; setWorking(false); }
   };
   return <span className="block text-[11px] mt-1">
     <button type="button" className="rounded-full bg-white/10 px-2 py-1 disabled:opacity-40" disabled={working}

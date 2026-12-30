@@ -3880,6 +3880,7 @@ export type DebateRole = 1 | 2 | 3 | 4;
 export type DebateStage = 'setup' | 'recall' | 'lineup' | 'debate' | 'summary' | 'complete';
 
 export interface DebateRecall {
+    name?: string;
     charId: string;
     side: DebateSide;
     reason: string;
@@ -3909,7 +3910,19 @@ export interface DebateReport {
     generatedAt: number;
 }
 
+export interface DebateParseFailure {
+    kind: 'recall' | 'judge';
+    charId?: string;
+    speechId?: string;
+    speakerName: string;
+    round?: number;
+    raw: string;
+    createdAt: number;
+}
+
 export interface DebateSession {
+    roleNames?: Record<string, string>;
+    parseFailures?: DebateParseFailure[];
     pendingSpeech?: DebateSpeech;
     id: string;
     mode: DebateMode;

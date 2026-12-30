@@ -9,7 +9,7 @@ import { createGoodsDesign, type GoodsDesign, type GoodsKind, type GoodsMode } f
 import GoodsControls, { materialNames } from './GoodsControls';
 import Preview, { type GoodsPreviewHandle } from './Preview';
 import { importGoodsImage, sendGoodsImage } from './media';
-import { deleteGoodsWork, listGoodsWorks, saveGoodsWork, type GoodsWork } from './store';
+import { deleteGoodsWork, listGoodsWorks, readGoodsWork, saveGoodsWork, type GoodsWork } from './store';
 import sampleArt from './star-cat.webp';
 import './studio.css';
 
@@ -122,8 +122,10 @@ export default function GoodsStudio() {
     if (!labels.has(recipient)) return;
     void perform(async () => {
       try {
-        const image = screen === 'gallery' && work ? await savedPicture(work) : await snapshot();
-        await sendGoodsImage(recipient, image);
+        if (screen === 'gallery' && !work) throw Error('请选择作品');
+        const saved = screen === 'gallery' && work ? await readGoodsWork(work.id, work.updatedAt) : undefined;
+        const image = saved ? await savedPicture(saved) : await snapshot();
+        await sendGoodsImage(recipient, image, saved);
         setSheet(null);
         addToast(`成品图已发给${labels.get(recipient) || '角色'}`, 'success');
       } catch (error) { throw error; }
@@ -193,11 +195,12 @@ export default function GoodsStudio() {
         }}/>
       </div>}
       {screen === 'gallery' && <div className="gs-content">
-        <div className="gs-section-heading"><span>共 {works.length} 件</span><button type="button" className="gs-link" onClick={() => setScreen('home')}>制作新周边</button></div>
+        <div className="gs-section-heading"><span>共 {works.length} 件</span><button type="button" className="gs-link" disabled={busy} onClick={() => setScreen('home')}>制作新周边</button></div>
         {works.length ? <div className="gs-grid">{works.map(row => <article key={row.id}>
           <button type="button" disabled={busy} onClick={() => void perform(async () => {
-            if (!row.sourceRef) throw new Error('作品原图尚未恢复，请从整合或媒体备份补图。');
-            enterEditor(await importGoodsImage(row.sourceRef), row.design, 'gallery', row);
+            const current = await readGoodsWork(row.id, row.updatedAt);
+            if (!current.sourceRef) throw new Error('作品原图尚未恢复，请从整合或媒体备份补图。');
+            enterEditor(await importGoodsImage(current.sourceRef), current.design, 'gallery', current);
           })}><Thumb src={row.previewRef}/><strong>{row.title}</strong><small>{materialNames[row.design.kind]}</small></button>
           <div className="gs-grid-actions">
             <button type="button" disabled={busy} onClick={() => { setWork(row); openSend(); }}><PaperPlaneTilt size={14}/> 发给角色</button>

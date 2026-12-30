@@ -18,6 +18,15 @@ export async function listGoodsWorks(): Promise<GoodsWork[]> {
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+export async function readGoodsWork(id: string, expectedUpdatedAt: number): Promise<GoodsWork> {
+  if (!id.startsWith(prefix)) throw Error('找不到这件作品');
+  const rows = await listStudioRecords('goods_works', id);
+  const row = rows.find((entry): entry is GoodsWork => entry.id === id && entry.kind === 'goods_work');
+  if (!row) throw Error('这件作品已移除，请重新打开作品集');
+  if (row.updatedAt !== expectedUpdatedAt) throw Error('作品已在别处修改，请重新打开作品集');
+  return row;
+}
+
 export async function saveGoodsWork(input: {
   id?: string; title: string; design: GoodsDesign; sourceImage: string; previewImage: Blob; expectedUpdatedAt?: number;
 }): Promise<GoodsWork> {
@@ -44,7 +53,8 @@ export async function deleteGoodsWork(id: string, expectedUpdatedAt?: number) {
   if (!id.startsWith(prefix)) throw Error('找不到这件作品');
   return editStudioRecord('goods_works', id, rows => {
     const current = rows.find(row => row.id === id);
-    if (current && expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt)
+    if (!current || current.kind !== 'goods_work') throw Error('这件作品已移除，请重新打开作品集');
+    if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt)
       throw Error('作品已在别处修改，请重新打开');
     return { remove: [id], value: undefined };
   });

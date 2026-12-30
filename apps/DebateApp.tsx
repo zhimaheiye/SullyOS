@@ -7,7 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import TokenImg from '../components/os/TokenImg';
-import type { CharacterProfile, DebateMode, DebateSession, DebateSide, DebateSpeech } from '../types';
+import type { CharacterProfile, DebateMode, DebateParseFailure, DebateSession, DebateSide, DebateSpeech } from '../types';
 import { DB } from '../utils/db';
 import {
   calculateDebateReport, canStartTeamDebate, createDebateSession,
@@ -33,7 +33,7 @@ const Avatar: React.FC<{ char?: CharacterProfile | null; size?: string }> = ({ c
 );
 
 const Header: React.FC<{ title: string; onBack: () => void; right?: React.ReactNode }> = ({ title, onBack, right }) => (
-  <header className="shrink-0 border-b border-amber-950/10 bg-[#fffaf1]" style={{ paddingTop: 'var(--safe-top)' }}>
+  <header className="shrink-0 border-b border-amber-950/10 bg-[#fffaf1]" style={{ paddingTop: 'var(--chrome-top, var(--safe-top, 0px))' }}>
     <div className="flex h-16 items-center justify-between px-4">
       <button onClick={onBack} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-stone-700 hover:bg-amber-100" aria-label="返回"><CaretLeft size={26} /></button>
       <h1 className="font-bold tracking-[-0.02em] text-stone-900">{title}</h1>
@@ -41,6 +41,44 @@ const Header: React.FC<{ title: string; onBack: () => void; right?: React.ReactN
     </div>
   </header>
 );
+
+const DebateParseFailures: React.FC<{ failures?: DebateParseFailure[] }> = ({ failures }) => {
+  const [open, setOpen] = useState(false);
+  if (!failures?.length) return null;
+  return (
+    <section className="mt-5 overflow-hidden rounded-2xl bg-white shadow-[0_7px_22px_rgba(69,49,24,0.08)]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(prev => !prev)} className="flex min-h-16 w-full items-center justify-between gap-4 px-5 py-4 text-left">
+        <span className="min-w-0 flex-1">
+          <b className="block text-stone-900">查看解析失败的原始返回</b>
+          <span className="mt-1 block text-xs text-stone-500">{failures.length} 条记录 · 可选择文字复制</span>
+        </span>
+        <CaretDown size={20} className={`shrink-0 text-stone-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="space-y-4 border-t border-stone-100 bg-[#f7efe2] p-4">
+          {[...failures].reverse().map((failure, index) => {
+            const heading = failure.kind === 'recall'
+              ? `观点召回 · ${failure.speakerName}`
+              : `主持人评分 · ${failure.speakerName}${failure.round ? ` · 第${failure.round}轮` : ''}`;
+            return (
+              <article key={`${failure.createdAt}-${index}`} className="rounded-xl bg-white p-3">
+                <b className="block text-sm text-stone-900">{heading}</b>
+                <small className="mt-1 block text-xs text-stone-500">{new Date(failure.createdAt).toLocaleString()}</small>
+                <textarea
+                  readOnly
+                  rows={8}
+                  aria-label={`${heading}的原始返回`}
+                  className="mt-2 block w-full select-text resize-y rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs leading-5 text-stone-700 outline-none"
+                  value={failure.raw}
+                />
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+};
 
 const DebateSpeechCard: React.FC<{ speech: DebateSpeech }> = ({ speech }) => (
   <article className="rounded-2xl bg-white p-4 shadow-[0_6px_20px_rgba(69,49,24,0.08)]">
@@ -86,11 +124,21 @@ const DebateApp: React.FC = () => {
   const charById = useMemo(() => new Map(characters.map(char => [char.id, char])), [characters]);
   const currentTurn = activeSession ? getCurrentDebateTurn(activeSession) : null;
 
+  const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    void DB.getDebateSessions()
-      .then(items => setSessions(newestFirst(items)))
-      .catch(() => addToast('辩论赛记录读取失败', 'error'));
-  }, [addToast]);
+    let active = true;
+    setHistoryState('loading');
+    void DB.getDebateSessions().then(items => {
+      if (active) { setSessions(newestFirst(items)); setHistoryState('ready'); }
+    }).catch(() => { if (active) setHistoryState('error'); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  const roleName = (id: string) => charById.get(id)?.name || activeSession?.roleNames?.[id]
+    || activeSession?.team?.recalls.find(item => item.charId === id)?.name
+    || activeSession?.speeches.find(item => item.charId === id)?.speakerName || '未知角色';
+  const missingSeats = activeSession?.team && [...activeSession.team.proCharIds, ...activeSession.team.conCharIds].some(id => !charById.has(id));
 
   const goBack = useCallback(() => {
     if (busyRef.current) return true;
@@ -112,6 +160,25 @@ const DebateApp: React.FC = () => {
     setSessions(prev => newestFirst([next, ...prev.filter(item => item.id !== next.id)]));
     operationController.current?.signal.throwIfAborted();
     return next;
+  };
+
+  const recordParseFailure = async (
+    session: DebateSession,
+    details: Omit<DebateParseFailure, 'raw' | 'createdAt'>,
+    raw: string,
+  ): Promise<DebateSession> => {
+    const failed: DebateSession = {
+      ...session,
+      parseFailures: [...(session.parseFailures || []), { ...details, raw, createdAt: Date.now() }],
+    };
+    try {
+      return await saveSession(failed, session.updatedAt);
+    } catch (error) {
+      if (operationController.current?.signal.aborted) throw error;
+      // 持久化失败时也保留当前会话内存中的原文，便于用户复制排查；返回原 session 避免乐观锁脏时间戳
+      setSessions(prev => newestFirst([failed, ...prev.filter(item => item.id !== failed.id)]));
+      return failed;
+    }
   };
 
   const runAction = async (action: () => Promise<void>) => {
@@ -144,12 +211,13 @@ const DebateApp: React.FC = () => {
 
   const createSession = async () => {
     if (!topic.trim() || !proPosition.trim() || !conPosition.trim()) { setError('请完整填写辩题和正反方观点。'); return; }
-    if (setupMode === 'solo' && !soloCharId) { setError('请选择一位对辩角色。'); return; }
+    if (setupMode === 'solo' && !charById.has(soloCharId)) { setError('请选择一位对辩角色。'); return; }
     const session = createDebateSession({
       mode: setupMode, topic, proPosition, conPosition,
       charId: soloCharId || undefined, userSide: setupMode === 'solo' ? userSide : undefined,
     });
     await runAction(async () => {
+      if (session.solo) session.roleNames = { [soloCharId]: charById.get(soloCharId)!.name };
       await saveSession(session);
       setActiveSessionId(session.id);
       setView(session.stage === 'recall' ? 'recall' : 'debate');
@@ -165,12 +233,19 @@ const DebateApp: React.FC = () => {
         if (!char || next.team!.recalls.some(item => item.charId === charId)) continue;
         setBusyLabel(`正在召回 ${char.name} 的观点`);
         const raw = await requestDebateCharacter({ char, userProfile, groups, apiConfig, realtimeConfig, session: next, purpose: 'recall', signal: operationController.current?.signal });
-        const parsed = parseDebateRecall(raw);
+        let parsed: ReturnType<typeof parseDebateRecall>;
+        try { parsed = parseDebateRecall(raw); }
+        catch (error) {
+          await recordParseFailure(next, { kind: 'recall', charId, speakerName: char.name }, raw);
+          throw error;
+        }
         next = {
           ...next,
-          team: { ...next.team!, recalls: [...next.team!.recalls, { charId, ...parsed, createdAt: Date.now() }] },
+          roleNames: { ...next.roleNames, [charId]: char.name },
+          team: { ...next.team!, recalls: [...next.team!.recalls, { charId, name: char.name, ...parsed, createdAt: Date.now() }] },
         };
-        next = await saveSession(next);
+        next = await saveSession(next, next.updatedAt);
+        setRecallSelection(ids => ids.filter(id => id !== charId));
       }
       setRecallSelection([]);
     });
@@ -180,12 +255,13 @@ const DebateApp: React.FC = () => {
     if (!activeSession?.team) return;
     const key = side === 'pro' ? 'proCharIds' : 'conCharIds';
     const current = activeSession.team[key];
+    if (!current.includes(charId) && !charById.has(charId)) return;
     const nextIds = current.includes(charId) ? current.filter(id => id !== charId) : current.length < 4 ? [...current, charId] : current;
     await runAction(async () => { await saveSession({ ...activeSession, stage: 'lineup', team: { ...activeSession.team!, [key]: nextIds } }); });
   };
 
   const beginTeamDebate = async () => {
-    if (!activeSession || !canStartTeamDebate(activeSession)) return;
+    if (!activeSession || missingSeats || !canStartTeamDebate(activeSession)) return;
     await runAction(async () => {
       await saveSession({ ...activeSession, stage: 'debate' });
       setView('debate');
@@ -209,7 +285,14 @@ const DebateApp: React.FC = () => {
     if (!turn) return;
     setBusyLabel('主持人正在评分');
     if (!session.pendingSpeech) session = await saveSession({ ...session, pendingSpeech: draft }, session.updatedAt);
-    const judge = async () => parseDebateJudgement(await requestDebateJudgement({ apiConfig, session, speech: draft, signal: operationController.current?.signal }));
+    const judge = async () => {
+      const raw = await requestDebateJudgement({ apiConfig, session, speech: draft, signal: operationController.current?.signal });
+      try { return parseDebateJudgement(raw); }
+      catch (error) {
+        session = await recordParseFailure(session, { kind: 'judge', speechId: draft.id, speakerName: draft.speakerName, round: draft.round }, raw);
+        throw error;
+      }
+    };
     const judgement = autoRun ? await runDebateAutoRequest(apiConfig, operationController.current!.signal, '主持人正在评分', setBusyLabel, judge) : await judge();
     const speech = { ...draft, ...judgement, judgeComment: judgement.comment };
     const withSpeech: DebateSession = { ...session, pendingSpeech: undefined, speeches: [...session.speeches, speech] };
@@ -324,12 +407,13 @@ const DebateApp: React.FC = () => {
     if (!window.confirm(`删除「${session.topic}」的本地记录？已写回聊天的卡片不会被删除。`)) return;
     await runAction(async () => {
       await DB.deleteDebateSession(session.id);
+      if (session.id === activeSessionId) { setAutoRun(false); setActiveSessionId(''); setView('home'); }
       setSessions(prev => prev.filter(item => item.id !== session.id));
     });
   };
 
   const renderHome = () => (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#fffaf1] px-5 pb-8" style={{ paddingTop: 'calc(var(--safe-top) + 18px)', paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
+    <div className="min-h-0 flex-1 overflow-y-auto bg-[#fffaf1] px-5 pb-8" style={{ paddingTop: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 18px)', paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
       <div className="mb-7 flex items-start justify-between">
         <div>
           <h1 className="text-[30px] font-black tracking-[-0.03em] text-stone-900">辩论赛</h1>
@@ -341,7 +425,7 @@ const DebateApp: React.FC = () => {
       <section className="overflow-hidden rounded-2xl bg-stone-900 p-5 text-amber-50 shadow-[0_14px_34px_rgba(69,49,24,0.18)]">
         <div className="flex items-center gap-3"><MicrophoneStage size={29} weight="duotone" /><h2 className="text-xl font-bold">一对一 · 针锋相对</h2></div>
         <p className="mt-3 text-sm leading-6 text-amber-50/75">你选择立场，与一位角色完成三轮对辩。每次发言都由独立主持人评分，最终按总分决胜。</p>
-        <button onClick={() => startSetup('solo')} className="mt-5 flex h-12 w-full items-center justify-between rounded-xl bg-amber-400 px-4 font-bold text-amber-950 hover:bg-amber-300">
+        <button disabled={historyState !== 'ready'} onClick={() => startSetup('solo')} className="mt-5 flex min-h-12 py-2.5 w-full items-center justify-between disabled:opacity-50 rounded-xl bg-amber-400 px-4 font-bold text-amber-950 hover:bg-amber-300">
           <span className="text-amber-950">邀请一位角色</span> <ArrowRight size={20} className="text-amber-950" />
         </button>
       </section>
@@ -349,17 +433,19 @@ const DebateApp: React.FC = () => {
       <section className="mt-5 overflow-hidden rounded-2xl bg-[#ef7b45] p-5 text-white shadow-[0_14px_34px_rgba(157,69,29,0.18)]">
         <div className="flex items-center gap-3"><UsersThree size={30} weight="duotone" /><h2 className="text-xl font-bold">八人赛 · 正式赛场</h2></div>
         <p className="mt-3 text-sm leading-6 text-white/85">先召回候选人的真实观点，再由你从正反双方各排出四位辩手。人数不够时，可以继续召回新角色。</p>
-        <button onClick={() => startSetup('team')} className="mt-5 flex h-12 w-full items-center justify-between rounded-xl bg-white px-4 font-bold text-[#7f3418] hover:bg-orange-50">
+        <button disabled={historyState !== 'ready'} onClick={() => startSetup('team')} className="mt-5 flex min-h-12 py-2.5 w-full items-center justify-between disabled:opacity-50 rounded-xl bg-white px-4 font-bold text-[#7f3418] hover:bg-orange-50">
           组建八人阵容 <ArrowRight size={20} />
         </button>
       </section>
 
       <div className="mt-8 flex items-center justify-between">
         <h2 className="font-bold text-stone-900">最近赛场</h2>
-        <button onClick={() => setView('history')} className="flex h-10 items-center gap-1 px-2 text-sm font-semibold text-stone-600">全部记录 <ArrowRight size={16} /></button>
+        <button disabled={historyState !== 'ready'} onClick={() => setView('history')} className="flex h-10 items-center gap-1 px-2 text-sm font-semibold text-stone-600">全部记录 <ArrowRight size={16} /></button>
       </div>
-      {sessions.length ? newestFirst(sessions).slice(0, 3).map(session => (
-        <button key={session.id} onClick={() => openSession(session)} className="mt-3 flex min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-[0_7px_22px_rgba(69,49,24,0.08)]">
+      {historyState === 'loading' ? <p role="status">正在读取赛场记录…</p> : historyState === 'error' ?
+        <p role="alert">赛场记录读取失败。<button className="min-h-11 font-bold" onClick={() => setAttempt(value => value + 1)}>重新读取</button></p> :
+        sessions.length ? newestFirst(sessions).slice(0, 3).map(session => (
+        <button key={session.id} onClick={() => openSession(session)} className="mt-3 flex w-full min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-[0_7px_22px_rgba(69,49,24,0.08)]">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800"><Gavel size={20} /></div>
           <div className="min-w-0 flex-1"><div className="truncate font-semibold text-stone-900">{session.topic}</div><div className="mt-1 text-xs text-stone-500">{session.mode === 'solo' ? '一对一' : '八人赛'} · {session.status === 'completed' ? '已结束' : '进行中'}</div></div>
           <ArrowRight size={18} className="text-stone-400" />
@@ -406,10 +492,12 @@ const DebateApp: React.FC = () => {
         <h2 className="text-xl font-black text-stone-900">你决定先问谁</h2>
         <p className="mt-2 text-sm leading-6 text-stone-600">候选人会独立选择愿意捍卫的立场。结果一边倒时，再回来召回更多人即可。</p>
         {!!activeSession.team.recalls.length && <div className="mt-5 space-y-3">
-          {activeSession.team.recalls.map(item => {
+          {(['pro', 'con'] as const).map(side => <section key={side}>
+          <h3 className="mb-2 font-bold">{DEBATE_SIDE_LABELS[side]}候选人</h3>
+          {activeSession.team!.recalls.filter(item => item.side === side).map(item => {
             const char = charById.get(item.charId);
-            return <div key={item.charId} className="flex gap-3 rounded-2xl bg-white p-4 shadow-[0_5px_18px_rgba(69,49,24,0.07)]"><Avatar char={char} /><div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><b className="truncate text-stone-900">{char?.name || '未知角色'}</b><span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${item.side === 'pro' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-700'}`}>{DEBATE_SIDE_LABELS[item.side]}</span></div><p className="mt-2 text-sm leading-6 text-stone-600">{item.reason}</p></div></div>;
-          })}
+            return <div key={item.charId} className="flex gap-3 rounded-2xl bg-white p-4 shadow-[0_5px_18px_rgba(69,49,24,0.07)]"><Avatar char={char} /><div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><b className="truncate text-stone-900">{roleName(item.charId)}</b><span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${item.side === 'pro' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-700'}`}>{DEBATE_SIDE_LABELS[item.side]}</span></div><p className="mt-2 text-sm leading-6 text-stone-600">{item.reason}</p></div></div>;
+          })}</section>)}
         </div>}
         <h3 className="mt-7 font-bold text-stone-900">继续选择候选人</h3>
         {available.length ? <div className="mt-3 grid grid-cols-3 gap-3">{available.map(char => {
@@ -419,8 +507,12 @@ const DebateApp: React.FC = () => {
         {busy && <div className="mt-5 flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-4 text-sm font-semibold text-white"><Broadcast size={20} className="animate-pulse" />{busyLabel}<button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div>}
         {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         <button onClick={() => void runRecall()} disabled={busy || !recallSelection.length} className="mt-5 h-[52px] min-h-[52px] w-full rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35">召回所选角色的观点</button>
-        <button onClick={() => setView('lineup')} disabled={proCount < 4 || conCount < 4 || busy} className="mt-3 flex h-[52px] min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950 disabled:opacity-35">进入排阵 <ArrowRight size={19} /></button>
+        <button onClick={() => void runAction(async () => {
+          await saveSession({ ...activeSession, stage: 'lineup' }, activeSession.updatedAt);
+          setView('lineup');
+        })} disabled={proCount < 4 || conCount < 4 || busy} className="mt-3 flex h-[52px] min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950 disabled:opacity-35">进入排阵 <ArrowRight size={19} /></button>
         {(proCount < 4 || conCount < 4) && <p className="mt-2 text-center text-xs text-amber-950/65">至少需要 4 位正方候选人与 4 位反方候选人</p>}
+        <DebateParseFailures key={activeSession.id} failures={activeSession.parseFailures} />
       </main></>;
   };
 
@@ -430,14 +522,17 @@ const DebateApp: React.FC = () => {
       const selected = side === 'pro' ? activeSession.team!.proCharIds : activeSession.team!.conCharIds;
       const candidates = activeSession.team!.recalls.filter(item => item.side === side);
       return <section className="mt-5"><div className="flex items-center justify-between"><h3 className={`font-bold ${side === 'pro' ? 'text-red-600' : 'text-blue-700'}`}>{DEBATE_SIDE_LABELS[side]}阵容</h3><span className="text-xs font-semibold text-stone-500">按选择顺序担任 1—4 辩</span></div>
-        <div className="mt-3 space-y-2">{candidates.map(item => { const char = charById.get(item.charId); const index = selected.indexOf(item.charId); return <button key={item.charId} onClick={() => void toggleLineup(item.charId, side)} className={`flex min-h-16 w-full items-center gap-3 rounded-xl px-4 py-3 text-left ${index >= 0 ? side === 'pro' ? 'bg-red-500 text-white' : 'bg-blue-600 text-white' : 'bg-white text-stone-700'}`}><Avatar char={char} size="h-10 w-10" /><div className="min-w-0 flex-1"><b className="block truncate">{char?.name}</b><span className={`text-xs ${index >= 0 ? 'text-white/75' : 'text-stone-500'}`}>{index >= 0 ? DEBATE_ROLE_LABELS[(index + 1) as 1 | 2 | 3 | 4] : '点按加入阵容'}</span></div>{index >= 0 && <span className="text-xl font-black">{index + 1}</span>}</button>; })}</div>
+        <div className="mt-3 space-y-2">{candidates.map(item => { const char = charById.get(item.charId); const index = selected.indexOf(item.charId); return <button key={item.charId} disabled={busy || (!char && index < 0)} onClick={() => void toggleLineup(item.charId, side)} className={`flex min-h-16 w-full items-center gap-3 rounded-xl px-4 py-3 text-left ${index >= 0 ? side === 'pro' ? 'bg-red-500 text-white' : 'bg-blue-600 text-white' : 'bg-white text-stone-700'}`}><Avatar char={char} size="h-10 w-10" /><div className="min-w-0 flex-1"><b className="block truncate">{roleName(item.charId)}{!char && "（已失效）"}</b><span className={`text-xs ${index >= 0 ? 'text-white/75' : 'text-stone-500'}`}>{index >= 0 ? DEBATE_ROLE_LABELS[(index + 1) as 1 | 2 | 3 | 4] : char ? '点按加入阵容' : '无法入座'}</span></div>{index >= 0 && <span className="text-xl font-black">{index + 1}</span>}</button>; })}</div>
       </section>;
     };
     return <><Header title="安排辩位" onBack={goBack} right={<button onClick={() => setView('recall')} className="text-xs font-bold text-stone-600">继续召回</button>} />
       <main className="min-h-0 flex-1 overflow-y-auto bg-[#fffaf1] px-5 py-5" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
         <h2 className="text-xl font-black text-stone-900">顺序就是辩位</h2><p className="mt-2 text-sm leading-6 text-stone-600">先点中的角色是一辩，随后依次为二、三、四辩；再次点按可移出重排。</p>
         {sidePanel('pro')}{sidePanel('con')}
-        <button onClick={() => void beginTeamDebate()} disabled={!canStartTeamDebate(activeSession)} className="mt-7 flex h-[52px] min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35"><MicrophoneStage size={20} /> 正式开赛</button>
+        {missingSeats && <p role="alert" className="mt-3 text-red-700">请先移出失效角色，再补齐阵容。</p>}
+        {error && <p role="alert">{error}</p>}
+        <button onClick={() => void beginTeamDebate()} disabled={busy || missingSeats || !canStartTeamDebate(activeSession)} className="mt-7 flex h-[52px] min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35"><MicrophoneStage size={20} /> 正式开赛</button>
+        <DebateParseFailures key={activeSession.id} failures={activeSession.parseFailures} />
       </main></>;
   };
 
@@ -448,7 +543,7 @@ const DebateApp: React.FC = () => {
     const waitingForReport = activeSession.stage === 'summary';
     if (!waitingForReport && !currentTurn) return null;
     const currentChar = currentTurn?.charId ? charById.get(currentTurn.charId) : null;
-    return <><Header title={waitingForReport ? '对局结束' : '直播赛场'} onBack={goBack} right={<div className="flex items-center gap-2">{!waitingForReport && <button type="button" disabled={busy && !autoRun} onClick={() => {
+    return <><Header title={waitingForReport ? '对局结束' : '直播赛场'} onBack={goBack} right={<div className="flex items-center gap-2">{!waitingForReport && <button type="button" disabled={!autoRun && (busy || (!activeSession.pendingSpeech && currentTurn?.speakerType === 'character' && !currentChar))} onClick={() => {
         if (autoRun) operationController.current?.abort();
         setAutoRun(!autoRun);
       }} className="min-h-11 px-2 font-bold">{autoRun ? '停止挂机' : '开始挂机'}</button>}<span className="text-xs font-bold text-stone-500">{waitingForReport ? '发言完毕' : `${currentTurn!.index + 1}/${getDebateTurns(activeSession).length}`}</span></div>} />
@@ -464,14 +559,19 @@ const DebateApp: React.FC = () => {
             <p className="mt-3 text-sm leading-6 text-amber-950/75">最后一位辩手的发言与评分已保存。你可以留在这里慢慢读完全部对局，再手动进入赛后报告。</p>
           </section> : <section className="rounded-2xl bg-amber-300 p-4 text-amber-950 shadow-[0_8px_22px_rgba(115,77,20,0.14)]">
             <div className="flex items-center gap-2 text-sm font-bold"><Gavel size={19} /> 主持人播报</div>
-            <div className="mt-3 flex items-center gap-3"><Avatar char={currentChar} /><div><div className="text-xs font-semibold text-amber-950/70">现在请</div><div className="text-lg font-black">{currentTurn!.speakerType === 'user' ? (userProfile.name || '你') : currentChar?.name} · {DEBATE_SIDE_LABELS[currentTurn!.side]}{currentTurn!.role ? ` ${DEBATE_ROLE_LABELS[currentTurn!.role]}` : ` 第${currentTurn!.round}轮`}</div></div></div>
+            <div className="mt-3 flex items-center gap-3"><Avatar char={currentChar} /><div><div className="text-xs font-semibold text-amber-950/70">现在请</div><div className="text-lg font-black">{currentTurn!.speakerType === 'user' ? (userProfile.name || '你') : roleName(currentTurn!.charId || '')} · {DEBATE_SIDE_LABELS[currentTurn!.side]}{currentTurn!.role ? ` ${DEBATE_ROLE_LABELS[currentTurn!.role]}` : ` 第${currentTurn!.round}轮`}</div></div></div>
           </section>}
 
           <div className="mt-5 space-y-4">{activeSession.speeches.map(speech => <DebateSpeechCard key={speech.id} speech={speech} />)}</div>
 
-          {busy ? <div className="mt-5 flex min-h-24 items-center justify-center gap-3 rounded-2xl bg-stone-900 px-5 text-sm font-semibold text-white"><Broadcast size={22} className="animate-pulse" />{busyLabel}<button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div> : waitingForReport ? <button onClick={() => void retrySummary()} className="mt-5 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950"><Gavel size={20} /> 查看总结 / 进入赛后报告</button> : activeSession.pendingSpeech ? <button onClick={() => void resumeScore()} className="mt-5 w-full rounded-xl bg-amber-400 p-4">继续为已保存的发言评分</button> : currentTurn!.speakerType === 'user' ? <section className="mt-5 rounded-2xl bg-white p-4 shadow-[0_6px_20px_rgba(69,49,24,0.08)]"><label className="font-bold text-stone-900">说出你的发言</label><textarea value={speechDraft} onChange={e => setSpeechDraft(e.target.value)} placeholder="提出论点、回应对方，并说明为什么你的判断标准更有说服力……" className="mt-3 min-h-36 w-full resize-none rounded-xl bg-stone-100 p-4 text-stone-900 outline-none focus:ring-2 focus:ring-amber-400" /><button onClick={() => void submitUserSpeech()} disabled={!speechDraft.trim()} className="mt-3 h-12 w-full rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35">提交发言并请主持人评分</button></section> : <button onClick={() => void generateCharacterSpeech()} className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-stone-900 font-bold text-white"><MicrophoneStage size={21} /> 请 {currentChar?.name} 发言</button>}
+          {activeSession.pendingSpeech && <article className="mt-4 rounded-2xl bg-white p-4">
+            <b>{activeSession.pendingSpeech.speakerName} · 待评分</b>
+            <p className="whitespace-pre-wrap">{activeSession.pendingSpeech.content}</p>
+          </article>}
+          {busy ? <div className="mt-5 flex min-h-24 items-center justify-center gap-3 rounded-2xl bg-stone-900 px-5 text-sm font-semibold text-white"><Broadcast size={22} className="animate-pulse" />{busyLabel}<button onClick={() => { setAutoRun(false); operationController.current?.abort(); }} className="ml-auto min-h-11 shrink-0 px-2 text-xs text-amber-300">停止生成</button></div> : waitingForReport ? <button onClick={() => void retrySummary()} className="mt-5 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 font-bold text-amber-950"><Gavel size={20} /> 查看总结 / 进入赛后报告</button> : activeSession.pendingSpeech ? <button onClick={() => void resumeScore()} className="mt-5 w-full rounded-xl bg-amber-400 p-4">继续为已保存的发言评分</button> : currentTurn!.speakerType === 'user' ? <section className="mt-5 rounded-2xl bg-white p-4 shadow-[0_6px_20px_rgba(69,49,24,0.08)]"><label className="font-bold text-stone-900">说出你的发言</label><textarea value={speechDraft} onChange={e => setSpeechDraft(e.target.value)} placeholder="提出论点、回应对方，并说明为什么你的判断标准更有说服力……" className="mt-3 min-h-36 w-full resize-none rounded-xl bg-stone-100 p-4 text-stone-900 outline-none focus:ring-2 focus:ring-amber-400" /><button onClick={() => void submitUserSpeech()} disabled={!speechDraft.trim()} className="mt-3 h-12 w-full rounded-xl bg-stone-900 font-bold text-white disabled:opacity-35">提交发言并请主持人评分</button></section> : <button disabled={!currentChar} onClick={() => void generateCharacterSpeech()} className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-stone-900 font-bold text-white"><MicrophoneStage size={21} /> {currentChar ? '请 ' + currentChar.name + ' 发言' : '当前辩手已失效，无法继续发言'}</button>}
           {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         </div>
+        <DebateParseFailures key={activeSession.id} failures={activeSession.parseFailures} />
       </main></>;
   };
 
@@ -499,6 +599,7 @@ const DebateApp: React.FC = () => {
         {activeSession.mode === 'team' && Object.keys(activeSession.sharedMessageIds || {}).length > 0 && <button disabled={busy} onClick={() => void shareResult(true)} className="mt-3 h-12 w-full rounded-xl bg-white font-semibold text-amber-900 disabled:opacity-40">修复历史结果（原地更新卡片与记忆）</button>}
         <button disabled={busy} onClick={() => setView('home')} className="mt-3 h-12 w-full rounded-xl bg-stone-100 font-semibold text-stone-700 disabled:opacity-40">返回首页</button>
         {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        <DebateParseFailures key={activeSession.id} failures={activeSession.parseFailures} />
       </main>
       {shareConfirm && <div className="absolute inset-0 z-50 flex items-end bg-stone-950/40 p-4"><div className="w-full rounded-2xl bg-white p-5 shadow-[0_18px_45px_rgba(28,25,23,0.28)]" style={{ marginBottom: 'var(--safe-bottom)' }}><div className="flex items-center justify-between"><h2 className="text-lg font-bold text-stone-900">写回本次辩论？</h2><button onClick={() => setShareConfirm(false)} className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100" aria-label="关闭"><X size={18} /></button></div><p className="mt-3 text-sm leading-6 text-stone-600">{activeSession.mode === 'solo' ? '结果卡片会出现在对手角色的聊天框，并成为你们共同经历的一部分。' : '同一张结果卡片会分别写入八位辩手的聊天框与长期记忆。'}写回后不会公开给其他人。</p><div className="mt-5 grid grid-cols-2 gap-3"><button disabled={busy} onClick={() => setShareConfirm(false)} className="h-12 rounded-xl bg-stone-100 font-semibold text-stone-700">继续私密保存</button><button disabled={busy} onClick={() => void shareResult()} className="h-12 rounded-xl bg-amber-400 font-bold text-amber-950 disabled:opacity-40">{busy ? '正在写回…' : '确认写回'}</button></div></div></div>}
     </>;

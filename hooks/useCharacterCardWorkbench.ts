@@ -11,7 +11,7 @@ import { acceptWorkbenchDigest, restoreWorkbenchStage } from '../utils/character
 import { adoptWorkbenchCandidate, announceWorkbenchCharacter, candidateConflict, emptyWorkbench, readCardText, saveWorkbenchCard, undoWorkbenchAdoption, WORKBENCH_TARGET_KEY, type CardText, type Workbench } from '../utils/characterCardWorkbenchModel';
 import { useSavedWorkbenchCard } from './useSavedWorkbenchCard';
 
-type Session = { workspace: Workbench; revision: string | null; dirty: boolean; pending: Promise<boolean> };
+type Session = { workspace: Workbench; revision: string | null; dirty: boolean; failure?: string; pending: Promise<boolean> };
 type AnswerMode = 'spoken' | 'inner';
 type AnswerPreview = { mode: AnswerMode; original: string; text: string; base: CardText; editing: boolean };
 type AnswerSession = {
@@ -39,6 +39,8 @@ export function useCharacterCardWorkbench(input: {
     const [partial, setPartial] = useState('');
     const [unsaved, setUnsaved] = useState(false);
     const [saveFailed, setSaveFailed] = useState(false);
+    const [loadError, setLoadError] = useState('');
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [answer, setAnswer] = useState<AnswerSession>();
     const sessions = useRef(new Map<string, Session>());
     const selected = useRef<Session>();
@@ -79,6 +81,9 @@ export function useCharacterCardWorkbench(input: {
                 const saved = await DB.transactCharacterWorkbench(snapshot.charId, session.revision, () => ({ workspace: snapshot }));
                 session.revision = saved.workspace.revision;
                 if (session.workspace === snapshot) {
+                    const failure = session.failure;
+                    session.failure = undefined;
+                    if (failure && selected.current === session) setNotice(old => old === failure ? '' : old);
                     session.workspace = saved.workspace;
                     session.dirty = false;
                     if (selected.current === session) setSaveFailed(false);
@@ -86,6 +91,7 @@ export function useCharacterCardWorkbench(input: {
                 }
                 return true;
             } catch (error) {
+                session.failure = message(error);
                 if (alive.current && selected.current === session) {
                     setNotice(message(error));
                     setUnsaved(true);
@@ -116,10 +122,13 @@ export function useCharacterCardWorkbench(input: {
         setWorkspace(undefined);
         setUnsaved(false);
         setSaveFailed(false);
+        setLoadError('');
+        setNotice('');
         if (!allowed || !input.enabled) return;
         const cached = sessions.current.get(targetId);
         if (cached?.dirty) {
             selected.current = cached;
+            if (cached.failure) { setNotice(cached.failure); setSaveFailed(true); }
             publish(cached);
         } else {
             void DB.getCharacterWorkbench(targetId).then(stored => {
@@ -130,10 +139,10 @@ export function useCharacterCardWorkbench(input: {
                 selected.current = session;
                 publish(session);
                 if (value.interrupted) setNotice('上次生成已中断，完整候选和输入仍可继续使用');
-            }).catch(error => { if (active) setNotice(message(error)); });
+            }).catch(error => { if (active) setLoadError(message(error)); });
         }
         return () => { active = false; };
-    }, [targetId, allowed, input.enabled]);
+    }, [targetId, allowed, input.enabled, loadAttempt]);
 
     useEffect(() => { dismissAnswer(); stop(); }, [input.enabled, targetId, allowed]);
     useEffect(() => {
@@ -376,7 +385,11 @@ export function useCharacterCardWorkbench(input: {
                     onDelta: text => { if (selected.current === session && !controller.signal.aborted) setPartial(text); },
                 });
                 check();
+                const currentCard = await DB.getCharacter(snapshot.charId);
                 check();
+                if (!currentCard || currentCard.name !== char.name || !sameCard(readCardText(currentCard), readCardText(char))) {
+                    throw Error('角色或正式卡已改变，请按最新人设重新创作');
+                }
                 if (request.kind === 'digest') {
                     const digest = readWorkbenchDigest(diagnostic, char, snapshot);
                     if (!await change(session, state => ({ ...state, digest, interrupted: false }))) throw Error('消化预览已留在本页，保存失败；原资料未清理');
@@ -450,6 +463,7 @@ export function useCharacterCardWorkbench(input: {
         }
     };
     return { targetId: allowed ? targetId : '', workspace, notice, busy, applying, partial, unsaved, saveFailed, card,
+        loadError, retryLoad: () => setLoadAttempt(value => value + 1),
         answer: answer && isAnswerCurrent(answer) ? answer : undefined, openAnswer, askAnswer, updateAnswer, acceptAnswer, dismissAnswer,
         saveCard: () => commit('manual'), acceptDigest: (id: string) => commit('digest', id), restoreStage: (id: string) => commit('restore', id),
         adopt: (id: string, undo = false) => commit(undo ? 'undo' : 'adopt', id),

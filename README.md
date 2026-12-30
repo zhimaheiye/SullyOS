@@ -76,6 +76,8 @@
 
 本期芝麻二改加入首页搜索、七段除夕活动、角色日程自定义提示词和 Gemini 原生协议，桌面布局与常用页面字号也随上游调整。[本期个人日志](public/changelogs/personal-2026-12-30.html)
 
+本期还恢复居委会入口，改进[辩论赛](apps/DebateApp.tsx)、[聊天多选](components/chat/ChatInputArea.tsx)、[番外阅读](components/chat/SideStoryModal.tsx)、[批量创作](apps/CreationBatchApp.tsx)、[工坊草稿](hooks/useCharacterCardWorkbench.ts)、[周边作品](apps/goodsStudio/store.ts)和[个人空间](apps/personalSpace/SpaceHome.tsx)。
+
 | 功能 | 这次可以做什么 | 源码 |
 | --- | --- | --- |
 | 原版角色日程扩展 | 在私聊里单独保存每位角色的日程偏好，分享角色卡时自动移除 | [编辑](components/schedule/ScheduleCustomPromptSettings.tsx) · [生成](utils/scheduleGenerator.ts) |
@@ -85,7 +87,7 @@
 | 特别时光 · 来我家过年 | 邀请一位角色一起过除夕，随时继续或重温 | [活动](components/events/newYear/EveSessionApp.tsx) · [存档](docs/features/new-year-dumpling-courtyard.md) |
 | 人生重映 | 查看入场进度，用小说长篇或视觉小说阅读。完成后预览结局，选一位角色分享结局卡 | [阅读](components/lifeReplay/LifeReplayScene.tsx) · [分享](components/lifeReplay/ReplayOutcomeShare.tsx) · [结局卡](utils/lifeReplayShare.ts) |
 | 角色卡创作工坊 | 在问卷中选择本人作答或内心作答，预览和编辑后再采纳。单题作答只提供角色名、正式卡设定与世界观、当前问题和作答形式 | [问卷](apps/CharacterCardWorkbench.tsx) · [单题作答](utils/characterCardWorkbenchAnswer.ts) |
-| 居委会（开发中，入口隐藏） | 围桌调解、换位试说、改变一个假设和中途回看，保留旧会话与旧卡片 | [调解会](apps/CommunityCommitteeApp.tsx) · [记录与写回](utils/communityCommitteeService.ts) |
+| 居委会 | 围桌调解、换位试说、改变一个假设和中途回看，保留旧会话与旧卡片 | [调解会](apps/CommunityCommitteeApp.tsx) · [记录与写回](utils/communityCommitteeService.ts) |
 | 原版私聊的区间多选和心象翻译 | 勾选两条消息后，点「选择到这里」补选中间正文。已有心象译文可以手动重译 | [多选](utils/chatMessageRange.ts) · [心象](utils/thinkingTranslation.ts) |
 | 原版记忆宫殿的选页功能 | 手动总结可选一页或连续多页，预览后提交同一区间 | [选页](apps/MemoryPalaceApp.tsx) · [页边界](utils/memoryPalace/rangeMessagePage.ts) |
 | 设置里的轮询与决策模型 | 主、副 API 轮询支持全选或全不选当前搜索结果。OpenAI 决策接口提示留空时所用的模型 | [模型选择](components/settings/ApiRotationModelPicker.tsx) · [决策配置](components/settings/DecisionConnectionFields.tsx) |

@@ -154,7 +154,7 @@ interface ChangelogEntry {
 }
 
 const PERSONAL_CHANGELOG_ENTRIES: ChangelogEntry[] = [
-    { id: 'personal-2026-12-30', title: '12 月 30 日更新', subtitle: '首页搜索、桌面布局、来我家过年、角色日程提示词与 Gemini 原生接口。', date: '2026-12-30', dateKind: '发布', src: 'changelogs/personal-2026-12-30.html' },
+    { id: 'personal-2026-12-30', title: '12 月 30 日更新', subtitle: '首页搜索、居委会、来我家过年、辩论赛与创作工具改进、日程提示词和 Gemini 原生接口。', date: '2026-12-30', dateKind: '发布', src: 'changelogs/personal-2026-12-30.html' },
     { id: 'personal-2026-12-23', title: '12 月 12 日至 12 月 23 日更新', subtitle: '个人空间、桌面搜索、重映结局分享与工坊问卷作答。', date: '2026-12-23', dateKind: '12 月 30 日发布', src: 'changelogs/personal-2026-12-23.html' },
     { id: 'personal-2026-12-11', title: '11 月 28 日至 12 月 11 日更新', subtitle: '阅读室、周边工坊、浏览器及聊天与彼方更新。', date: '2026-12-11', dateKind: '发布', src: 'changelogs/personal-2026-12-11.html' },
     { id: 'personal-2026-11-20', title: '11 月 20 日更新', subtitle: '笔友会章节编辑与旁批、热梗条目、教材导入和时间胶囊。', date: '2026-11-20', dateKind: '发布', src: 'changelogs/personal-2026-11-20.html' },
