@@ -41,7 +41,7 @@ export const shouldShowUpdateNotification = (): boolean => supportsDialog() && U
 
 /**
  * 新装设备首次确认使用说明时调用：版本公告是给老用户看的更新说明，新用户不弹。
- * 月度信（打赏报告与感谢名单）和 12.24–12.25 圣诞限定时光提醒不是版本说明，新用户也照常收到，所以不记已读。
+ * 12.24–12.25 圣诞限定时光提醒不是版本说明，新用户也照常收到，所以不记已读。
  */
 export const markUpdateNotificationsSeen = (): void => {
     for (const key of UPDATE_QUEUE_KEYS) {

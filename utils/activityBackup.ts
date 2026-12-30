@@ -36,7 +36,7 @@ export function applyFriendFeedMedia(feed: FriendFeedState, media: FriendFeedMed
     }
     if(media.coverImages!==undefined&&(!media.coverImages||typeof media.coverImages!=='object'||Array.isArray(media.coverImages)||Object.values(media.coverImages).some(image=>!isLocalFriendImage(image))))throw new Error('哔哔封面备份格式不正确');
     const pictures = new Map(media.posts.map(p => [p.id, p.images]));
-    return { ...feed, ...(media.coverImages?{settings:{...feed.settings,coverImages:{...feed.settings?.coverImages,...media.coverImages}}}:{}), posts: feed.posts.map(p => pictures.has(p.id) ? { ...p, images: pictures.get(p.id)!.map(i => ({ ...i })) } : p) };
+    return { ...feed, ...(media.coverImages?{settings:{...feed.settings,coverImages:{...feed.settings?.coverImages,...media.coverImages}} as FriendFeedState['settings']}:{}), posts: feed.posts.map(p => pictures.has(p.id) ? { ...p, images: pictures.get(p.id)!.map(i => ({ ...i })) } : p) };
 }
 
 /** Closet photos reference an immutable saved item and an edited part inside it. */

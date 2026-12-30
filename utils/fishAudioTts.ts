@@ -17,7 +17,7 @@ import { hashTtsParams, getCachedTts, saveCachedTts } from './ttsCache';
 import { normalizeApiKey } from './minimaxApiKey';
 import { migrateFishModel } from './apiConfigNormalize';
 import { getRefreshedFishAudioModels, normalizeFishAudioModelId } from './fishAudioModels';
-import { getProxyWorkerUrl } from './proxyWorker';
+import { requireProxyWorkerUrl } from './proxyWorker';
 import { getFishS3Directions } from './ttsProvider';
 import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { isStaticWebDeployment } from './staticWebDeployment';
@@ -378,7 +378,7 @@ const fishFetchAudio = async (
   let url: string;
   let headers: Record<string, string>;
   if (shouldBypassWebProxy()) {
-    url = `${getProxyWorkerUrl()}/fishaudio/tts?model=${encodeURIComponent(model)}`;
+    url = `${requireProxyWorkerUrl()}/fishaudio/tts?model=${encodeURIComponent(model)}`;
     headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
   } else {
     url = FISH_PROXY_PATH;

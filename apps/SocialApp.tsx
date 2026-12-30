@@ -1,4 +1,5 @@
 
+import CharacterActivityProfile from '../components/social/CharacterActivityProfile';
 import React, { useState, useEffect, useRef } from 'react';
 import { twemojiUrl } from '../utils/twemoji';
 import { useOS } from '../context/OSContext';
@@ -95,6 +96,7 @@ const SocialApp: React.FC = () => {
     useAppShortcut(ShortcutAppID.Social, intent => { setSelectedPost(null); setIsCreateOpen(false); setShowSettings(false); setActiveTab(intent.entryId === 'me' ? 'me' : 'home'); });
     const [isCreateOpen, setIsCreateOpen] = useState(false); 
     
+    const [activityProfileCharacterId, setActivityProfileCharacterId] = useState('');
     const [selectedPost, setSelectedPost] = useState<SocialPost | null>(null);
     // 刷新和桌面「Spark 热帖」组件共用一把锁，组件在后台刷新时这里也显示转圈
     const isRefreshing = useSparkRefreshing();
@@ -772,7 +774,7 @@ ${buildSparkCommentHistory(post)}
             <div className="p-3">
                 <div className="flex justify-between items-center gap-2">
                     <div className="flex flex-1 items-center gap-2 min-w-0">
-                        <TokenImg value={post.authorAvatar} className="w-5 h-5 rounded-full object-cover shrink-0 ring-1 ring-white/50" />
+                        {post.authorCharId ? <button type="button" onClick={(e) => { e.stopPropagation(); setActivityProfileCharacterId(post.authorCharId!); }} aria-label={`查看 ${post.authorName} 的主页`}><TokenImg value={post.authorAvatar} className="w-5 h-5 rounded-full object-cover shrink-0 ring-1 ring-white/50" alt={post.authorName} /></button> : <TokenImg value={post.authorAvatar} className="w-5 h-5 rounded-full object-cover shrink-0 ring-1 ring-white/50" />}
                         <span className="text-[11px] text-slate-700 truncate font-medium">{post.authorName}</span>
                     </div>
                     <button type="button" aria-label={post.isLiked ? '取消点赞' : '点赞'} onClick={(e) => handleLike(e, post)} className="relative flex shrink-0 items-center gap-1 text-slate-400 group-hover:text-slate-600 transition-colors before:absolute before:-inset-y-3 before:-left-2 before:-right-3 before:content-['']">
@@ -806,7 +808,7 @@ ${buildSparkCommentHistory(post)}
                     <div className="sully-side-bleed short-kb:hidden flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
                         <BackButton onClick={handleClosePost} className="text-slate-800" />
                         <div className="flex items-center gap-2">
-                            <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
+                            {selectedPost.authorCharId ? <button type="button" onClick={() => setActivityProfileCharacterId(selectedPost.authorCharId!)} aria-label={`查看 ${selectedPost.authorName} 的主页`}><TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" alt={selectedPost.authorName} /></button> : <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />}
                             <span className="text-sm font-bold text-slate-800">{selectedPost.authorName}</span>
                         </div>
                         <button onClick={() => { setSharing('post'); trackEvent('打开分享帖子面板'); }} className="p-2 -m-2 active:opacity-60"><Icons.Share className="w-6 h-6 text-slate-800 cursor-pointer hover:text-[#ff2442]" /></button>
@@ -841,7 +843,7 @@ ${buildSparkCommentHistory(post)}
                                 {selectedPost.comments.length === 0 && !commentsGen.running && !commentsGen.failure && <div className="text-center text-slate-500 text-xs py-10">快来抢沙发...</div>}
                                 {selectedPost.comments.map(c => (
                                     <div key={c.id} className="flex gap-3 animate-fade-in group">
-                                        <TokenImg value={c.authorAvatar} className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-100" />
+                                        {c.authorCharId ? <button type="button" onClick={() => setActivityProfileCharacterId(c.authorCharId!)} aria-label={`查看 ${c.authorName} 的主页`}><TokenImg value={c.authorAvatar} className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-100" alt={c.authorName} /></button> : <TokenImg value={c.authorAvatar} className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-100" />}
                                         <div className="flex-1">
                                             <div className="flex justify-between items-start">
                                                 <span className={`text-xs font-bold ${c.isCharacter ? 'text-slate-800' : 'text-slate-500'}`}>{c.authorName}</span>
@@ -1217,6 +1219,7 @@ ${buildSparkCommentHistory(post)}
             </div>
 
             {selectedPost && renderDetail()}
+            {activityProfileCharacterId && <CharacterActivityProfile characterId={activityProfileCharacterId} characters={characters} onClose={() => setActivityProfileCharacterId('')} />}
             {userBgPicker.input}
             {socialAvatarPicker.element}
             {confirmDialog}

@@ -1,8 +1,6 @@
-import { isStationAudioId, isStationPartId } from './mindStationTypes';
-import { isWishMediaId } from './wishVaultTypes';
 import { isSpaceMediaId } from './personalSpace/media';
 import { MAX_SPACE_ASSET_BYTES } from './personalSpace/designMedia';
-
+const SPACE_MEDIA_DIR = 'assets/personal-space';
 /**
  * Voice favorites and saved Live2D companion-preset voices live in IndexedDB's
  * generic `assets` store as metadata plus raw Blob assets.
@@ -25,11 +23,6 @@ export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
 /** 其他直接存着二进制的行，如生成的歌曲。不放在 assets/ 下：旧版本会把那里的路径都当图片展开。 */
 export const ASSET_BLOB_BACKUP_DIR = 'asset-blobs';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
-const STUDIO_MEDIA_DIR = 'assets/studio-media';
-const SPACE_MEDIA_DIR = 'assets/personal-space';
-const isStudioMedia = (id: string) => isWishMediaId(id) || isStationAudioId(id) || isSpaceMediaId(id);
-const SONG_AUDIO_BACKUP_DIR = 'assets/song-recordings';
-export const isSongAudioAssetId = (id: string) => /^(?:acestep_|mmmusic_)/.test(id);
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
 
 export interface VoiceBackupBlobMarker {
@@ -52,7 +45,6 @@ type ReadBinaryFile = (path: string) => Promise<Uint8Array | null>;
 
 const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => {
     if (typeof asset?.id !== 'string') return false;
-    if (isStudioMedia(asset.id) || isSongAudioAssetId(asset.id)) return true;
     if (isCompanionVoiceAssetId(asset.id)) return true;
     if (asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return true;
     return asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX) && asset.data?.favorite === true;
@@ -60,7 +52,7 @@ const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string }
 
 const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => (
     typeof asset?.id === 'string'
-    && (isStudioMedia(asset.id) || isSongAudioAssetId(asset.id) || isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
+    && (isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
 );
 
 /** A message recording may be a favorite. Never exclude it by key alone when
@@ -79,12 +71,8 @@ export function mayIncludeVoiceAsset(id: string, includeFavorites: boolean): boo
 export const shouldIncludeVoiceRelatedAssetInBackup = (value: unknown, includeFavorites = true): boolean => {
     const asset = value as AssetRecord | null | undefined;
     if (!asset || typeof asset.id !== 'string') return true;
-    if (asset.id.startsWith('tts_') || isStationPartId(asset.id)) return false;
-    if (isStudioMedia(asset.id) || isSongAudioAssetId(asset.id)) return includeFavorites;
-    if (isCompanionVoiceAssetId(asset.id)) return includeFavorites;
-    if (asset.id === VOICE_FAVORITES_INDEX_ASSET_ID || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return includeFavorites;
-    if (asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX)) return includeFavorites && asset.data?.favorite === true;
-
+    if (!mayIncludeVoiceAsset(asset.id, includeFavorites)) return false;
+    if (asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX)) return asset.data?.favorite === true;
     return true;
 };
 
@@ -93,9 +81,7 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
     const marker = value as Partial<VoiceBackupBlobMarker>;
     return marker[VOICE_BACKUP_MARKER] === true
         && typeof marker.path === 'string'
-        && (marker.path.startsWith(STUDIO_MEDIA_DIR + '/') || marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
-            || marker.path.startsWith(`${SPACE_MEDIA_DIR}/`)
-            || marker.path.startsWith(`${SONG_AUDIO_BACKUP_DIR}/`)
+        && (marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${COMPANION_VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${ASSET_BLOB_BACKUP_DIR}/`)
             || marker.path.startsWith(`${LEGACY_VOICE_BACKUP_DIR}/`))
@@ -107,56 +93,6 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
 /** 一行还原后要占的字节数，恢复按它分批。 */
 export const voiceRowBytes = (row: any): number => isVoiceBackupBlobMarker(row?.data?.blob) ? row.data.blob.size : 0;
 
-const audioBackupDir = (id: string) => isSpaceMediaId(id) ? SPACE_MEDIA_DIR : isStudioMedia(id) ? STUDIO_MEDIA_DIR : isSongAudioAssetId(id) ? SONG_AUDIO_BACKUP_DIR
-    : isCompanionVoiceAssetId(id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
-
-/** Synchronous cursor-safe export. Queue the Blob itself; read it only when its
- * ZIP entry is compressed. Marker semantics match the legacy byte writer. */
-export function externalizeVoiceMessageBlob(
-    value: unknown,
-    index: number,
-    writeBlob: (path: string, blob: Blob) => void,
-): void {
-    const asset = value as AssetRecord;
-    if (!isVoiceAsset(asset) || !asset.data || !(asset.data.blob instanceof Blob)) return;
-    const blob = asset.data.blob;
-    const backupDir = audioBackupDir(asset.id);
-    const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
-    writeBlob(path, blob);
-    asset.data.blob = { [VOICE_BACKUP_MARKER]: true, path, mimeType: blob.type || 'audio/mpeg', size: blob.size } satisfies VoiceBackupBlobMarker;
-}
-
-/**
- * Mutates the export clone in place. Dedicated favorite audio rows, the legacy
- * per-chat favorite shape, and companion-preset dependencies are externalized;
- * shared `tts_*` entries remain reproducible cache and are never copied.
- */
-export async function externalizeVoiceMessageBlobs(
-    assets: unknown,
-    writeFile: WriteBinaryFile,
-): Promise<number> {
-    if (!Array.isArray(assets)) return 0;
-
-    let written = 0;
-    for (let index = 0; index < assets.length; index++) {
-        const asset = assets[index] as AssetRecord;
-        if (!isVoiceAsset(asset) || !asset.data || !(asset.data.blob instanceof Blob)) continue;
-
-        const blob = asset.data.blob;
-        const backupDir = audioBackupDir(asset.id);
-        const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
-        await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
-        asset.data.blob = {
-            [VOICE_BACKUP_MARKER]: true,
-            path,
-            mimeType: blob.type || 'audio/mpeg',
-            size: blob.size,
-        } satisfies VoiceBackupBlobMarker;
-        written++;
-    }
-    return written;
-}
-
 /** 单份文件损坏时跳过那一行，不影响其余内容。skip 只吞掉内容损坏，读文件失败照常抛出，见 backupFormat.ts 的 createDamagedPictureGuard。 */
 export interface DamagedVoiceHandling {
     skip: <T>(read: () => Promise<T>) => Promise<T | null>;
@@ -166,7 +102,6 @@ export interface DamagedVoiceHandling {
 /** 写库前核对语音和歌曲文件，读完一份就丢，不留在内存里。缺文件时抛错。 */
 export async function checkVoiceMessageBlobs(rows: readonly any[], readFile: ReadBinaryFile, damaged?: DamagedVoiceHandling): Promise<void> {
     for (const row of rows) if (isVoiceBackupBlobMarker(row?.data?.blob)) await restoreVoiceMessageBlobs([{ ...row, data: { ...row.data } }], readFile, damaged);
-
 }
 
 /** 把标记换回 Blob。损坏的那几行交给 damaged 处理并从 assets 里去掉；没传 damaged 时抛错。 */
@@ -198,7 +133,6 @@ export async function restoreVoiceMessageBlobs(
             await damaged.onDamaged(asset.id);
             dropped.add(raw);
             continue;
-
         }
         // Copy into a fresh ArrayBuffer: TS 5.7 models an arbitrary Uint8Array's
         // backing store as ArrayBufferLike (possibly SharedArrayBuffer), while
@@ -215,3 +149,5 @@ export async function restoreVoiceMessageBlobs(
     }
     return restored;
 }
+
+export const isSongAudioAssetId = (id: string) => /^(?:acestep_|mmmusic_)/.test(id);

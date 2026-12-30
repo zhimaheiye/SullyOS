@@ -67,7 +67,7 @@ export const JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS = [
             '.sully-journal-paper-user', '.sully-journal-paper-char',
             '.sully-journal-page-content', '.sully-journal-page-meta',
             '.sully-journal-page-title', '.sully-journal-page-date',
-            '.sully-journal-textarea', '.sully-journal-sticker', '.sully-journal-texture',
+            '.sully-journal-textarea', '.sully-journal-observations', '.sully-journal-sticker', '.sully-journal-texture',
         ],
     },
     {
@@ -115,7 +115,7 @@ export const describeJournalClass = classDescriber({
     'sully-journal-entry-badges': '日记条目标记', 'sully-journal-empty': '暂无日记提示',
     'sully-journal-editor-header': '书写页顶栏', 'sully-journal-editor-stage': '书写页内容区', 'sully-journal-spread': '日记双页', 'sully-journal-spread-page': '双页中的一页', 'sully-journal-spread-user': '双页中的用户页', 'sully-journal-spread-char': '双页中的角色页',
     'sully-journal-paper': '日记纸张', 'sully-journal-paper-user': '用户的日记纸张', 'sully-journal-paper-char': '角色的日记纸张', 'sully-journal-page-content': '日记页内容', 'sully-journal-page-meta': '日记页眉', 'sully-journal-page-title': '日记页标题', 'sully-journal-page-date': '日记页日期',
-    'sully-journal-textarea': '日记输入区', 'sully-journal-sticker': '日记贴纸', 'sully-journal-texture': '日记纸纹',
+    'sully-journal-textarea': '日记输入区', 'sully-journal-observations': '日记观察', 'sully-journal-sticker': '日记贴纸', 'sully-journal-texture': '日记纸纹',
     'sully-journal-bottom-controls': '日记底部工具区', 'sully-journal-tabs': '日记页签栏', 'sully-journal-tab': '日记页签', 'sully-journal-tab-active': '当前日记页签', 'sully-journal-paper-picker': '日记纸张选择栏', 'sully-journal-paper-swatch': '日记纸张色块',
     'sully-journal-sticker-button': '日记贴纸按钮', 'sully-journal-sticker-panel': '日记贴纸面板',
     'sully-journal-theme-art': '日记主题装饰层', 'sully-journal-theme-art-letterpress': '「邮局档案册」装饰层', 'sully-journal-theme-art-sakura': '「星夜角色相册」装饰层', 'sully-journal-theme-art-forest': '「野外观察手册」装饰层', 'sully-journal-theme-art-midnight': '「午夜记忆编辑器」装饰层',

@@ -7,6 +7,14 @@
 export const WORLD_API_KEY = 'world_home_api';
 export const WORLD_CUSTOM_STYLE_KEY = 'world_custom_styles';
 
+export function importWorldHomeLocal(data: Record<string, string> | null | undefined): void {
+    if (!data || typeof data !== 'object') return;
+    try {
+        if (typeof data[WORLD_API_KEY] === 'string') localStorage.setItem(WORLD_API_KEY, data[WORLD_API_KEY]);
+        if (typeof data[WORLD_CUSTOM_STYLE_KEY] === 'string') localStorage.setItem(WORLD_CUSTOM_STYLE_KEY, data[WORLD_CUSTOM_STYLE_KEY]);
+    } catch { /* ignore */ }
+}
+
 export function exportWorldHomeLocal(): Record<string, string> | undefined {
     try {
         const out: Record<string, string> = {};
@@ -14,12 +22,4 @@ export function exportWorldHomeLocal(): Record<string, string> | undefined {
         const styles = localStorage.getItem(WORLD_CUSTOM_STYLE_KEY); if (styles) out[WORLD_CUSTOM_STYLE_KEY] = styles;
         return Object.keys(out).length ? out : undefined;
     } catch { return undefined; }
-}
-
-export function importWorldHomeLocal(data: Record<string, string> | null | undefined): void {
-    if (!data || typeof data !== 'object') return;
-    try {
-        if (typeof data[WORLD_API_KEY] === 'string') localStorage.setItem(WORLD_API_KEY, data[WORLD_API_KEY]);
-        if (typeof data[WORLD_CUSTOM_STYLE_KEY] === 'string') localStorage.setItem(WORLD_CUSTOM_STYLE_KEY, data[WORLD_CUSTOM_STYLE_KEY]);
-    } catch { /* ignore */ }
 }

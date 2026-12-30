@@ -41,7 +41,7 @@ export async function claimFriendInboxAnnouncements() {
     return result;
 }
 /** 从外面打开哔哔时停在哪：某条动态（可定位到一条评论）、动态列表；都不给是互动提醒。 */
-type InboxTarget={postId?:string;commentId?:string;list?:true};
+type InboxTarget={postId?:string;commentId?:string;list?:true;returnToInbox?:boolean};
 let pending:InboxTarget|undefined;
 const OPEN='friend-feed-open-inbox';
 export function requestFriendInbox(target:InboxTarget={}){pending=target;window.dispatchEvent(new Event(OPEN));}

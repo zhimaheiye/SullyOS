@@ -435,7 +435,9 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   // 仅内置条目带上回调。预览期间可能重新渲染，按对象引用比对会漏记，按名称比对会误记同名作品。
   const builtinWhitebox: WardrobeEntry[] = BUILTIN_WHITEBOX_PRESETS.map(item=>({
     id:item.id, name:item.name, kind:'chat-decoration', categories:['chat','whitebox'],
-    contents:'完整聊天装扮 · 布局、气泡、背景与心象', attributionKey:async()=>'', read:async()=>item.read(),
+    contents:item.id.startsWith('builtin-classic-')?'仅替换所选角色的白框 CSS，保留其它装扮':'完整聊天装扮 · 布局、气泡、背景与心象',
+    swatch:'swatch' in item?item.swatch:undefined,
+    attributionKey:async()=>'', read:async()=>item.read(),
     afterApply:()=>trackBuiltinWhiteboxApplied(item.id),
   }));
   const builtinBubbles: WardrobeEntry[] = Object.values(PRESET_THEMES).map(bubbles=>({id:'builtin-bubble-'+bubbles.id,name:bubbles.name,kind:'chat-decoration',categories:['bubbles'],contents:'聊天气泡',attributionKey:async()=>'',read:async()=>validateDecoration({format:'sullyos-chat-decoration',version:1,name:bubbles.name,parts:{bubbles:structuredClone(bubbles)}})}));

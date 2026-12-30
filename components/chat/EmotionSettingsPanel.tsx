@@ -52,7 +52,7 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                 }}
                 followButtonLabel="清空并回退主 API"
                 globalScopeNotice="全局共用 · 修改后对所有角色的情绪与意识流评估生效"
-                helperText="与日程开关联动：日程开启时自动启用情绪评估。留空时自动使用主对话 API。"
+                helperText="下方是当前角色的专属覆盖。留空并保存后会使用「系统设置 → 副 API 管理」中的情绪配置；该功能继续沿用原有来源时才使用主 API。"
                 meta={{ appId: 'chat', appName: '消息', charId: char.id, charName: char.name }}
             />
 

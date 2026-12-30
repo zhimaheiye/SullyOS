@@ -87,6 +87,13 @@ import { orderWorldEpisodes } from './worldHome/episodeOrder';
 import type { InstalledCustomApp, CustomAppDataRecord, CustomAppWriteRecord } from './customApps/types';
 import { mergeRestoredCustomAppIcon, sanitizeRestoredCustomApps } from './customApps/restoredApps';
 import { fillPhotoMedia } from './photoMediaRows';
+import { migrateLegacyWhiteboxPresets } from './legacyWhiteboxPresets';
+import { patchSentSticker } from './emojiBackup';
+import { exportAmsg2GlobalConfig } from './activeMsgStore';
+import { exportUserLocationSettings } from './userLocationBackup';
+import { exportSubtitleSettings } from './chatTranslationStyle';
+import { exportBeautyAuthorBackup } from './beautyAuthorBackup';
+import { exportBeautyPreferences } from './beautyPreferencesBackup';
 import { OBSIDIAN_DIARY_EPOCH, restoreDiaryAsset } from './obsidianDiaryConfig';
 
 
@@ -546,6 +553,7 @@ const updateStoredRow = async <T,>(storeName: string, id: string, update: (curre
 
 /** watchLoss：只有本页所在空间的主库参与「被清空重建」的识别，跨空间打开别人的库不算。 */
 function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
+ const spaceId = DB_NAME === 'AetherOS_Data' ? DEFAULT_SPACE_ID : DB_NAME.slice('AetherOS_Data__'.length);
  let dbPromise: Promise<IDBDatabase> | null = null;
  const open = (): Promise<IDBDatabase> => {
   if (dbPromise) return dbPromise;
@@ -2511,7 +2519,7 @@ export const DB = {
   },
 
   /** 模式与消息边界同事务提交，旧标签页的普通设置不能覆盖隔离边界。 */
-  updateGroup: async (id: string, updates: Partial<GroupProfile>): Promise<GroupProfile> => {
+  updateGroup: async (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)): Promise<GroupProfile> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
           const tx = db.transaction([STORE_GROUPS, STORE_MESSAGES], 'readwrite');
@@ -2521,7 +2529,8 @@ export const DB = {
           req.onsuccess = () => {
               const current = req.result as GroupProfile | undefined;
               if (!current) { tx.abort(); return; }
-              const { contextRevision: _revision, contextStartMessageId: _start, ...patch } = updates;
+              const resolved = typeof updates === 'function' ? updates(current) : updates;
+              const { contextRevision: _revision, contextStartMessageId: _start, ...patch } = resolved;
               next = { ...current, ...patch };
               if ((next.conversationMode || 'normal') !== (current.conversationMode || 'normal')) {
                   const cursor = tx.objectStore(STORE_MESSAGES).index('groupId').openCursor(IDBKeyRange.only(id), 'prev');
@@ -2603,9 +2612,6 @@ export const DB = {
       });
   },
 
-  /** 在同一事务里读最新的群资料再合并；群已解散时不写，返回 undefined。 */
-  updateGroup: async (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)): Promise<GroupProfile | undefined> =>
-      (await updateStoredRow<GroupProfile>(STORE_GROUPS, id, latest => ({ ...latest, ...(typeof updates === 'function' ? updates(latest) : updates), id }), 'updateGroup')) ?? undefined,
 
   deleteGroup: async (id: string): Promise<void> => {
       const db = await openDB();
@@ -5849,7 +5855,7 @@ export const DB = {
                   .slice(0, API_CALL_LOG_MAX_ENTRIES);
               const kept = new Set(pruned.map(row => row.id));
               for (const row of cur) if (!kept.has(row.id)) store.delete(`diagnostic:${row.id}`);
-              store.put({ id: 'log', entries: pruned, clearedAt });
+              store.put({ id: 'log', entries: pruned, clearedAt: req.result?.clearedAt ?? 0 });
           };
       });
   },
@@ -7144,7 +7150,27 @@ export const DB = {
           });
       };
 
-      const mediaOnly = data.collaborationBackupMode === 'media_only';
+      const mediaOnly = isMediaOnlyBackup(data);
+      const patched = mediaOnly && data.imagePatches !== undefined;
+      const textOnly = data.collaborationBackupMode === 'text_only';
+      const textTables = new Map<string, TextTableRestore>();
+      const replacedTextTables = new Set<TextTableRestore>();
+      const textTable = (storeName: string): TextTableRestore | undefined => {
+          if (!textOnly || !keepsLocalMedia(storeName) || !hasStore(storeName)) return undefined;
+          if (!textTables.has(storeName)) textTables.set(storeName, new TextTableRestore(db, storeName, storeName));
+          return textTables.get(storeName);
+      };
+      const writeTextRows = async (storeName: string, rows: any[]): Promise<boolean> => {
+          const table = textTable(storeName);
+          await table?.write(rows);
+          return Boolean(table);
+      };
+      const replacesTextTable = (storeName: string): boolean => {
+          const table = textTable(storeName);
+          if (table) replacedTextTables.add(table);
+          return Boolean(table);
+      };
+      const patchReport = options.patchReport ?? createPatchReport();
       if (!mediaOnly && data.personalSpaceRecords !== undefined) {
           const { validatePersonalSpaceBackup } = await import('./personalSpaceBackup');
           await validatePersonalSpaceBackup(data.personalSpaceRecords);
