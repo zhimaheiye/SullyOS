@@ -71,6 +71,13 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [editingIdx, setEditingIdx] = useState<number | null>(null);
+    const [lockedHintIdx, setLockedHintIdx] = useState<number | null>(null);
+    const lockedHintTimerRef = useRef<number | null>(null);
+    const showLockedHint = (idx: number) => {
+        setLockedHintIdx(idx);
+        if (lockedHintTimerRef.current !== null) window.clearTimeout(lockedHintTimerRef.current);
+        lockedHintTimerRef.current = window.setTimeout(() => { setLockedHintIdx(null); lockedHintTimerRef.current = null; }, 1600);
+    };
     const [editTime, setEditTime] = useState('');
     const [editActivity, setEditActivity] = useState('');
     const [editDesc, setEditDesc] = useState('');
@@ -456,8 +463,6 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             <span className="sully-schedule-activity text-sm font-bold">{slot.activity}</span>
                                         </div>
                                         {slot.contractSourceId && <p className="text-[11px] opacity-70 mt-1">固定约定 · 在时光契约中编辑</p>}
-                                        {slot.homePosition && <p className="text-[11px] opacity-60 mt-1">{homePositionLabel(slot, character)}</p>}
-
                                         {(slot.homePosition || slot.location) && <p className="text-[11px] opacity-60 mt-1 break-words">{slot.homePosition ? homePositionLabel(slot, character) : slot.location}</p>}
                                         {!previewNow && character && (slot.personalSpace || slot.location || slot.homePosition?.kind === 'home') && <LifeScheduleLink slot={slot} charId={character.id} />}
                                         {slot.realPlace && schedulePlaceUrl(slot.realPlace) && <a

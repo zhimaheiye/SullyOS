@@ -290,11 +290,9 @@ describe('resolveBundleUrl', () => {
     expect(resolveBundleUrl({ AMSG_BUNDLE_URL: 'not a url' })).toBeNull();
   });
 
-  it('按通道取官方那条线：正式版跟 main，canary 跟 canary 分支', () => {
-    expect(resolveBundleUrl({}, 'stable')).toBe(official);
-    expect(resolveBundleUrl({}, 'canary')).toBe(
-      'https://raw.githubusercontent.com/Tosd0/sullyos-workers/canary/amsg/worker.bundle.js',
-    );
+  it('按通道取官方那条线：公开版不默认指向第三方仓库', () => {
+    expect(resolveBundleUrl({}, 'stable')).toBeNull();
+    expect(resolveBundleUrl({}, 'canary')).toBeNull();
   });
 
   it('配了 AMSG_BUNDLE_URL 就只认它，通道不起作用', () => {

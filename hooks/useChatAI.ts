@@ -67,6 +67,21 @@ import type { QuestionReceipt } from '../utils/personalSpaceTypes';
 import { EMPTY_CHAT_STREAMING, patchChatStreaming, setSessionEntry, type ChatStreamingPreview, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { beginChatSendProgress } from '../utils/chatSendProgress';
 
+export const takeAmsg2TextScheduleCalls = (content: string): { calls: FireScheduleTextCall[]; rest: string } => {
+    const calls = extractFireScheduleTextCalls(content);
+    return { calls, rest: calls.length ? stripTextFakedMcpCalls(content, calls) : content };
+};
+
+export const stripAmsg2ScheduleSyntax = (content: string): string => takeAmsg2TextScheduleCalls(content).rest;
+
+export const maskAmsg2ScheduleSyntaxForPreview = (text: string): string => {
+    const stripped = stripAmsg2ScheduleSyntax(text);
+    const open = stripped.indexOf(AMSG_FIRE_SCHEDULE_TOOL);
+    if (open >= 0) return stripped.slice(0, open);
+    const tail = /[a-z_]+$/.exec(stripped);
+    return tail && AMSG_FIRE_SCHEDULE_TOOL.startsWith(tail[0]) ? stripped.slice(0, tail.index) : stripped;
+};
+
 
 import { isModelReply } from '../utils/customApps/chatMessage';
 
@@ -653,7 +668,6 @@ export const useChatAI = ({
     const [streamingThinking, setStreamingThinking] = useState('');
     // 预览仍在场时，这些已落库消息暂不上屏；每轮单独记录，避免隐藏以前的回复。
     const [streamingHandoverIds, setStreamingHandoverIds] = useState<number[]>([]);
-    const [recallStatus, setRecallStatus] = useState<string>('');
 
     const [inboxWait, setInboxWait] = useState<{ charId: string; token: object } | null>(null);
     const inboxStatus = inboxWait && inboxWait.charId === char?.id ? '正在接收刚到的消息…' : '';
@@ -784,7 +798,7 @@ export const useChatAI = ({
     const triggerAI = async (
         currentMsgs: Message[],
         overrideApiConfig?: { baseUrl: string; apiKey: string; model: string },
-        opts?: { skipEmotionInjection?: boolean; rerollInstruction?: string },
+        opts?: { skipEmotionInjection?: boolean; rerollInstruction?: string; replaces?: number[] },
 
     ) => {
         if (localTypingCharId || characterTyping || !char) return;
@@ -810,17 +824,41 @@ export const useChatAI = ({
         const amsg2Session = createAmsg2ToolSession({
             char, userProfile, groups, realtimeConfig, apiConfig, updateCharacter,
         });
+        // 落一条气泡只为刷新界面时读哪一截：界面给了读法就照界面画得出来的范围读。
+        const readRefreshTail = () => loadRefreshMessages
+            ? loadRefreshMessages(char.id)
+            : DB.getRecentMessagesByCharId(char.id, CHAT_REFRESH_FULL_LIMIT);
         const releaseReply = acquireChatReply(char.id);
         if (!releaseReply) return;
+        const replaces = opts?.replaces ?? [];
+        if (replaces.length) holdReplacedReplies(char.id, replaces);
+        else releaseReplacedReplies(char.id);
+        let replaced = false;
+        const sendAnchor = currentMsgs.at(-1);
+        const sendProgress = beginChatSendProgress(char.id,
+            sendAnchor?.role === 'user' && typeof sendAnchor.id === 'number' ? sendAnchor.id : null);
         const replyRun = createReplyRun(char.id);
         amsg2Session.signal = replyRun.signal;
         const replyStep = <T>(operation: () => Promise<T>) => withReplyCancellation(replyRun, operation);
+        let streamPreviewPump: ReturnType<typeof createCoalescedRunner> | undefined;
+        const replyCharId = char.id;
+        const setRecallStatus = (text: string) =>
+            setRecallStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
+        const setSearchStatus = (text: string) =>
+            setSearchStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
+        const setDiaryStatus = (text: string) =>
+            setDiaryStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
+        const setXhsStatus = (text: string) =>
+            setXhsStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
         setLocalTypingCharId(char.id);
 
         setStreamingBubbles([]);
         setStreamingThinking('');
         setStreamingHandoverIds([]);
         setRecallStatus('');
+        setSearchStatus('');
+        setDiaryStatus('');
+        setXhsStatus('');
         // 全局横幅「xx 正在回应…」（ChatBroadcast）。Chat 卸载后，生成占位和这个异步
         // 闭包都会保留并继续落库——横幅靠 window 事件与组件生命周期
         // 解耦，用户切走 Chat 也能看到生成还活着。finally 里派发 end（两条路径都经过）。
@@ -1155,7 +1193,7 @@ export const useChatAI = ({
                 contextHighWaterMark: contextRange?.hwm,
                 realtimeConfig,
                 innerState: skipEmotionInjection ? '' : undefined,
-                musicSnapshot,
+                musicSnapshot: music,
                 translationConfig,
                 htmlMode: { enabled: !!(char as any).htmlModeEnabled, customPrompt: (char as any).htmlModeCustomPrompt },
                 thinkingChain: { enabled: !!(char as any).showThinkingChain, customPrompt: (char as any).thinkingChainCustomPrompt },
@@ -2575,7 +2613,7 @@ export const useChatAI = ({
                     .catch(error => console.warn('[Friend feed] Main task release failed', error));
             }
             if (!instantChatAccepted && !personalSpaceReplyContext) {
-
+                const latestChar = charRef.current?.id === char.id ? charRef.current : char;
                 markAmsgStateDirty({
                     char: { ...latestChar, activeMsg2Config: amsg2Session.getConfig() },
                     userProfile, groups, realtimeConfig,

@@ -18,6 +18,7 @@ import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatCon
 import { trackEvent } from '../../utils/analytics';
 import { isWithdrawnMessage } from '../../utils/messageWithdrawal';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS } from '../../utils/voiceLanguage';
+import { chatMessageFuzzyMatchesKeyword } from '../../utils/chatMessageSearch';
 import { loadGlobalStickerVisionEnabled, resolveStickerVisionEnabled, type StickerVisionMode } from '../../utils/stickerVision';
 
 interface ChatModalsProps {

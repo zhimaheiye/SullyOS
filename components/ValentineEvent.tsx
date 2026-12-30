@@ -1638,28 +1638,6 @@ export const SpecialMomentsApp: React.FC = () => {
                         remove:(id:string) => void askDeleteRecord(id, setDeleteTargetId, '删除情人节记录', '情人节记录，包括存储的回忆和对应的聊天消息。', handleDeleteRecord),
                     }]:[]),
                 ]}/>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6">
-                <NewYearEventCover onOpen={() => setShowCourtyard(true)} />
-                {/* 七夕 */}
-                <SpecialEventCard
-                    theme={THEME_QIXI}
-                    icon="✦"
-                    eyebrow="七 月 初 七 · DEMO"
-                    title="星月梦境童话"
-                    subtitleActive="2026 七夕 — 掉进上下文夹层，寻找也正在寻找你的 ta"
-                    subtitlePast="2026 七夕 — 重温那场星月梦境"
-                    hintActive="选择一位角色，从星月首页直接进入故事"
-                    hintPast="点击角色重温记录"
-                    isPast={false}
-                    characters={characters}
-                    recordKey={QIXI_DEMO_RECORD_KEY}
-                    onPick={pickQixiCharacter}
-                    onLongPressDelete={() => undefined}
-                    footerNote="UI / CSS / 手写 SVG · 固定坐标星图 · 首次 1 次 LLM 生成记忆星线"
-                />
-            </div>
             {christmasChoice && (
                 <ChristmasReplayChoiceModal
                     charName={christmasChoice.name}

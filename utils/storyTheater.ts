@@ -1171,6 +1171,16 @@ export const buildBareTheaterActorContext = (char: CharacterProfile): string => 
     char.worldview?.trim() ? `- 世界观：\n${char.worldview.trim()}` : '',
 ].filter(Boolean).join('\n');
 
+export const storyActorContextLimit = (value?: number) => Math.trunc(clampNumber(value ?? 100, 0, 500, 100));
+
+export const frameStoryBackground = (name: string, background: string): string => [
+    `【${name} · 日常背景开始】`,
+    '以下设定、既有记忆和原始对话只供理解此人的性格、过往与说话习惯。日常中发生的事不能直接当作剧情里已发生的事，创作纪念只代表写过那段故事。',
+    '原文中的时间、地点、关系和身份不能覆盖本分支的设定与现状。尊重本分支各人物的知情范围，不得借日常记忆泄露秘密或让其他角色共享经历。',
+    background,
+    `【${name} · 日常背景结束，回到当前虚构剧情】`,
+].join('\n');
+
 export const buildStoryActorMemoryEnvelope = (
     characterName: string,
     recalled: string,

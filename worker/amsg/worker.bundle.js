@@ -1777,9 +1777,9 @@ function contentParts(value) {
 function readAssistantMessage(message) {
   const parts = contentParts(message?.content);
   const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
-  const native2 = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
+  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
   const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
-  const reasoning = [native2.trim() ? native2 : details || native2, parts.reasoning].filter(Boolean);
+  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
   return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
 }
 var THINKING_TAG_NAME = "(?:think|thinking|thought)(?::[a-z0-9_-]+)?";
@@ -2097,10 +2097,10 @@ function reasoningFields(value, input) {
   const isClaude = /claude|anthropic/.test(model);
   const row = effortRowFor(model);
   if (!row && isClaude) return null;
-  const native2 = isAnthropicEndpoint(input.baseUrl);
-  if (native2 || isOfficialAnthropicHost(input.baseUrl)) {
+  const native = isAnthropicEndpoint(input.baseUrl);
+  if (native || isOfficialAnthropicHost(input.baseUrl)) {
     if (input.blockedByTools) return null;
-    if (native2 && isClaude && isAdaptiveThinkingClaude(model)) {
+    if (native && isClaude && isAdaptiveThinkingClaude(model)) {
       return { body: { thinking: { type: "adaptive" }, reasoning_effort: row[REASONING_EFFORTS.indexOf(effort)] }, dropSampling: true };
     }
     const budget = budgetFor(effort, input.maxTokens);
@@ -2184,13 +2184,13 @@ var nowInTimeZone = (tz, base = /* @__PURE__ */ new Date()) => {
 var wallClockToTimestamp = (wallClockText, tz) => {
   const asDeviceLocal = new Date(wallClockText.trim().replace(" ", "T")).getTime();
   if (!tz || Number.isNaN(asDeviceLocal)) return asDeviceLocal;
-  let t2 = asDeviceLocal;
+  let t = asDeviceLocal;
   for (let i = 0; i < 2; i++) {
-    const drift = nowInTimeZone(tz, new Date(t2)).getTime() - asDeviceLocal;
+    const drift = nowInTimeZone(tz, new Date(t)).getTime() - asDeviceLocal;
     if (drift === 0) break;
-    t2 -= drift;
+    t -= drift;
   }
-  return t2;
+  return t;
 };
 
 // utils/scheduleInjection.ts
@@ -2659,7 +2659,7 @@ var bumpRecurringSend = (log, clientTaskId) => {
 };
 var appendSelfLogTask = (log, task) => ({
   ...log,
-  tasks: [...log.tasks.filter((t2) => t2.taskUuid !== task.taskUuid), task]
+  tasks: [...log.tasks.filter((t) => t.taskUuid !== task.taskUuid), task]
 });
 var appendSelfLogEntry = (log, entry) => {
   const text2 = entry.text.trim().slice(0, entry.reply ? SELF_LOG_REPLY_TEXT_MAX : SELF_LOG_TEXT_MAX);
@@ -4458,9 +4458,9 @@ function assertValidDecision(decision, options = {}) {
       throw new TypeError('decision:"tool-request" toolCalls must be a non-empty array when set');
     }
     for (let i = 0; i < toolCalls.length; i++) {
-      const t2 = toolCalls[i];
-      if (!t2 || typeof t2 !== "object" || Array.isArray(t2)) {
-        throw new TypeError(`toolCalls[${i}] must be a plain object, got ${stringifyDecisionForError(t2)}`);
+      const t = toolCalls[i];
+      if (!t || typeof t !== "object" || Array.isArray(t)) {
+        throw new TypeError(`toolCalls[${i}] must be a plain object, got ${stringifyDecisionForError(t)}`);
       }
     }
     if (!hasPlural) return;
@@ -4563,13 +4563,13 @@ function isValidTimeZoneId(tzId) {
   }
 }
 function utcFromParts(year, month, day, hour, minute, second, ms) {
-  const t2 = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  const t = Date.UTC(year, month - 1, day, hour, minute, second, ms);
   if (year >= 0 && year < 100) {
-    const d = new Date(t2);
+    const d = new Date(t);
     d.setUTCFullYear(year);
     return d.getTime();
   }
-  return t2;
+  return t;
 }
 function wallPartsOf(epochMs, tzId) {
   const parts = formatterFor(tzId).formatToParts(new Date(epochMs));
@@ -5337,7 +5337,7 @@ var REQUEST_ERRORS = {
 function normalizeContentEncoding(raw) {
   const value = String(raw || "").trim().toLowerCase();
   if (!value) return "";
-  const tokens = value.split(",").map((t2) => t2.trim()).filter((t2) => t2 && t2 !== "identity");
+  const tokens = value.split(",").map((t) => t.trim()).filter((t) => t && t !== "identity");
   if (tokens.length === 0) return "";
   if (tokens.length === 1) return tokens[0];
   return value;
@@ -11442,17 +11442,17 @@ var D1Adapter = class {
          AND changes() > 0`;
     const statements = [];
     const rootIndexes = [];
-    for (const t2 of targets) {
+    for (const t of targets) {
       rootIndexes.push(statements.length);
-      statements.push(this._db.prepare(ROOT_SQL).bind(now, userId, t2.namespace, t2.key, t2.updatedAt));
-      if (t2.chunkNamespace !== void 0) {
+      statements.push(this._db.prepare(ROOT_SQL).bind(now, userId, t.namespace, t.key, t.updatedAt));
+      if (t.chunkNamespace !== void 0) {
         statements.push(this._db.prepare(CHUNKS_SQL).bind(
           now,
           userId,
-          t2.chunkNamespace,
-          t2.chunkKeyPrefix,
-          prefixRangeEnd(t2.chunkKeyPrefix),
-          t2.updatedAt
+          t.chunkNamespace,
+          t.chunkKeyPrefix,
+          prefixRangeEnd(t.chunkKeyPrefix),
+          t.updatedAt
         ));
       }
     }
@@ -11496,7 +11496,7 @@ var D1Adapter = class {
        FROM client_state r
        WHERE r.user_id = ? AND r.namespace = ?
        ORDER BY r.updated_at ASC, r.key ASC`;
-    const statements = targets.map((t2) => this._db.prepare(SQL).bind(t2.chunkNamespace, userId, t2.namespace));
+    const statements = targets.map((t) => this._db.prepare(SQL).bind(t.chunkNamespace, userId, t.namespace));
     let results;
     if (statements.length === 1) {
       results = [await statements[0].all()];
@@ -14813,35 +14813,37 @@ var SSE_KEEPALIVE_BYTES = SSE_ENCODER.encode(": keepalive\n\n");
 var SSE_DONE_BYTES = SSE_ENCODER.encode("event: done\ndata: {}\n\n");
 
 // utils/sanitize.ts
-var stripLiteralBackslashN = (t2) => t2.replace(/\\n/g, "\n");
-var replaceWithdrawalsForNotification = (t2) => t2.replace(/\[\[WITHDRAW_TEXT\]\][\s\S]*?\[\[\/WITHDRAW_TEXT\]\]/gi, "\u5BF9\u65B9\u64A4\u56DE\u4E86\u4E00\u6761\u6D88\u606F").replace(/\[\[WITHDRAW_EMOJI\s*[:：]\s*[^\]\r\n]+?\s*\]\]/gi, "\u5BF9\u65B9\u64A4\u56DE\u4E86\u4E00\u4E2A\u8868\u60C5\u5305");
-var stripLeakedSourceTags = (t2) => t2.replace(
+var stripLiteralBackslashN = (t) => t.replace(/\\n/g, "\n");
+var replaceWithdrawalsForNotification = (t) => t.replace(/\[\[WITHDRAW_TEXT\]\][\s\S]*?\[\[\/WITHDRAW_TEXT\]\]/gi, "\u5BF9\u65B9\u64A4\u56DE\u4E86\u4E00\u6761\u6D88\u606F").replace(/\[\[WITHDRAW_EMOJI\s*[:：]\s*[^\]\r\n]+?\s*\]\]/gi, "\u5BF9\u65B9\u64A4\u56DE\u4E86\u4E00\u4E2A\u8868\u60C5\u5305");
+var stripLeakedSourceTags = (t) => t.replace(
   /\s*\[\s*(?:聊\s*(?:天|chat)|chat|通\s*(?:话|call)|call|约\s*(?:会|date)|date)\s*\]\s*/giu,
   "\n"
 );
-var stripTimestamps = (t2) => t2.replace(/\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\]\s*/g, "").replace(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*/gm, "").replace(/（[上下]午\d{1,2}[：:]\d{2}）/g, "").replace(/\(\d{1,2}:\d{2}\s*[AP]M\)/gi, "");
-var stripChineseDate = (t2) => t2.replace(/\[\d{4}[-/年]\d{1,2}[-/月]\d{1,2}.*?\]/g, "");
-var stripRoleNamePrefix = (t2) => t2.replace(/^[\w一-龥]+:\s*/, "");
-var stripBusinessTagsForBubble = (t2) => extractFriendFeedReplyTags(extractFriendFeedReplyTags(t2).text, "HOME_VISIT_REPLY").text.replace(/\[\[OBS_DIARY_START:[\s\S]*?(?:\[\[OBS_DIARY_END\]\]|$)/g, "");
-stripCustomAppShortcutText(extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text, "HOME_VISIT_REPLY").text).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[\s*[记記][录錄]\s*[:：][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "");
-var stripBusinessTagsForNotification = (t2) => stripBusinessTagsForBubble(t2).replace(/\[\[(?:READ_NOTE|XHS_[A-Z_]+|LIFE|NEWS_CARD)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[XHS_[A-Z_]+\]\]/g, "");
-var stripAllDoubleBracketTags = (t2) => t2.replace(/\[\[[\s\S]*?\]\]/g, "");
-var stripQuotes = (t2) => t2.replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, "").replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, "").replace(/\[回复\s*[""“][^""”]*?[""”](?:\.{0,3})\]\s*[：:]?\s*/g, "").replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, "");
-var stripSystemLogLeak = (t2) => t2.replace(/[\[【]\s*(?:系统|系統|System)\s*(?:提示)?\s*[:：][^\[\]【】]*[\]】]\s*/gi, "").replace(/\[\s*(?:系统|系統)\s*\]\s*/g, "");
-var stripMarkdownHeaders = (t2) => t2.replace(/^#{1,6}\s+/gm, "");
-var stripMarkdownBold = (t2) => t2.replace(/\*{2,}/g, "");
-var stripMarkdownDividers = (t2) => t2.replace(/^\s*---\s*$/gm, "").replace(/^\s*[-*+]\s*$/gm, "");
-var stripBackticks = (t2) => t2.replace(/`(\[\[[\s\S]*?\]\])`/g, "$1").replace(/``+/g, "").replace(/(^|\s)`(\s|$)/gm, "$1$2");
-var stripLegacyTrans = (t2) => t2.replace(/%%TRANS%%[\s\S]*/gi, "");
-var collapseWhitespace = (t2) => t2.replace(/\n{3,}/g, "\n\n").trim();
-var stripThinkBlocks = (t2) => splitInlineThinking(t2).content;
-var stripInnerState = (t2) => t2.replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, "");
-var replaceMarkdownLinks = (t2) => t2.replace(/\[([^\]]+)\]\([^)]+\)/g, "[\u94FE\u63A5\uFF1A$1]");
-var replaceSendEmoji = (t2) => t2.replace(/\[\[SEND_EMOJI[:：]\s*(.+?)\]\]/g, "[\u8868\u60C5\uFF1A$1]");
-var replaceEmojiReverseTag = (t2) => t2.replace(/\[(?:你|User|用户|System|[\w一-龥]+)\s*发送了表情包[:：]\s*(.*?)\]/g, "[\u8868\u60C5\uFF1A$1]");
-var replaceHtmlBlocks = (t2) => t2.replace(/\[html\][\s\S]*?\[\/html\]/gi, "[HTML \u5361\u7247]");
-var replaceTranslationForBanner = (t2) => t2.replace(/<翻译>\s*<原文>([\s\S]*?)<\/原文>\s*<译文>[\s\S]*?<\/译文>\s*<\/翻译>/g, "$1").replace(/<译文>[\s\S]*?<\/译文>/g, "").replace(/<\/?(?:翻译|原文)>/g, "");
-var replaceVoiceForBanner = (t2) => t2.replace(
+var stripTimestamps = (t) => t.replace(/\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\]\s*/g, "").replace(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*/gm, "").replace(/（[上下]午\d{1,2}[：:]\d{2}）/g, "").replace(/\(\d{1,2}:\d{2}\s*[AP]M\)/gi, "");
+var stripChineseDate = (t) => t.replace(/\[\d{4}[-/年]\d{1,2}[-/月]\d{1,2}.*?\]/g, "");
+var stripRoleNamePrefix = (t) => t.replace(/^[\w一-龥]+:\s*/, "");
+var stripBusinessTagsForBubble = (t) => (
+  // 快捷方式标签 `[[APP:...]]` 连没收口的一起剥：执行在 applyAssistantPostProcessing 里已经取走，走到这里的都是残留
+  stripCustomAppShortcutText(extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text, "HOME_VISIT_REPLY").text).replace(/\[\[OBS_DIARY_START:[\s\S]*?(?:\[\[OBS_DIARY_END\]\]|$)/g, "").replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[\s*[记記][录錄]\s*[:：][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "")
+);
+var stripBusinessTagsForNotification = (t) => stripBusinessTagsForBubble(t).replace(/\[\[(?:READ_NOTE|XHS_[A-Z_]+|LIFE|NEWS_CARD)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[XHS_[A-Z_]+\]\]/g, "");
+var stripAllDoubleBracketTags = (t) => t.replace(/\[\[[\s\S]*?\]\]/g, "");
+var stripQuotes = (t) => t.replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, "").replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, "").replace(/\[回复\s*[""“][^""”]*?[""”](?:\.{0,3})\]\s*[：:]?\s*/g, "").replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, "");
+var stripSystemLogLeak = (t) => t.replace(/[\[【]\s*(?:系统|系統|System)\s*(?:提示)?\s*[:：][^\[\]【】]*[\]】]\s*/gi, "").replace(/\[\s*(?:系统|系統)\s*\]\s*/g, "");
+var stripMarkdownHeaders = (t) => t.replace(/^#{1,6}\s+/gm, "");
+var stripMarkdownBold = (t) => t.replace(/\*{2,}/g, "");
+var stripMarkdownDividers = (t) => t.replace(/^\s*---\s*$/gm, "").replace(/^\s*[-*+]\s*$/gm, "");
+var stripBackticks = (t) => t.replace(/`(\[\[[\s\S]*?\]\])`/g, "$1").replace(/``+/g, "").replace(/(^|\s)`(\s|$)/gm, "$1$2");
+var stripLegacyTrans = (t) => t.replace(/%%TRANS%%[\s\S]*/gi, "");
+var collapseWhitespace = (t) => t.replace(/\n{3,}/g, "\n\n").trim();
+var stripThinkBlocks = (t) => splitInlineThinking(t).content;
+var stripInnerState = (t) => t.replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, "");
+var replaceMarkdownLinks = (t) => t.replace(/\[([^\]]+)\]\([^)]+\)/g, "[\u94FE\u63A5\uFF1A$1]");
+var replaceSendEmoji = (t) => t.replace(/\[\[SEND_EMOJI[:：]\s*(.+?)\]\]/g, "[\u8868\u60C5\uFF1A$1]");
+var replaceEmojiReverseTag = (t) => t.replace(/\[(?:你|User|用户|System|[\w一-龥]+)\s*发送了表情包[:：]\s*(.*?)\]/g, "[\u8868\u60C5\uFF1A$1]");
+var replaceHtmlBlocks = (t) => t.replace(/\[html\][\s\S]*?\[\/html\]/gi, "[HTML \u5361\u7247]");
+var replaceTranslationForBanner = (t) => t.replace(/<翻译>\s*<原文>([\s\S]*?)<\/原文>\s*<译文>[\s\S]*?<\/译文>\s*<\/翻译>/g, "$1").replace(/<译文>[\s\S]*?<\/译文>/g, "").replace(/<\/?(?:翻译|原文)>/g, "");
+var replaceVoiceForBanner = (t) => t.replace(
   /(?:<字幕>([\s\S]*?)<\/字幕>\s*)?<[语語]音[^>]*>([\s\S]*?)<\/\s*[语語]音\s*>(?:\s*<字幕>([\s\S]*?)<\/字幕>)?/g,
   (_m, pre, inner, post) => (post || pre || inner || "").trim()
 ).replace(/<字幕>([\s\S]*?)<\/字幕>/g, "$1").replace(/<\/?字幕>/g, "");
@@ -14886,9 +14888,9 @@ function repairPairedTag(text2, tokenRe, closeFormOf, closeBeforeTrailingSubtitl
   }
   return result;
 }
-function normalizeVoiceTags(t2) {
-  if (!/[语語]音|字幕/.test(t2)) return t2;
-  let result = t2;
+function normalizeVoiceTags(t) {
+  if (!/[语語]音|字幕/.test(t)) return t;
+  let result = t;
   result = result.replace(/＜\s*[/／]\s*([语語]音|字幕)\s*＞/g, "</$1>");
   result = result.replace(/＜\s*((?:[语語]音|字幕)[^<>＜＞]*?)\s*＞/g, "<$1>");
   result = result.replace(/<\s*[/／]\s*([语語]音|字幕)\s*>/g, "</$1>");
@@ -14912,9 +14914,9 @@ function normalizeVoiceTags(t2) {
   return result;
 }
 var simpTransTag = (tag2) => tag2.replace(/譯/g, "\u8BD1");
-function normalizeTranslationTags(t2) {
-  if (!/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)/.test(t2)) return t2;
-  let result = t2;
+function normalizeTranslationTags(t) {
+  if (!/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)/.test(t)) return t;
+  let result = t;
   result = result.replace(/[<＜]\s*[/／]\s*(翻[译譯]|原文|[译譯]文)\s*[>＞]/g, (_m, tag2) => `</${simpTransTag(tag2)}>`);
   result = result.replace(/[<＜]\s*(翻[译譯]|原文|[译譯]文)\s*[>＞]/g, (_m, tag2) => `<${simpTransTag(tag2)}>`);
   result = result.replace(
@@ -14944,8 +14946,8 @@ function normalizeTranslationTags(t2) {
   result = result.replace(new RegExp(`${HOLD}(\\d+)${HOLD}`, "g"), (_m, n) => blocks[Number(n)] || "");
   return result;
 }
-var extractTranslationOriginal = (t2) => {
-  let result = t2.replace(
+var extractTranslationOriginal = (t) => {
+  let result = t.replace(
     /<翻译>\s*<原文>([\s\S]*?)<\/原文>\s*<译文>[\s\S]*?<\/译文>\s*<\/翻译>/g,
     "$1"
   );
@@ -15731,15 +15733,15 @@ var buildMcpNameMap = (servers, opts = {}) => {
   const maxLen = opts.maxNameLen ?? DEFAULT_MAX_TOOL_NAME_LEN;
   const resolve = /* @__PURE__ */ new Map();
   for (const server of servers) {
-    for (const t2 of server.tools || []) {
-      let exposed = sanitizeMcpToolName(t2.name, maxLen);
+    for (const t of server.tools || []) {
+      let exposed = sanitizeMcpToolName(t.name, maxLen);
       if (resolve.has(exposed)) {
-        const prefixed = sanitizeMcpToolName(`${serverSlug(server, maxLen)}_${t2.name}`, maxLen);
+        const prefixed = sanitizeMcpToolName(`${serverSlug(server, maxLen)}_${t.name}`, maxLen);
         exposed = prefixed;
         let i = 2;
         while (resolve.has(exposed)) exposed = withMcpDedupeSuffix(prefixed, i++, maxLen);
       }
-      resolve.set(exposed, { server, toolName: t2.name, tool: t2 });
+      resolve.set(exposed, { server, toolName: t.name, tool: t });
     }
   }
   return resolve;
@@ -15761,9 +15763,9 @@ var stripTextFakedMcpCalls = (content, calls) => {
 };
 var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 var stripQuotes2 = (s) => {
-  const t2 = s.trim();
-  const m = t2.match(/^(['"`「『])([\s\S]*)(['"`」』])$/);
-  return m ? m[2] : t2;
+  const t = s.trim();
+  const m = t.match(/^(['"`「『])([\s\S]*)(['"`」』])$/);
+  return m ? m[2] : t;
 };
 var positionalKeys = (schema) => {
   const props = schema?.properties ? Object.keys(schema.properties) : [];
@@ -15810,19 +15812,19 @@ var splitTopLevel = (s) => {
   return out;
 };
 var parseFakedArgs = (inner, schema) => {
-  const t2 = inner.trim();
-  if (!t2) return {};
-  if (t2.startsWith("{")) {
+  const t = inner.trim();
+  if (!t) return {};
+  if (t.startsWith("{")) {
     try {
-      return JSON.parse(t2);
+      return JSON.parse(t);
     } catch {
     }
     try {
-      return JSON.parse(t2.replace(/,\s*([}\]])/g, "$1").replace(/'/g, '"').replace(/([{,]\s*)([a-zA-Z_]\w*)\s*:/g, '$1"$2":'));
+      return JSON.parse(t.replace(/,\s*([}\]])/g, "$1").replace(/'/g, '"').replace(/([{,]\s*)([a-zA-Z_]\w*)\s*:/g, '$1"$2":'));
     } catch {
     }
   }
-  const parts = splitTopLevel(t2);
+  const parts = splitTopLevel(t);
   if (parts.every((p) => /^\s*[A-Za-z_]\w*\s*[=:]/.test(p))) {
     const args2 = {};
     for (const p of parts) {
@@ -16359,19 +16361,19 @@ var currentOccurrenceMs = (task, nowMs) => {
 };
 var buildFireTaskListBlock = (tasks, opts) => {
   const tz = { tzId: opts.tzId };
-  const listed = tasks.filter((t2) => isPendingTask(t2, opts.nowMs)).filter((t2) => !opts.excludeClientTaskId || t2.clientTaskId !== opts.excludeClientTaskId);
+  const listed = tasks.filter((t) => isPendingTask(t, opts.nowMs)).filter((t) => !opts.excludeClientTaskId || t.clientTaskId !== opts.excludeClientTaskId);
   if (listed.length === 0) return "";
   return [
     "",
     "",
     "\u3010\u4F60\u8FD8\u6302\u7740\u8FD9\u4E9B\u6392\u7A0B\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
-    ...listed.map((t2) => {
-      const occurrenceMs = currentOccurrenceMs(t2, opts.nowMs);
+    ...listed.map((t) => {
+      const occurrenceMs = currentOccurrenceMs(t, opts.nowMs);
       const when = formatFireTimeShort(
-        occurrenceMs ?? new Date(t2.firstSendTime).getTime(),
+        occurrenceMs ?? new Date(t.firstSendTime).getTime(),
         tz
       );
-      return `- [${shortTaskId(t2.taskUuid)}] ${when} ${describeRecurrence(t2.recurrenceType)} \xB7 ${describeTaskMode(t2)} \xB7 ${describeExpirePolicy(t2.expirePolicy, "character")}`;
+      return `- [${shortTaskId(t.taskUuid)}] ${when} ${describeRecurrence(t.recurrenceType)} \xB7 ${describeTaskMode(t)} \xB7 ${describeExpirePolicy(t.expirePolicy, "character")}`;
     }),
     "\uFF08\u8FD9\u51E0\u6761\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u522B\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u628A\u540C\u4E00\u4EF6\u4E8B\u518D\u6392\u4E00\u904D\uFF0C\u4E5F\u522B\u5F53\u5B83\u4EEC\u4E0D\u5B58\u5728\u3002\uFF09",
     AMSG2_SCHEDULE_NOT_YET_NOTE,
@@ -16606,9 +16608,9 @@ var fnv1a32Hex = (input) => {
 };
 var buildSelfScheduleUuid = (charId, occurrenceMs, seq) => `${fnv1a32Hex(`${charId}|${occurrenceMs}|${seq}`)}-amsgself-${charId}-${occurrenceMs}-${seq}`;
 var matchTasksByTaskId = (tasks, taskId) => {
-  const exact = tasks.find((t2) => t2.taskUuid === taskId);
+  const exact = tasks.find((t) => t.taskUuid === taskId);
   if (exact) return [exact];
-  return tasks.filter((t2) => shortTaskId(t2.taskUuid) === taskId);
+  return tasks.filter((t) => shortTaskId(t.taskUuid) === taskId);
 };
 var describeTaskWhen = (task, nowMs, tz) => formatFireTimeShort(
   currentOccurrenceMs(task, nowMs) ?? new Date(task.firstSendTime).getTime(),
@@ -16625,14 +16627,14 @@ var resolveFireTargetTask = (tasks, taskIdArg, nowMs, tz) => {
     if (hits.length === 0) {
       return { ok: false, reason: "task_not_found", message: `\u6CA1\u6709\u627E\u5230\u77ED id \u4E3A ${taskId} \u7684\u4EFB\u52A1\u2014\u2014\u77ED id \u5728\u6392\u7A0B\u6E05\u5355\u91CC\uFF0C\u7167\u7740\u90A3\u91CC\u7684\u5199\u3002` };
     }
-    const candidates = hits.map((t2) => `${describeTaskWhen(t2, nowMs, tz)} \u90A3\u6761\u7684\u5B8C\u6574 id \u662F ${t2.taskUuid}`).join("\uFF1B");
+    const candidates = hits.map((t) => `${describeTaskWhen(t, nowMs, tz)} \u90A3\u6761\u7684\u5B8C\u6574 id \u662F ${t.taskUuid}`).join("\uFF1B");
     return {
       ok: false,
       reason: "ambiguous_task",
       message: `\u77ED id ${taskId} \u540C\u65F6\u5BF9\u5E94 ${hits.length} \u4E2A\u4EFB\u52A1\uFF0C\u8FD9\u4E48\u5199\u4F1A\u52A8\u9519\u4EBA\u3002\u6311\u4E00\u4E2A\uFF0C\u628A\u5B8C\u6574 id \u586B\u8FDB task_id \u518D\u6765\u4E00\u6B21\uFF1A${candidates}\u3002`
     };
   }
-  const pending = tasks.filter((t2) => isPendingTask(t2, nowMs));
+  const pending = tasks.filter((t) => isPendingTask(t, nowMs));
   if (pending.length === 1) return { task: pending[0] };
   if (pending.length === 0 && tasks.length === 1) return { task: tasks[0] };
   return { ok: false, reason: "ambiguous_task", message: "\u4F60\u6302\u7740\u4E0D\u6B62\u4E00\u4E2A\u4EFB\u52A1\uFF0C\u5E26 task_id\uFF08\u6392\u7A0B\u6E05\u5355\u91CC\u7684\u77ED id\uFF09\u6307\u5B9A\u8981\u52A8\u54EA\u4E00\u4E2A\u3002" };
@@ -17436,8 +17438,8 @@ var appendDateReply = (template, reply, opts) => {
 \u3010`.includes(`${line}
 
 \u3010`)) return null;
-  const t2 = wallClockPartsInZone(reply.completedAt, { tzId: opts.pack.tzId });
-  const clock = opts.showClock ? `[${t2.year}-${pad23(t2.month)}-${pad23(t2.day)} ${pad23(t2.hour)}:${pad23(t2.minute)}] ` : "";
+  const t = wallClockPartsInZone(reply.completedAt, { tzId: opts.pack.tzId });
+  const clock = opts.showClock ? `[${t.year}-${pad23(t.month)}-${pad23(t.day)} ${pad23(t.hour)}:${pad23(t.minute)}] ` : "";
   const history = reply.replaces ? dropReplacedReply(transcript, reply.replaces, opts.charName) : transcript;
   return `${history}
 
@@ -18939,7 +18941,7 @@ var renderRealtimeWorldBlock = (input) => {
     tips.push(`\u5929\u6C14\u662F\u771F\u5B9E\u7684\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u5173\u5FC3\u5BF9\u65B9\uFF08"\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u5E26\u4F1E\u4E86\u5417\uFF1F"\uFF09\u3002`);
   }
   tips.push(`\u522B\u5047\u88C5\u4E0D\u77E5\u9053\u8FD9\u4E9B\uFF0C\u8FD9\u662F\u4F60\u771F\u80FD\u611F\u77E5\u5230\u7684\u5916\u90E8\u4E16\u754C\u3002`);
-  tips.forEach((t2, i) => parts.push(`${i + 1}. ${t2}`));
+  tips.forEach((t, i) => parts.push(`${i + 1}. ${t}`));
   return parts.join("\n");
 };
 
@@ -19501,6 +19503,101 @@ var buildAwayFireInstruction = (input) => [
   "\u4E0D\u8981\u50CF\u7CFB\u7EDF\u63D0\u9192\uFF0C\u4E5F\u4E0D\u8981\u63D0\u300C\u591A\u5C11\u5206\u949F\u300D\u8FD9\u79CD\u8BA1\u65F6\u3002"
 ].join("\n");
 
+// utils/worldbookScenes.ts
+var WORLDBOOK_SCENE_CATEGORIES = [
+  {
+    id: "chat",
+    label: "\u7EBF\u4E0A\u79C1\u804A",
+    subs: [
+      { id: "chat.private", label: "\u79C1\u804A" },
+      { id: "chat.collaboration", label: "\u534F\u540C\u5DE5\u4F5C" },
+      { id: "chat.qqBridge", label: "QQ \u6865", hidden: true }
+    ]
+  },
+  {
+    id: "proactive",
+    label: "\u89D2\u8272\u4E3B\u52A8\u8054\u7CFB",
+    subs: [
+      { id: "proactive.scheduled", label: "\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F" },
+      { id: "proactive.self", label: "\u89D2\u8272\u81EA\u884C\u5B89\u6392\u7684\u6D88\u606F" },
+      { id: "proactive.away", label: "\u79BB\u5F00\u540E\u6D88\u606F" },
+      { id: "proactive.dateLeave", label: "\u89C1\u9762\u79BB\u5F00\u63D0\u9192" }
+    ]
+  },
+  {
+    id: "group",
+    label: "\u591A\u4EBA",
+    subs: [
+      { id: "group.groupChat", label: "\u7FA4\u804A" },
+      { id: "group.charPrivate", label: "\u89D2\u8272\u95F4\u79C1\u804A" }
+    ]
+  },
+  {
+    id: "offline",
+    label: "\u7EBF\u4E0B\u5728\u573A",
+    subs: [
+      { id: "offline.date", label: "\u89C1\u9762" },
+      { id: "offline.call", label: "\u901A\u8BDD" },
+      { id: "offline.outing", label: "\u540C\u884C" },
+      { id: "offline.home3d", label: "3D \u5C0F\u5C4B" },
+      { id: "offline.companion", label: "\u684C\u9762\u966A\u4F34" },
+      { id: "offline.desktopPet", label: "\u968F\u884C\u684C\u5BA0" },
+      { id: "offline.room", label: "\u5C0F\u5C0F\u7A9D" }
+    ]
+  },
+  {
+    id: "apps",
+    label: "\u5176\u4ED6 App \u73A9\u6CD5",
+    subs: [
+      { id: "apps.storyTheater", label: "\u89C1\u9762\xB7\u5267\u60C5", appManaged: true },
+      { id: "apps.trpg", label: "\u8DD1\u56E2" },
+      { id: "apps.spark", label: "Spark" },
+      { id: "apps.friendFeed", label: "\u54D4\u54D4" },
+      { id: "apps.checkPhone", label: "\u67E5\u624B\u673A" },
+      { id: "apps.personaSim", label: "\u4EBA\u683C\u6A21\u62DF" },
+      { id: "apps.dream", label: "\u68A6\u5883" },
+      { id: "apps.schedule", label: "\u65E5\u7A0B" },
+      { id: "apps.scheduleTheater", label: "\u65E5\u7A0B\u5C0F\u5267\u573A" },
+      { id: "apps.timeContract", label: "\u65F6\u5149\u5951\u7EA6" },
+      { id: "apps.journal", label: "\u4EA4\u6362\u65E5\u8BB0" },
+      { id: "apps.study", label: "\u81EA\u4E60\u5BA4" },
+      { id: "apps.songwriting", label: "\u5199\u6B4C" },
+      { id: "apps.guidebook", label: "\u653B\u7565\u672C" },
+      { id: "apps.novel", label: "\u7B14\u53CB\u4F1A" },
+      { id: "apps.lifeSim", label: "\u90FD\u5E02\u4EBA\u751F" },
+      { id: "apps.lifeReplay", label: "\u4EBA\u751F\u91CD\u6620" },
+      { id: "apps.freeRoam", label: "\u81EA\u7531\u6D3B\u52A8" },
+      { id: "apps.vrFreeRoam", label: "\u5F7C\u65B9\xB7\u81EA\u7531\u6D3B\u52A8" },
+      { id: "apps.vrTheater", label: "\u5F7C\u65B9\xB7\u5267\u9662" },
+      { id: "apps.vrChipNote", label: "\u5F7C\u65B9\xB7\u82AF\u7247\u968F\u7B14" },
+      { id: "apps.worldHome", label: "\u5BB6\u56ED" },
+      { id: "apps.memoryDive", label: "\u8BB0\u5FC6\u6F5C\u884C" },
+      { id: "apps.christmas", label: "\u7279\u522B\u65F6\u5149\xB7\u5723\u8BDE" },
+      { id: "apps.like520", label: "\u7279\u522B\u65F6\u5149\xB7520" },
+      { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149\xB7\u4E03\u5915" },
+      { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
+      { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149\xB7\u767D\u8272\u60C5\u4EBA\u8282" },
+      { id: "apps.customApps", label: "\u81EA\u5B9A\u4E49 App" },
+      { id: "apps.yearReview", label: "\u7279\u522B\u65F6\u5149\xB7\u5E74\u5EA6\u62A5\u544A" },
+      { id: "apps.bank", label: "\u5B58\u94B1\u7F50", hidden: true },
+      { id: "apps.handbook", label: "\u624B\u8D26", hidden: true }
+    ]
+  },
+  {
+    id: "memory",
+    label: "\u8BB0\u5FC6\u4E0E\u6574\u7406",
+    subs: [
+      { id: "memory.summary", label: "\u8BB0\u5FC6\u603B\u7ED3\u4E0E\u5F52\u6863" },
+      { id: "memory.impression", label: "\u7528\u6237\u5370\u8C61" },
+      { id: "memory.style", label: "\u5199\u4F5C\u98CE\u683C\u5206\u6790" },
+      { id: "memory.palace", label: "\u8BB0\u5FC6\u5BAB\u6BBF\u6574\u7406" }
+    ]
+  }
+];
+var CATEGORIES = WORLDBOOK_SCENE_CATEGORIES;
+var CATEGORY_BY_ID = new Map(CATEGORIES.map((category) => [category.id, category]));
+var SUB_BY_ID = new Map(CATEGORIES.flatMap((category) => category.subs.map((sub) => [sub.id, { sub, category }])));
+
 // utils/worldbook.ts
 var rollWorldbookProbability = (probability, random = Math.random) => {
   if (probability <= 0) return false;
@@ -19804,17 +19901,6 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
 async function handleSelfUpdate(request, env) {
   const gate = await authorizeSelfUpdate(request, env);
   if (!gate.ok) return gate;
-  const requested = await readRequestedChannel(request);
-  if (requested === "invalid") {
-    return fail("INVALID_CHANNEL", "\u901A\u9053\u4EC5\u652F\u6301 stable \u6216 canary\u3002");
-  }
-  const channel = requested ?? storedChannel;
-  if (channel !== storedChannel && customBundleUrl(env)) {
-    return fail(
-      "CUSTOM_BUNDLE_URL",
-      "\u6B64 Worker \u901A\u8FC7 AMSG_BUNDLE_URL \u6307\u5B9A\u4E86\u66F4\u65B0\u5305\u5730\u5740\uFF0C\u66F4\u65B0\u4EC5\u4ECE\u8BE5\u5730\u5740\u83B7\u53D6\uFF0C\u65E0\u6CD5\u5207\u6362\u901A\u9053\u3002\u5982\u9700\u4F7F\u7528\u5B98\u65B9\u901A\u9053\uFF0C\u8BF7\u5148\u5220\u9664\u6B64\u53D8\u91CF\u3002"
-    );
-  }
   const scriptName = resolveScriptName(env, request.url);
   if (!scriptName) {
     return fail(
@@ -21171,18 +21257,18 @@ var TOOL_NAME_ALIASES = {
 };
 var mcpResolveToolName = (desiredName) => {
   if (!mcpDiscoveredTools.length) return desiredName;
-  if (mcpDiscoveredTools.some((t2) => t2.name === desiredName)) return desiredName;
+  if (mcpDiscoveredTools.some((t) => t.name === desiredName)) return desiredName;
   const aliases = TOOL_NAME_ALIASES[desiredName];
   if (aliases) {
     for (const alias of aliases) {
-      if (mcpDiscoveredTools.some((t2) => t2.name === alias)) return alias;
+      if (mcpDiscoveredTools.some((t) => t.name === alias)) return alias;
     }
   }
   const norm = (s) => s.replace(/[_-]/g, "").toLowerCase();
   const desired = norm(desiredName);
-  const match = mcpDiscoveredTools.find((t2) => norm(t2.name) === desired);
+  const match = mcpDiscoveredTools.find((t) => norm(t.name) === desired);
   if (match) return match.name;
-  console.warn(`[MCP] \u672A\u627E\u5230\u5DE5\u5177 "${desiredName}" \u7684\u5339\u914D\uFF0C\u53EF\u7528: ${mcpDiscoveredTools.map((t2) => t2.name).join(", ")}`);
+  console.warn(`[MCP] \u672A\u627E\u5230\u5DE5\u5177 "${desiredName}" \u7684\u5339\u914D\uFF0C\u53EF\u7528: ${mcpDiscoveredTools.map((t) => t.name).join(", ")}`);
   return desiredName;
 };
 var mcpAdaptParams = (resolvedName, args) => {
@@ -21293,8 +21379,8 @@ var mcpInitialize = async (serverUrl, signal) => {
     const toolsReq = mcpBuildRequest("tools/list");
     const { response: toolsResp } = await mcpPost(serverUrl, toolsReq, void 0, signal);
     if (toolsResp?.result?.tools) {
-      mcpDiscoveredTools = toolsResp.result.tools.map((t2) => ({ name: t2.name, description: t2.description }));
-      console.log("[MCP] \u53D1\u73B0\u5DE5\u5177:", mcpDiscoveredTools.map((t2) => t2.name).join(", "));
+      mcpDiscoveredTools = toolsResp.result.tools.map((t) => ({ name: t.name, description: t.description }));
+      console.log("[MCP] \u53D1\u73B0\u5DE5\u5177:", mcpDiscoveredTools.map((t) => t.name).join(", "));
     }
   } catch (e) {
     signal?.throwIfAborted();
@@ -21480,7 +21566,7 @@ var XhsMcpClient = {
     try {
       XhsMcpClient.resetSession();
       await mcpInitialize(serverUrl, signal);
-      const tools = mcpDiscoveredTools.map((t2) => t2.name);
+      const tools = mcpDiscoveredTools.map((t) => t.name);
       let nickname, userId, loggedIn = false;
       try {
         const loginResult = await mcpCallTool(serverUrl, "check_login", void 0, signal);
@@ -23960,7 +24046,7 @@ var emitFireSkip = async (emitResult, args) => {
   }
 };
 var findTaskBrief = (tasks, taskUuid) => {
-  const task = taskUuid ? tasks.find((t2) => t2.taskUuid === taskUuid) : void 0;
+  const task = taskUuid ? tasks.find((t) => t.taskUuid === taskUuid) : void 0;
   return task ? { mode: task.mode, promptHint: task.promptHint, recurrenceType: task.recurrenceType } : null;
 };
 var recordSkip = async (ctx, charId, reason, occurrenceMs, task) => {
@@ -24309,7 +24395,7 @@ var countCommittedSelfSends = (stash) => {
   return countUnansweredSends(stash.selfLog) + stash.plannedSelfSends - refundedSends + stash.scheduledTasks.length + (stash.instant || stash.lifeReminder ? 0 : 1);
 };
 var selfScheduleBusyTimes = (stash, nowMs, excludeUuid) => {
-  const busy = liveTaskView(stash).filter((t2) => t2.taskUuid !== excludeUuid).map((t2) => currentOccurrenceMs(t2, nowMs)).filter((ms) => ms != null);
+  const busy = liveTaskView(stash).filter((t) => t.taskUuid !== excludeUuid).map((t) => currentOccurrenceMs(t, nowMs)).filter((ms) => ms != null);
   if (stash.lastSelfSendAt != null) busy.push(stash.lastSelfSendAt);
   if (!stash.instant) busy.push(nowMs);
   return busy;
@@ -24340,7 +24426,7 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
       message: `\u8FD9\u6B21\u5DF2\u7ECF\u6392\u4E86 ${MAX_FIRE_SCHEDULES} \u6B21\u540E\u7EED\uFF0C\u591F\u4E86\uFF0C\u5269\u4E0B\u7684\u8BDD\u76F4\u63A5\u5199\u8FDB\u8FD9\u6761\u6D88\u606F\u91CC\u3002`
     };
   }
-  const pendingUuids = new Set(stash.pendingTasks.map((t2) => t2.taskUuid));
+  const pendingUuids = new Set(stash.pendingTasks.map((t) => t.taskUuid));
   const freedSlots = stash.cancelledTasks.filter((uuid2) => pendingUuids.has(uuid2)).length;
   const live = stash.pendingTaskCount - freedSlots + stash.scheduledTasks.length;
   if (live >= stash.limits.maxActiveTasks) {
@@ -24430,7 +24516,7 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
     status: "scheduled",
     createdAt: nowMs
   };
-  if (!stash.scheduledTasks.some((t2) => t2.taskUuid === record2.taskUuid)) {
+  if (!stash.scheduledTasks.some((t) => t.taskUuid === record2.taskUuid)) {
     stash.scheduledTasks.push(record2);
     stash.selfLog = appendSelfLogTask(stash.selfLog, record2);
     stash.selfLogDirty = true;
@@ -24453,14 +24539,14 @@ var runFireScheduleTool = async (stash, scheduleTask, args, nowMs) => {
 };
 var liveTaskView = (stash) => {
   const cancelled = new Set(stash.cancelledTasks);
-  return [...stash.pendingTasks, ...stash.scheduledTasks].filter((t2) => !cancelled.has(t2.taskUuid) && t2.taskUuid !== stash.taskUuid);
+  return [...stash.pendingTasks, ...stash.scheduledTasks].filter((t) => !cancelled.has(t.taskUuid) && t.taskUuid !== stash.taskUuid);
 };
 var patchSelfLogTask = (stash, taskUuid, patch) => {
   const tasks = stash.selfLog.tasks;
-  if (!tasks.some((t2) => t2.taskUuid === taskUuid)) return;
+  if (!tasks.some((t) => t.taskUuid === taskUuid)) return;
   stash.selfLog = {
     ...stash.selfLog,
-    tasks: "remove" in patch ? tasks.filter((t2) => t2.taskUuid !== taskUuid) : tasks.map((t2) => t2.taskUuid === taskUuid ? { ...t2, firstSendTime: patch.sendAt, nextSendAt: patch.sendAt } : t2)
+    tasks: "remove" in patch ? tasks.filter((t) => t.taskUuid !== taskUuid) : tasks.map((t) => t.taskUuid === taskUuid ? { ...t, firstSendTime: patch.sendAt, nextSendAt: patch.sendAt } : t)
   };
   stash.selfLogDirty = true;
 };
@@ -24482,7 +24568,7 @@ var runFireCancelTool = async (stash, cancelTask, args, nowMs) => {
     return { ok: true, already_gone: true, message: `\u4EFB\u52A1 [${shortTaskId(target.taskUuid)}] \u5DF2\u7ECF\u4E0D\u5728\u6392\u7A0B\u91CC\u4E86\uFF0C\u4E0D\u7528\u518D\u7BA1\u5B83\u3002` };
   }
   stash.cancelledTasks = [...stash.cancelledTasks, target.taskUuid];
-  stash.scheduledTasks = stash.scheduledTasks.filter((t2) => t2.taskUuid !== target.taskUuid);
+  stash.scheduledTasks = stash.scheduledTasks.filter((t) => t.taskUuid !== target.taskUuid);
   patchSelfLogTask(stash, target.taskUuid, { remove: true });
   console.log("[amsg:self-cancel]", { uuid: target.taskUuid });
   return { ok: true, task_id: shortTaskId(target.taskUuid), message: `\u5DF2\u53D6\u6D88 [${shortTaskId(target.taskUuid)}]\u3002` };
@@ -24950,12 +25036,12 @@ var amsgHooks = {
       }
       livePendingTasks = live;
     }
-    const otherLiveTasks = livePendingTasks.filter((t2) => recurring || t2.taskUuid !== ctx.task.uuid && (!clientTaskId || t2.clientTaskId !== clientTaskId));
+    const otherLiveTasks = livePendingTasks.filter((t) => recurring || t.taskUuid !== ctx.task.uuid && (!clientTaskId || t.clientTaskId !== clientTaskId));
     const selfScheduleAllowed = !scheduleOff;
     const canSelfSchedule = typeof ctx.scheduleTask === "function" && selfScheduleAllowed;
     const tz = { tzId: pack.tzId };
     const { toolCtx, proxyWorkerUrl, xhsCookie } = buildToolCtx(toolPack, toolConfig);
-    const plannedSelfSendTasks = otherLiveTasks.filter((t2) => t2.source === "character" && (ctx.listTasks || isPendingTask(t2, ctx.now.getTime())) && t2.taskUuid !== ctx.task.uuid);
+    const plannedSelfSendTasks = otherLiveTasks.filter((t) => t.source === "character" && (ctx.listTasks || isPendingTask(t, ctx.now.getTime())) && t.taskUuid !== ctx.task.uuid);
     const stash = {
       selfScheduleAllowed,
       thinkingChainEnabled: pack.thinkingChainEnabled === true,
@@ -24991,7 +25077,7 @@ var amsgHooks = {
       dailyCounted: false,
       firedAt: nowMs,
       plannedSelfSends: plannedSelfSendTasks.length,
-      plannedSelfSendUuids: plannedSelfSendTasks.map((t2) => t2.taskUuid),
+      plannedSelfSendUuids: plannedSelfSendTasks.map((t) => t.taskUuid),
       charId,
       tz,
       taskUuid: typeof ctx.task.uuid === "string" ? ctx.task.uuid : null,
@@ -25082,7 +25168,7 @@ var amsgHooks = {
     const replyScopeBlock = fireTools.length > 0 || mcpBlock || scheduleBlock ? `
 ${buildReplyScopeRule(instant ? "user" : "scheduled")}
 ` : "";
-    stash.fireToolNames = new Set(fireTools.map((t2) => t2?.function?.name).filter((n) => typeof n === "string" && !n.startsWith(MCP_FIRE_NAME_PREFIX)));
+    stash.fireToolNames = new Set(fireTools.map((t) => t?.function?.name).filter((n) => typeof n === "string" && !n.startsWith(MCP_FIRE_NAME_PREFIX)));
     stash.allowedToolNames = /* @__PURE__ */ new Set([
       ...DATA_TOOL_NAMES.filter((name) => name !== "recall" || isMonthlyRecallEnabled(stash.toolCtx.char)),
       ...mcpResolve ? [...mcpResolve.keys()].map((name) => `${MCP_FIRE_NAME_PREFIX}${name}`) : [],

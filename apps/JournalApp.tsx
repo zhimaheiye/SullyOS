@@ -146,6 +146,7 @@ const JournalApp: React.FC = () => {
     const [templateSetting, setTemplateSetting] = useState<JournalTemplateSetting>(() => loadJournalTemplateSetting());
     const [showTemplateSettings, setShowTemplateSettings] = useState(false);
     const activeTemplate = resolveJournalTemplate(templateSetting);
+    const INTRO_SEEN_KEY = 'sully_journal_intro_v1_seen';
     const [showIntro, setShowIntro] = useState<boolean>(() => {
         try { return !localStorage.getItem(INTRO_SEEN_KEY); } catch { return false; }
     });

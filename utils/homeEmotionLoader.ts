@@ -1,6 +1,6 @@
 import type {APIConfig,CharacterProfile} from '../types';
 import {DB} from './db';
-import {safeResponseJson} from './safeApi';
+import {safeFetchJson} from './safeApi';
 import {resolveFeatureApi} from './featureApi';
 import { withReasoningEffort } from './reasoningEffort';
 import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';

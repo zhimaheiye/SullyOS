@@ -8,7 +8,7 @@ import { useFirstUseGuideStep } from '../utils/firstUseGuide';
 
 
 
-import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense } from 'react';
 import { IMPORT_IN_PROGRESS_KEY, useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
 import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImportPolicy';
@@ -115,10 +115,6 @@ const APP_IDLE_PRELOAD_ORDER: PreloadableLazy[] = [
   Chat, Character, Settings, Appearance, GroupChat, RoomApp, CheckPhone,
   JournalApp, ScheduleApp, SocialApp, MusicApp, CallApp, Gallery, DateApp, UserApp,
   StudyApp, GameApp, BoardGameApp, MurderMysteryApp, NovelApp, BankApp, WorldbookApp, MemoryPalaceApp,
-
-  JournalApp, ScheduleApp, SocialApp, MusicApp, CallApp, Gallery, DateApp, UserApp, LifeRecordApp,
-  StudyApp, GameApp, NovelApp, BankApp, WorldbookApp, MemoryPalaceApp, HandbookApp,
-
   VRWorldApp, WorldHomeApp, LifeSimApp, SongwritingApp, GuidebookApp, FAQApp, HotNewsApp,
   XhsStockApp, XhsFreeRoamApp, VoiceDesignerApp, ThemeMaker,
   SpecialMomentsApp, HeartSyncApp, DebateApp, CommunityCommitteeApp, LifeReplayApp, HealingApp, OneChangeApp, TaskWorkshopApp, TimeCapsuleApp, MyScheduleApp, MetaExperienceApp,
@@ -177,9 +173,6 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
 };
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
-
-import { Like520Controller, shouldShowLike520Popup } from './Like520Event';
-import { UpdateNotificationController as StartupNoticeController, shouldShowUpdateNotification as shouldShowStartupNotice } from './UpdateNotificationEvent';
 
 import { shouldShowUpdateNotification, markUpdateNotificationsSeen } from '../utils/updateNoticeQueue';
 import type { CanaryChangelogDay } from '../utils/canaryChangelog';
@@ -753,7 +746,7 @@ const PhoneShell: React.FC = () => {
 
   // 「恢复完成」提示先弹，关掉后才轮到新手引导之后的更新公告等
   const [restoreNotice, setRestoreNotice] = useState(readRestoreDamagedAssets);
-  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
+  const startupNoticesBlocked = showDisclaimer || showAnalyticsNotice;
 
   /**
    * 这次开机已经问过一轮了。
@@ -1629,23 +1622,6 @@ const PhoneShell: React.FC = () => {
              trackEvent('导入恢复提醒选稍后再说', { 中断阶段: getImportPhaseLabel(importRecoveryMarker?.phase) });
            }}
            onReimport={handleReimportFromRecovery}
-         />
-       )}
-
-       {/* 必要联网说明与配置选择；与邀请的 blocked 判断使用同一范围 */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && showStartupNotice && (
-         <StartupNoticeController onClose={() => setShowStartupNotice(false)} />
-       )}
-
-       {/* 七夕特别活动推送（北京时间 2026-08-19，当天至多出现一次） */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showStartupNotice && showQixiLaunchPopup && (
-         <QixiLaunchPopup onClose={() => setShowQixiLaunchPopup(false)} />
-       )}
-
-       {/* 520 特别活动弹窗（2026-05-20 当天，一次性） */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showStartupNotice && !showQixiLaunchPopup && showLike520Popup && (
-         <Like520Controller
-           onClose={() => setShowLike520Popup(false)}
          />
        )}
 

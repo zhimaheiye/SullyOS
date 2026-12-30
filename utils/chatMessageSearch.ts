@@ -164,3 +164,8 @@ export function locateChatFloor(messages: Pick<Message, 'id'>[], input: string, 
     const index = id === null ? -1 : messages.findIndex(message => message.id === id);
     return index < 0 ? null : { id: id!, page: Math.floor((messages.length - 1 - index) / pageSize) };
 }
+
+export const chatMessageFuzzyMatchesKeyword = (message: SearchableChatMessage | null | undefined, query: string): boolean => {
+    if (!message) return false;
+    return createChatMessageMatcher(query, true)(searchableChatMessageText(message), message.timestamp);
+};

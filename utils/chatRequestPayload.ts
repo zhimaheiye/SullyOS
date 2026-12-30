@@ -21,6 +21,7 @@ import { protectPendingChatTurn } from './storyTheaterTimeline';
 
 import type { CharacterProfile, UserProfile, GroupProfile, Emoji, EmojiCategory, Message, RealtimeConfig, TranslationConfig, VisionApiConfig } from '../types';
 import { ChatPrompts, detectChatModeTransition } from './chatPrompts';
+import { mergeAgentObservationTurns } from './localAgentObservation';
 import { buildMemeChatContext } from './memeChat';
 import { ContextBuilder } from './context';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
@@ -322,10 +323,9 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const char = { ...input.char, memoryPalaceInjection: '', roomPlatesInjection: '' };
     const {
         userProfile, groups, historyMsgs, contextLimit,
-        realtimeConfig, innerState:rawInnerState,
+        realtimeConfig, innerState,
         translationConfig, htmlMode, thinkingChain, mcdMiniSnap, luckinMiniSnap, luckinChat,
     } = input;
-    const innerState=input.frozenMemory||storyActive?'':rawInnerState;
     // 角色可见性必须在统一载荷层再次收口。UI 聊天、1.0 本地主动消息、2.0 推送、
     // 彼方/小小窝等调用方各自维护筛选很容易漏掉一条路径；一旦把全量表情传进来，
     // 模型既会看到其他角色的专属表情，历史里的同名表情也可能反查到错误 URL。
@@ -343,7 +343,10 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         ? input.recentMsgsHint.filter(message => visibleIds.has(message.id) && !message.metadata?.personalSpaceReply)
         : selectedHistory;
     const textRelay = isManualRelayEnabled() && input.disableTools === true;
-    const useVisionDescriptions = textRelay || input.visionApiConfig?.enabled === true;
+    const stickerVision = input.recallEntryPoint === 'chat_app' && char.stickerVision === true;
+    const materializeVision = input.visionApiConfig?.enabled === true && !textRelay;
+    // 借眼只允许识别本次授权的图片。历史沿用私聊已经保存的描述，不补识、不写回。
+    const useVisionDescriptions = textRelay || materializeVision || !!input.appPrompt?.observation?.cachedVision;
     if (textRelay) {
         const { collectVisionItems, isPreflightRefUsable } = await import('./visionPreflight');
         const missing = collectVisionItems(selectedHistory).filter(item => item.eligible && !item.description && !item.manualBlank && isPreflightRefUsable(item.ref));
@@ -352,17 +355,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     let historyMsgsForPrompt = selectedHistory;
     let recentMsgsHint = rawRecentMsgsHint;
 
-    if (useVisionDescriptions && !textRelay) {
-
-    const stickerVision = input.recallEntryPoint === 'chat_app' && char.stickerVision === true;
-    const materializeVision = input.visionApiConfig?.enabled === true;
-    // 借眼只允许识别本次授权的图片。历史沿用私聊已经保存的描述，不补识、不写回。
-    const useVisionDescriptions = materializeVision || !!input.appPrompt?.observation?.cachedVision;
-    let historyMsgsForPrompt = selectedHistory;
-    let recentMsgsHint = rawRecentMsgsHint;
-
     if (materializeVision) {
-
         // historyMsgs 通常来自 DB、recentMsgsHint 通常来自 React state；按 id 合并后只识别一次，
         // 再把写回 metadata 的新快照映射回两套窗口，避免同一轮的 system/history 各跑一次识图。
         const uniqueMessages = new Map<number, Message>();
@@ -383,11 +376,8 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             [...uniqueMessages.values()],
             input.visionApiConfig,
             { ...visionAppMeta, charId: char.id, charName: char.name, purpose: '识图' }, stickerVision, input.signal,
-
         ));
-        // eligible 表情包平行物化（sticker 专用 prompt、全程 fail-soft，见 utils/visionApi.ts）。
-        // 两个 materialize 各只处理自己的 type，链式调用互不干扰。
-        const preparedById = new Map(prepared.map(message => [message.id, message]));
+        const preparedById = new Map(preparedImages.map(message => [message.id, message]));
         historyMsgsForPrompt = selectedHistory.map(message => preparedById.get(message.id) || message);
         recentMsgsHint = rawRecentMsgsHint.map(message => preparedById.get(message.id) || message);
     }
@@ -470,7 +460,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const returningFromMode = detectChatModeTransition(chronologicalHistory);
     // 在公共上下文管线之前准备实际历史，世界书触发和摆放共用这一份消息。
     const observation = input.appPrompt?.observation;
-    const { apiMessages, lastInteractionTs } = ChatPrompts.buildMessageHistory(
+    const { apiMessages, historySlice, lastInteractionTs } = ChatPrompts.buildMessageHistory(
 
         historyMsgsForPrompt,
         contextLimit,
@@ -481,9 +471,21 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, observation: !!observation },
     );
 
-    // ── 8. 剥离历史里旧的双语标签（stripImages 时先压平 image_url → 纯文本占位；
-    //       否则图片超预算时从最早的开始换成文字占位，最后一轮不动，见 chatImageBudget.ts） ──
-    const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
+    const observations = new Set<ApiMessage>();
+    const cleanedApiMessages = cleanApiMessages(
+        input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages),
+        index => {
+            const msg = historySlice[index];
+            if (!msg) return false;
+            const metadata = msg.metadata;
+            const type = msg.type;
+            if (type === 'friend_feed_card' || type === 'friend_feed_share_card') return true;
+            const quotedCard = type === 'side_story_card' || type === 'time_capsule_card' || type === 'life_replay_card' || metadata?.source === 'assistant_consultation';
+            if (!quotedCard && !metadata?.localAgentObservation) return false;
+            observations.add(apiMessages[index]);
+            return true;
+        },
+    );
 
     // Scene materials participate in keyword/depth handling, without fake private-message IDs.
     if (input.appPrompt?.messages) cleanedApiMessages.push(...input.appPrompt.messages);
@@ -530,7 +532,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     });
     systemPrompt += outputStylePrompt;
 
-    const messagesWithWorldbookDepth = parts.history;
+    const messagesWithWorldbookDepth = mergeAgentObservationTurns(parts.history, observations);
 
     // ── 9. 麦当劳小程序上下文（购物车/菜单实时快照 → 易变尾段） ──
     const mcdActive = !input.disableTools && !!mcdMiniSnap?.open;
@@ -614,11 +616,12 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const memeBlock = input.recallEntryPoint === 'chat_app' && !input.appPrompt && !input.homePhoneContext && !input.timelyByWorker
         ? buildMemeChatContext(char, historyMsgsForPrompt.filter(message => !message.groupId && message.charId === char.id)) : '';
     const notes = prepareReplyNotes(input, historySlice, cleanedApiMessages, messagesWithWorldbookDepth);
+    const replyHistory = notes ? mergeAgentObservationTurns(notes.history, observations) : messagesWithWorldbookDepth;
     const personalSpaceReplyContext = input.recallEntryPoint === 'chat_app' && !input.appPrompt && !input.homePhoneContext && !input.timelyByWorker
         ? input.personalSpaceReplyContext ?? '' : '';
     let fullMessages: Array<{ role: string; content: any }> = [
         { role: 'system', content: systemPrompt },
-        ...(notes?.history ?? messagesWithWorldbookDepth),
+        ...replyHistory,
         { role: 'system', content: (notes?.prompt ?? '') + memeBlock + personalSpaceReplyContext + volatileTail },
     ];
     if (bilingualActive) {
@@ -706,5 +709,4 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         },
         flags: { bilingualActive, mcdActive, luckinActive, luckinChatActive, mcpChatActive, htmlActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
     };
-}
 }

@@ -65,9 +65,8 @@ export async function generateStoryArchiveSummary(
 ): Promise<string> {
     const selectedApi = resolveFeatureApi('storyArchive', { mainApi: api }).api;
     if (!selectedApi) throw new Error('请先配置剧情事件盒总结 API');
-    const transcript = messages.map(message => {
-
     const firstLocalFloor = branchStartDate?.trim() ? messages.findIndex(row => !row.metadata?.theaterInheritedFloor) : -1;
+    const transcript = messages.map((message, index) => {
         const content = extractContent({ choices: [{ message: { content: message.content } }] });
         if (!content) throw new Error('事件盒原文缺少正文，未生成总结');
         const storyDate = message.metadata?.theaterStoryDate;

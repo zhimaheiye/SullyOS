@@ -22,7 +22,9 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
 import {
     createMcpServer,
+    getMcpAllowCloudDestructive,
     getMcpUseNativeTools,
+    setMcpAllowCloudDestructive,
     loadMcpServers,
     resetMcpSession,
     saveMcpServers,

@@ -171,7 +171,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [editingSegment, setEditingSegment] = useState<NovelSegment | null>(null);
     const [editSegmentContent, setEditSegmentContent] = useState('');
-    const [confirmDialog, setConfirmDialog] = useState<{ isOpen: boolean; title: string; message: string; variant: 'danger' | 'warning' | 'info'; confirmText?: string; onConfirm: () => void; } | null>(null);
+    const [confirmDialog, setConfirmDialog] = useState<{ isOpen: boolean; title: string; message: string; variant: 'danger' | 'warning' | 'info'; confirmText?: string; onConfirm: () => void; onCancel?: () => void; } | null>(null);
     
     // Summary States
     const [showSummaryModal, setShowSummaryModal] = useState(false);
@@ -304,11 +304,16 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         marginPending.current = true;
         setDeletingMargin(true);
         try {
-            const confirmed = await requestConfirm({
-                title: '删除这条旁批？',
-                message: `将删除这次提问和${note.charName}的回复。`,
-                confirmText: '删除',
-                variant: 'danger',
+            const confirmed = await new Promise<boolean>(resolve => {
+                setConfirmDialog({
+                    isOpen: true,
+                    title: '删除这条旁批？',
+                    message: `将删除这次提问和${note.charName}的回复。`,
+                    confirmText: '删除',
+                    variant: 'danger',
+                    onConfirm: () => { setConfirmDialog(null); resolve(true); },
+                    onCancel: () => { setConfirmDialog(null); resolve(false); },
+                });
             });
             if (!confirmed) return;
             await updateNovel(activeBook.id, book => {
@@ -689,7 +694,7 @@ ${chapterText.substring(0, 200000)}
 
     return (
         <div className={`h-full w-full flex flex-col font-serif ${activeTheme.bg} transition-colors duration-500 relative`}>
-            <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText || (confirmDialog?.onConfirm ? '确认' : 'OK')} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={() => setConfirmDialog(null)} />
+            <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText || (confirmDialog?.onConfirm ? '确认' : 'OK')} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={confirmDialog?.onCancel || (() => setConfirmDialog(null))} />
 
             {/* Header */}
             {/* Removed 'sticky top-0' to fix layout overlap. It is now a standard flex child. */}

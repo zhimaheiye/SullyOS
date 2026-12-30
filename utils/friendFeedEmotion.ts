@@ -1,4 +1,5 @@
 import { resolveCharTimeZone, socialReadingClock } from './timezone';
+import { friendCommentKey, removedCommentFingerprint } from './friendFeedMaterial';
 import {FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT} from './friendFeedLimits';
 import {AppID, type CharacterProfile, type UserProfile} from '../types';
 import {isAppDisabled} from './disabledApps';
@@ -52,6 +53,8 @@ interface BrowseRequest {
     refreshPostCount?: number;
 }
 interface BrowseState {requests: BrowseRequest[]}
+/** 刷新的结果可能过几天才从云端取回，与登记表收得下的时限一致：先清掉就认不出是哪一轮了。 */
+const requestLifetime = (request: BrowseRequest) => request.refreshLeaseId ? CLOUD_GEN_OPEN_MAX_AGE_MS : REQUEST_LIFETIME;
 const postSignature = (post: FriendFeedState['posts'][number]) => JSON.stringify([post.circleId, post.authorId, post.authorName, post.text, post.createdAt, post.source, post.images,post.imageCards,post.discussionRevision]);
 const localCommentSignature=(comment:FriendFeedState['posts'][number]['comments'][number])=>JSON.stringify([comment.id,comment.authorId,comment.authorName,comment.text,comment.createdAt]);
 

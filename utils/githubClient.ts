@@ -19,7 +19,9 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
 import { CloudBackupConfig, CloudBackupFile } from '../types';
+import { DownloadedBackup, receiveBackupDownload, verifyBackupPart } from './backupDownload';
 import { getProxyWorkerUrl, requireProxyWorkerUrl } from './proxyWorker';
+import { formatTraceBytes, startStepTrace } from './taskTrace';
 
 const API_HOST = 'https://api.github.com';
 const UPLOAD_HOST = 'https://uploads.github.com';

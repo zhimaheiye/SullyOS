@@ -3,7 +3,7 @@ import {DB, openDB} from './db';
 import {createLocalId} from './localId.js';
 import {activeFriendAccounts, friendAccountRef, normalizeFriendGraph, setFriendAccountFollow, validFriendGraph, type FriendAccountGraph} from './friendFeedGraph';
 import {normalizeFriendIdentityName} from './friendFeedIdentity';
-import {friendFeedExcerpt, friendCommentTimes} from './friendFeedMaterial';
+import {friendFeedExcerpt, friendCommentTimes, friendCommentKey, removedCommentFingerprint} from './friendFeedMaterial';
 import {validFriendTime, friendPostTime} from './friendFeedTime';
 import {FRIEND_POST_IMAGE_LIMIT, isLocalFriendImage, validFriendImageCards,friendPostText,type FriendImageCard} from './friendFeedImages';
 import type {FriendFeedImage} from './friendFeedSource';
@@ -44,8 +44,6 @@ export interface FriendComment {
     accountBio?: string;
     sourceReply?: FriendSourceReply;
     localReply?: {id:string;authorId:string;authorName:string;text:string;createdAt?:number};
-
-    localReply?: {id:string;authorId:string;authorName:string;text:string};
     /** 自定义 App 发的动态，和由它引出的角色、路人评论才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
     initiatedBy?: CustomAppWriteOrigin;
 

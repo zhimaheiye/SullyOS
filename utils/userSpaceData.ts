@@ -48,7 +48,7 @@ export async function assertUniqueSpaceCharacters(incoming: Map<string, Array<{ 
         }
     }
 }
-export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, replace = false, restoreStudioMedia = false): Promise<void> {
+export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, replace = false, restoreStudioMedia = false, insertOnly: string[] = []): Promise<void> {
     if (!Object.keys(tables).length) return Promise.resolve();
     return new Promise((resolve, reject) => {
         const names = Object.keys(tables);

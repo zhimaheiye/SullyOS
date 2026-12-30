@@ -5,6 +5,13 @@ import type {
     WorldbookPosition,
     WorldbookSelectiveLogic,
 } from '../types';
+import { isWorldbookSceneAllowed, type WorldbookSceneId } from './worldbookScenes';
+
+export const WORLDBOOK_DEFAULT_CATEGORY = '未分类设定 (General)';
+
+export const normalizeWorldbookGroup = (value: unknown): string | undefined => (
+    typeof value === 'string' && value.trim() ? value.trim() : undefined
+);
 
 export type WorldbookLike = Worldbook | MountedWorldbook;
 
@@ -456,15 +463,18 @@ export const parseStandardWorldbook = (
     legacyNativePng = false,
 ): Worldbook[] => {
     const parsed = JSON.parse(rawText);
-    if (parsed?.format === SULLY_WORLDBOOK_FORMAT) return parseWorldbookEntries(readWorldbookEntries(parsed).entries, category, now);
+    if (parsed?.format === SULLY_WORLDBOOK_FORMAT) {
+        const read = readWorldbookEntries(parsed);
+        return parseWorldbookEntries(read.entries, category, now, read.native);
+    }
     if (!(parsed?.type === 'sully_worldbook' && parsed.version === 1)
         && !(legacyNativePng && parsed?.type === undefined && parsed?.version === undefined)) {
         throw new Error('仅支持小手机导出的世界书文件');
     }
-    return parseWorldbookEntries(parsed?.entries, category, now);
+    return parseWorldbookEntries(parsed?.entries, category, now, false);
 };
 
-export const parseWorldbookEntries = (entries: unknown, category: string, now: number): Worldbook[] => {
+export const parseWorldbookEntries = (entries: unknown, category: string, now: number, native = false): Worldbook[] => {
     if (!entries || typeof entries !== 'object') throw new Error('世界书文件缺少条目');
     const rawEntries = Array.isArray(entries) ? entries : Object.values(entries);
 

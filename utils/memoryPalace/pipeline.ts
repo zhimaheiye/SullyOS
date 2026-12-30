@@ -2943,6 +2943,13 @@ export async function storeStoryVectorArchive(
     }
 }
 
+export interface MessageSelectionScope {
+    entryId: string;
+    archiveId: string;
+    sourceMessageIds: number[];
+    branchId?: string;
+}
+
 export async function processMessageSelection(
     messages: Message[],
     targetCharId: string,

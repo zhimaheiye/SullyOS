@@ -230,6 +230,3 @@ export const UpdateNotificationController: React.FC<UpdateNotificationController
         </UpdatePopupBoundary>
     );
 };
-
-
-export const shouldShowUpdateNotification = (): boolean => STARTUP_NOTICE_QUEUE.some((entry) => !isUpdateSeen(entry.key));

@@ -70,12 +70,9 @@ const stripRoleNamePrefix = (t: string): string => t.replace(/^[\w一-龥]+:\s*/
  * 保持跟 chatParser.sanitize 原版字节对齐 — 不含 READ_NOTE / XHS_x (那些只在 notification 路径剥).
  */
 const stripBusinessTagsForBubble = (t: string): string =>
-  extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text,'HOME_VISIT_REPLY').text
-    .replace(/\[\[OBS_DIARY_START:[\s\S]*?(?:\[\[OBS_DIARY_END\]\]|$)/g, '')
-
   // 快捷方式标签 `[[APP:...]]` 连没收口的一起剥：执行在 applyAssistantPostProcessing 里已经取走，走到这里的都是残留
   stripCustomAppShortcutText(extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text,'HOME_VISIT_REPLY').text)
-
+    .replace(/\[\[OBS_DIARY_START:[\s\S]*?(?:\[\[OBS_DIARY_END\]\]|$)/g, '')
     .replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, '')
     // `[[记录:...]]` 整个命名空间 —— 历史渲染形态 (utils/transferFormat.ts:formatTransferRecord),
     // 模型复读历史会抄出来。能还原成动作的 (记录:TRANSFER) 在上游 chatParser / worker classifier

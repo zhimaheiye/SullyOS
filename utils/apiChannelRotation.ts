@@ -2,6 +2,7 @@
 import type { ApiPreset } from '../types';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from './apiConfigNormalize';
 import { llmApiType, normalizeLlmBaseUrl }  from './llmEndpoint';
+import { apiSite } from './apiSitePacing';
 
 export const API_ROTATION_KEY = 'sully_api_rotation_v1';
 export const SECONDARY_API_ROTATION_KEY = 'sully_secondary_api_rotation_v1';

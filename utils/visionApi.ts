@@ -9,6 +9,25 @@ import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 import { isBlobRef, resolveRefToDataUrl } from './blobRef';
 import { readStickerVision, readStickerVisionDescription } from './stickerVision';
+import { resolveEffectiveSlot } from './apiSlots';
+
+const isLocalVisionEndpoint = (url: string): boolean => {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return (
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h === '[::1]' ||
+      h === '0.0.0.0' ||
+      h.endsWith('.local') ||
+      /^192\.168\./.test(h) ||
+      /^10\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    );
+  } catch {
+    return false;
+  }
+};
 
 export const VISION_DESCRIPTION_METADATA_KEY = 'visionDescription';
 

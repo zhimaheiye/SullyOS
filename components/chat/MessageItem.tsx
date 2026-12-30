@@ -1611,17 +1611,28 @@ const MessageItem = React.memo(({
             let scoreData: any = null;
             try { scoreData = m.metadata?.scoreCard || JSON.parse(m.content); } catch {}
             if (scoreData?.type === 'xiaoyuzhou_discussion_card') {
-            return commonLayout(
-                <div className="w-72 max-w-full overflow-hidden rounded-2xl border border-sky-100 bg-sky-50 text-slate-900 shadow-md" {...interactionProps}>
-                    <div className="bg-sky-900 px-4 py-3 text-white">
-                        <div className="text-xs text-sky-200">小宇宙 · 一起听</div>
-                        <div className="mt-1 break-words text-sm font-bold">{scoreData.title || '播客'}</div>
+            return (
+                <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
+                    {selectionMode && (
+                        <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary border-primary' : 'border-slate-300 bg-white/80'}`}>
+                                {isSelected && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
+                            </div>
+                        </div>
+                    )}
+                    <div className="w-full px-4 my-3 flex justify-center" {...interactionProps}>
+                        <div className="w-72 max-w-full overflow-hidden rounded-2xl border border-sky-100 bg-sky-50 text-slate-900 shadow-md">
+                            <div className="bg-sky-900 px-4 py-3 text-white">
+                                <div className="text-xs text-sky-200">小宇宙 · 一起听</div>
+                                <div className="mt-1 break-words text-sm font-bold">{scoreData.title || '播客'}</div>
+                            </div>
+                            <div className="space-y-2 p-4">
+                                <div className="text-xs text-sky-700">{scoreData.podcast} · {scoreData.timeRange}</div>
+                                <p className="max-h-52 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5">{scoreData.summary}</p>
+                            </div>
+                        </div>
                     </div>
-                    <div className="space-y-2 p-4">
-                        <div className="text-xs text-sky-700">{scoreData.podcast} · {scoreData.timeRange}</div>
-                        <p className="max-h-52 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5">{scoreData.summary}</p>
-                    </div>
-                </div>,
+                </div>
             );
         }
 

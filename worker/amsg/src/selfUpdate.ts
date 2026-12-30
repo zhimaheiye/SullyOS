@@ -482,19 +482,6 @@ export async function handleSelfUpdate(
   const gate = await authorizeSelfUpdate(request, env);
   if (!gate.ok) return gate;
 
-  const requested = await readRequestedChannel(request);
-  if (requested === 'invalid') {
-    return fail('INVALID_CHANNEL', '通道仅支持 stable 或 canary。');
-  }
-  const channel = requested ?? storedChannel;
-  // 自己指定了成品包地址的 Worker 换不了线：照样会从那个地址拉包，App 却以为加入了 canary。
-  if (channel !== storedChannel && customBundleUrl(env)) {
-    return fail(
-      'CUSTOM_BUNDLE_URL',
-      '此 Worker 通过 AMSG_BUNDLE_URL 指定了更新包地址，更新仅从该地址获取，无法切换通道。如需使用官方通道，请先删除此变量。',
-    );
-  }
-
   const scriptName = resolveScriptName(env, request.url);
   if (!scriptName) {
     return fail(

@@ -53,5 +53,4 @@ export function dropBeautyAuthorBackup(data:{beautyAuthorLocal?:unknown;beautyPr
 }
 
 export function exportBeautyAuthorBackup(){return readRememberedBeautyAuthor()||undefined;}
-export function importBeautyAuthorBackup(value:unknown){if(value===undefined)return;const identity=checked(value);localStorage.setItem(KEY,JSON.stringify(identity));localStorage.removeItem('sully-beauty-author-session-v1');}
 

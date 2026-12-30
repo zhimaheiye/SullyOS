@@ -768,7 +768,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           const newMemories = importRes.extractedLegacyMemories;
           if (newMemories.length) {
               try {
-                  await editorWrites.current;
                   await updateCharacter(targetId, current => ({ memories: [...(current.memories || []), ...newMemories] }));
                   outcomes.push(`传统记忆新增 ${newMemories.length} 条`);
               } catch (error) {
@@ -1831,10 +1830,10 @@ ${isInitialGeneration ? `
                                                    <div className="mb-2 flex justify-end items-center gap-4"><button type="button" onClick={() => {
                                                        const ids = new Set(books.map(book => book.id));
                                                        const pause = !books.every(book => book.mountPaused === true);
-                                                       setFormData(prev => prev && prev.id === editingId ? { ...prev, mountedWorldbooks: setMountedWorldbookGroupPaused(prev.mountedWorldbooks || [], ids, pause) } : prev);
+                                                       if (editingId) void updateCharacter(editingId, prev => ({ mountedWorldbooks: setMountedWorldbookGroupPaused(prev.mountedWorldbooks || [], ids, pause) }));
                                                    }} className="py-1 text-[11px] text-slate-500">{books.every(book => book.mountPaused === true) ? '恢复生效' : '暂停生效'}</button><button type="button" onClick={() => {
                                                        const ids = new Set(books.map(book => book.id));
-                                                       setFormData(prev => prev && prev.id === editingId ? { ...prev, mountedWorldbooks: (prev.mountedWorldbooks || []).filter(book => !ids.has(book.id)) } : prev);
+                                                       if (editingId) void updateCharacter(editingId, prev => ({ mountedWorldbooks: (prev.mountedWorldbooks || []).filter(book => !ids.has(book.id)) }));
                                                    }} className="py-1 text-[11px] text-rose-400">整组取消挂载</button></div>
                                                    {books.map(wb => <div key={wb.id} className="flex items-start gap-2 border-t border-slate-100 py-2">
                                                        <details className="min-w-0 flex-1" onToggle={event => {

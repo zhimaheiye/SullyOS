@@ -769,6 +769,7 @@ export default function MemoryPalaceApp() {
     }), [storedMemoryPalaceConfig, apiConfig, featureApiRevision]);
     const savedLightInitial = loadFeatureApiSettings().memoryLight;
     const lightInitial = savedLightInitial?.mode === 'independent' ? savedLightInitial.api : memoryPalaceConfig.lightLLM;
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const char = characters.find(c => c.id === activeCharacterId);
     const [selectGroupId, setSelectGroupId] = useState(GROUP_FILTER_ALL); // 选角色页的分组筛选
 

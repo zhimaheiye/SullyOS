@@ -1,5 +1,5 @@
 import type {
-  LifeReplayBlueprint, LifeReplayCharacterBeat, LifeReplayNpc, LifeReplayOutcome,
+  LifeReplayBlueprint, LifeReplayCharacterBeat, LifeReplayCompanion, LifeReplayCompanionBeat, LifeReplayNpc, LifeReplayOutcome,
   LifeReplayPreset, LifeReplaySession, LifeReplayTurn, LifeReplayWorldBeat,
 } from '../types';
 import { extractJson } from './safeApi';
