@@ -25,6 +25,15 @@
 - 小手机「更新日志 → 个人二改」。更新 [个人日志正文](public/changelogs)，新增一期时也在 [FAQApp](apps/FAQApp.tsx) 登记入口。个人日志记录本次公开的二改，原版同步归入「原版更新」。
 - 根目录 [README.md](README.md)。同步本次二改的功能说明、归属标注及对应源码链接。扩展原版 App 时，只把新增或改动的部分标为芝麻二改。
 
+## 公开版部署范围
+
+用户说「部署公开版」时，除非当次明确限定范围，默认将同一公开版本发布到以下两个站点：
+
+- [公开 Netlify](https://zhima-sullyos.netlify.app/) 使用根路径构建，指定公开站点 ID `f049daac-0cc7-4c1d-b2e6-0c9ac68fa9c0`，不得使用根目录遗留的私人站点关联。
+- [GitHub Pages](https://zhimaheiye.github.io/SullyOS/) 在公开仓库 `zhimaheiye/SullyOS` 的 `master` 上单独触发 `deploy-pages.yml`。仅推送代码不算完成 Pages 部署。
+
+分别跟进并报告两站发布结果。只有两站均发布成功才算完成。此范围不含私人站点或线上 Worker。
+
 ## 文档地图
 
 修改个人空间、房间、物件、提问箱或空间活动前先读 [个人空间](docs/features/personal-space.md)。桌面搜索与最近使用见 [桌面档案](docs/features/launcher-folder.md)。私聊「选择到这里」与正文多选见 [私聊多选与转发](docs/features/chat-forwarding.md)。
