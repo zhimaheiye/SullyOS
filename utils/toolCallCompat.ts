@@ -1,4 +1,5 @@
 import { anthropicContinuation } from './anthropicApi';
+import { geminiContinuation } from './geminiNativeApi';
 
 type ToolCallLike = {
     id?: unknown;
@@ -80,6 +81,7 @@ export function toolTurnContinuation(message: any): Record<string, any> {
     const reasoning = message?.reasoning_content;
     return {
         ...anthropicContinuation(message),
+        ...geminiContinuation(message),
         ...(typeof reasoning === 'string' && reasoning ? { reasoning_content: reasoning } : {}),
     };
 }

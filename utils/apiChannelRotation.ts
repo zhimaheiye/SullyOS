@@ -22,7 +22,7 @@ export interface RotationGroup { groupId: string; unifiedName: string; members: 
 export type RotationMode = 'failover' | 'round-robin';
 export interface RotationSettings { enabled: boolean; mode?: RotationMode; groups: RotationGroup[]; activeGroupId?: string; disabledPresetIds?: string[] }
 export interface RotationTrace { requestId: string; attempt: number; sourcePresetName: string; presetName: string }
-interface Candidate { apiType: 'openai' | 'openai-official' | 'gemini-compatible'; id: string; presetId: string; name: string; url: string; apiKey: string; model: string; identity: string; attemptSequence?: number }
+interface Candidate { apiType: 'openai' | 'openai-official' | 'gemini-compatible' | 'gemini-native'; id: string; presetId: string; name: string; url: string; apiKey: string; model: string; identity: string; attemptSequence?: number }
 export interface RotationPlan { scope?: RotationScope; groupId: string; poolVersion: string; requestId: string; mode: RotationMode; sourcePresetName: string; maxAttempts: number; candidates: Candidate[]; reserve: (candidate: Candidate) => void }
 interface RotationCursor {
     poolVersion: string;
@@ -158,7 +158,7 @@ function groupCandidates(group: RotationGroup, presets: ApiPreset[], scope: Rota
         const preset = presets.find(p => p.id === member.presetId);
         if (rotationMemberProblem(member, preset) || !preset) continue;
         const base = normalizeApiBaseUrl(preset.config.baseUrl), apiKey = normalizeApiCredential(preset.config.apiKey), model = normalizeApiModel(member.confirmedActualModelId);
-        const apiType = preset.config.apiType === 'gemini-compatible' ? 'gemini-compatible' : llmApiType(preset.config) === 'openai-official' ? 'openai-official' : 'openai';
+        const apiType = preset.config.apiType === 'gemini-native' ? 'gemini-native' : preset.config.apiType === 'gemini-compatible' ? 'gemini-compatible' : llmApiType(preset.config) === 'openai-official' ? 'openai-official' : 'openai';
         const url = `${normalizeLlmBaseUrl(base, apiType)}/chat/completions`;
         const signature = connectionIdentity(url, apiKey, model);
         if (seen.has(signature)) continue;

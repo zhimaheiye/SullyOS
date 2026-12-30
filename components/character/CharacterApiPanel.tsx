@@ -48,7 +48,7 @@ export default function CharacterApiPanel({ character, onChange }: {
     const version = ++requestVersion.current;
     setLoading(true); setStatus('');
     try {
-      const response = await fetchLlm(`${api.baseUrl}/models`, { headers: { Authorization: `Bearer ${api.apiKey || 'sk-none'}` } });
+      const response = await fetchLlm(`${api.baseUrl}/models`, { __sullyApiType: api.apiType, headers: { Authorization: `Bearer ${api.apiKey || 'sk-none'}` } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const next = extractModelIds(await response.json());
       if (version !== requestVersion.current) return;
@@ -65,7 +65,7 @@ export default function CharacterApiPanel({ character, onChange }: {
     const version = ++requestVersion.current;
     setTesting(true); setStatus('');
     try {
-      const response = await fetchLlm(`${api.baseUrl}/chat/completions`, {
+      const response = await fetchLlm(`${api.baseUrl}/chat/completions`, { __sullyApiType: api.apiType,
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
         body: JSON.stringify({ model: api.model, messages: [{ role: 'user', content: 'Hi' }], max_tokens: 5, stream: api.stream ?? false }),
         __sullyMeta: { appId: 'character', appName: '神经链接', charId: character.id, charName: character.name, purpose: '测试连接' },

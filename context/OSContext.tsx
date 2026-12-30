@@ -85,6 +85,7 @@ import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
 import { exportUserLocationSettings } from '../utils/userLocationBackup';
 import { isGlobalStreamEnabled, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
+import { findSavedChatApiType } from '../utils/openaiOfficialApi';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
 import {
   ApplicationErrorReport,
@@ -1316,6 +1317,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           }
                       }
                       if (body !== rawBody) sendArgs = [resource, { ...(config as RequestInit), body }];
+                      const init = sendArgs[1] as LlmRequestInit | undefined;
+                      if (!init?.__sullyApiType && !isExplicitVisionRequest(urlStr, init)) {
+                          const type = findSavedChatApiType(urlStr, init?.headers, parsed.model, [
+                              routesAtStart.apiConfig,
+                              ...routesAtStart.apiPresets.map(p => p.config),
+                              ...routesAtStart.characters.map(c => c.dialogueApi),
+                              ...Object.values(loadFeatureApiSettings()).map(s => s?.mode === 'independent' ? s.api : undefined),
+                          ]);
+                          if (type === 'gemini-native') sendArgs = [resource, { ...init, __sullyApiType: type } as LlmRequestInit];
+                      }
                   } catch { /* 非 JSON body：原样放行 */ }
               }
 

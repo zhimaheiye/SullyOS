@@ -1,4 +1,4 @@
-export type LlmApiType = 'openai' | 'openai-official' | 'gemini-compatible' | 'anthropic';
+export type LlmApiType = 'openai' | 'openai-official' | 'gemini-compatible' | 'gemini-native' | 'anthropic';
 
 /** Per-call observations, including reads performed inside a transport adapter. */
 export interface LlmResponseInfo {
@@ -22,10 +22,11 @@ export async function readLlmResponseText(response: Response, info?: LlmResponse
     return text;
 }
 
+export const GEMINI_NATIVE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 export const OPENAI_OFFICIAL_BASE_URL = 'https://api.openai.com/v1';
 
 export function isLlmApiType(value: unknown): value is LlmApiType {
-    return value === 'openai' || value === 'openai-official' || value === 'gemini-compatible' || value === 'anthropic';
+    return value === 'openai' || value === 'openai-official' || value === 'gemini-compatible' || value === 'gemini-native' || value === 'anthropic';
 }
 
 export function isOfficialOpenAiHost(value: string): boolean {
@@ -35,7 +36,7 @@ export function isOfficialOpenAiHost(value: string): boolean {
 
 export function isOpenAiOfficialEndpoint(api: { apiType?: LlmApiType; baseUrl?: string } | string): boolean {
     if (typeof api === 'string') return isOfficialOpenAiHost(api);
-    return api.apiType !== 'anthropic' && api.apiType !== 'gemini-compatible'
+    return api.apiType !== 'anthropic' && api.apiType !== 'gemini-compatible' && api.apiType !== 'gemini-native'
         && (api.apiType === 'openai-official' || isOfficialOpenAiHost(api.baseUrl || ''));
 }
 
@@ -57,6 +58,14 @@ export function normalizeLlmBaseUrl(value: string, type?: LlmApiType): string {
             url.pathname += '/messages';
         } else if (type === 'gemini-compatible') {
             url.pathname = url.pathname.replace(/(?:\/(?:messages|chat\/completions|models))+\/?$/, '');
+        } else if (type === 'gemini-native') {
+            url.pathname = url.pathname
+                .replace(/\/models\/[^/]+:(?:streamGenerateContent|generateContent)\/?$/, '')
+                .replace(/(?:\/(?:messages|chat\/completions|models))+\/?$/, '')
+                .replace(/\/+$/, '');
+            if (!/\/v1(?:beta|alpha)?$/i.test(url.pathname)) {
+                url.pathname = `${url.pathname}/v1beta`;
+            }
         } else if (type === 'openai-official') {
             url.pathname = url.pathname
                 .replace(/\/+$/, '')

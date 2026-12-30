@@ -922,7 +922,7 @@ export const useChatAI = ({
             const instantChatReadiness = await replyStep(async () => resolveInstantChatReadiness(char, {
                 ensureBundleVersion: sarModulePlan.requiresEnvelope,
             }));
-            const instantChatOn = instantChatReadiness.ready;
+            const instantChatOn = effectiveApi.apiType !== 'gemini-native' && instantChatReadiness.ready;
             // 只在 ready 时判：没 ready 的那几档（含 config-unreadable）各有自己的收场，
             // 这里再挂一个否决会把「配置读不出来就明确报错」那档错判成「本来就不走即时对话」。
             const sarWorkerVeto: string | null = !instantChatOn || !sarModulePlan.requiresEnvelope ? null

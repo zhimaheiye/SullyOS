@@ -70,6 +70,12 @@ export function formatChatHistoryForSchedule(
     return `\n## 最近的聊天记录（与「${user.name}」）\n${lines.join('\n')}\n`;
 }
 
+export function formatScheduleCustomPrompt(char: Pick<CharacterProfile, 'name' | 'scheduleCustomPrompt'>): string {
+    const text = typeof char.scheduleCustomPrompt === 'string' ? char.scheduleCustomPrompt.trim() : '';
+    if (!text) return '';
+    return `\n## 用户补充的日程生成参考\n${text}\n- 以上为用户给「${char.name}」补充的日程参考（例如季节活动特性、近期阶段偏好等），生成今日日程和独白时一并参考；如与当天已确认的聊天事实、明确约定或角色核心设定冲突，以当天事实与设定为准。\n`;
+}
+
 function buildLifestylePrompt(
     baseContext: string,
     char: CharacterProfile,
@@ -292,7 +298,7 @@ export async function generateDailyScheduleForChar(
     const visitPrompt = await scheduleHomeVisitPrompt(char);
     let prompt = (style === 'mindful'
         ? buildMindfulPrompt('', char, userProfile, today, dayOfWeek, chatHistoryBlock)
-        : buildLifestylePrompt('', char, userProfile, today, dayOfWeek, chatHistoryBlock)) + homePrompt + visitPrompt;
+        : buildLifestylePrompt('', char, userProfile, today, dayOfWeek, chatHistoryBlock)) + homePrompt + visitPrompt + formatScheduleCustomPrompt(char);
     const lifePlaces = style === 'mindful' ? [] : editableLifePlaces(char.realPlaceSchedule).filter(place => place.name.trim());
     const manualPlaces = lifePlaces.filter(place => !place.binding);
     const placeList = (places: typeof lifePlaces) => places.length

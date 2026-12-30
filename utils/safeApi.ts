@@ -157,6 +157,7 @@ interface SseFeedDelta {
 
 class SseAssembler {
     private upstreamError: Error | undefined;
+    private geminiParts: any[] | undefined;
     private anthropicContent: any[] | undefined;
     private anthropicThinking: any[] | undefined;
     content = '';
@@ -202,6 +203,7 @@ class SseAssembler {
         let reasoningDelta = '';
         // delta 路径（OpenAI 流式常见）
         if (choice.delta) {
+            if (Array.isArray(choice.delta.gemini_parts)) this.geminiParts = choice.delta.gemini_parts;
             if (Array.isArray(choice.delta.anthropic_content)) this.anthropicContent = choice.delta.anthropic_content;
             if (Array.isArray(choice.delta.anthropic_thinking)) this.anthropicThinking = choice.delta.anthropic_thinking;
             for (const k of Object.keys(choice.delta)) this.deltaKeys.add(k);
@@ -260,6 +262,7 @@ class SseAssembler {
                     role: this.role,
                     content: this.content,
                     ...(this.reasoning ? { reasoning_content: this.reasoning } : {}),
+                    ...(this.geminiParts ? { gemini_parts: this.geminiParts } : {}),
                     ...(this.anthropicThinking ? { anthropic_thinking: this.anthropicThinking } : {}),
                     ...(this.anthropicContent ? { anthropic_content: this.anthropicContent } : {}),
                     ...(this.toolCalls.length ? {

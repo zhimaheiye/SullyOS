@@ -75,6 +75,6 @@ export function findSavedChatApiType(url: string, headers: HeadersInit | undefin
     const exact = candidates.filter(api => api?.model === model);
     const matches = exact.length ? exact : candidates;
     const type = matches[0]?.apiType;
-    if (type === 'gemini-compatible' && !exact.length) return undefined;
+    if ((type === 'gemini-compatible' || type === 'gemini-native') && !exact.length) return undefined;
     return type && matches.every(api => api?.apiType === type) ? type : undefined;
 }

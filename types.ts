@@ -3457,6 +3457,7 @@ export interface CharacterProfile {
    * - 'mindful'（意识系）：角色诚实面对自身存在，内心活动基于真实能力（回忆对话、整理想法、等待用户……），不虚构物理行为
    */
   scheduleStyle?: 'lifestyle' | 'mindful';
+  scheduleCustomPrompt?: string;
   realPlaceSchedule?: CharacterRealPlaceSchedule;
 
   /**

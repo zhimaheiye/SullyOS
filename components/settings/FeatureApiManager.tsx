@@ -1,3 +1,4 @@
+import { fetchLlm } from '../../utils/anthropicApi';
 import SecondaryApiPoolSettings from './SecondaryApiPoolSettings';
 import React, { useEffect, useState } from 'react';
 import type { APIConfig, ApiPreset, CharacterProfile } from '../../types';
@@ -36,7 +37,7 @@ function BulkFeatureApiPanel({ presets }: { presets: ApiPreset[] }) {
     if (!base) { setStatus('请先填写 URL'); return; }
     setFetching(true); setStatus('正在拉取模型…');
     try {
-      const response = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${draft.apiKey.trim()}` } });
+      const response = await fetchLlm(`${base}/models`, { __sullyApiType: draft.apiType, headers: { Authorization: `Bearer ${draft.apiKey.trim()}` } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const list = extractModelIds(await response.json());
       if (!list.length) throw new Error('模型列表为空或格式不兼容');
@@ -109,7 +110,7 @@ function FeatureCard({ feature, mainApi, memoryApi, presets, characters, latest 
     if (!base) { setStatus('请先填写 URL'); return; }
     setFetching(true); setStatus('正在拉取模型…');
     try {
-      const response = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${draft.apiKey.trim()}` } });
+      const response = await fetchLlm(`${base}/models`, { __sullyApiType: draft.apiType, headers: { Authorization: `Bearer ${draft.apiKey.trim()}` } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const list = extractModelIds(await response.json());
       if (!list.length) throw new Error('模型列表为空或格式不兼容');

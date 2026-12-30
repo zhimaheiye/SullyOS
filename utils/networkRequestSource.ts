@@ -596,10 +596,12 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
-    // 3. 对话大模型接口（OpenAI 兼容 `/chat/completions`、`/responses`、Anthropic `/messages`、`/models`）
+    // 3. 对话大模型接口（OpenAI 兼容 `/chat/completions`、`/responses`、Anthropic `/messages`、Gemini 原生、`/models`）
     const isAnthropic = isAnthropicEndpoint(parsed.href) || hasHeader(input.headers, 'anthropic-version');
+    const isGeminiNative = /\/models\/[^/]+:(?:streamGenerateContent|generateContent)\/?$/.test(pathname);
     const isChatCompletions = pathname.includes('/chat/completions')
         || /\/responses\/?$/.test(pathname)
+        || isGeminiNative
         || (isAnthropic && !/\/models\/?$/.test(pathname));
     const isModelsList = /\/models\/?$/.test(pathname);
     if (isChatCompletions || isModelsList) {
@@ -629,13 +631,13 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         } else if (configSource === '查手机 → 独立 API') {
             subTitle = '查手机独立 API';
         } else {
-            subTitle = isAnthropic ? `Anthropic Messages (${parsed.host})` : `生成请求 (${parsed.host})`;
+            subTitle = isAnthropic ? `Anthropic Messages (${parsed.host})` : isGeminiNative ? `Gemini 原生接口 (${parsed.host})` : `生成请求 (${parsed.host})`;
         }
         return {
             source: `对话模型 · ${subTitle}`,
             category: 'llm',
             via: isSameOrigin ? 'same-origin' : 'direct',
-            operation: isAnthropic ? 'Anthropic Messages 对话生成' : 'Chat Completions 对话生成',
+            operation: isAnthropic ? 'Anthropic Messages 对话生成' : isGeminiNative ? 'Gemini 原生对话生成' : 'Chat Completions 对话生成',
             configSource: configSource || `对话模型服务 (${parsed.host})`,
             model: bodyHints.model,
         };

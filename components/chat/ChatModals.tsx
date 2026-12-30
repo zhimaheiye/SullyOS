@@ -4,6 +4,7 @@ import Modal from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, ApiPreset, APIConfig, CharacterRealPlaceSchedule } from '../../types';
 import ScheduleCard from '../schedule/ScheduleCard';
+import ScheduleCustomPromptSettings from '../schedule/ScheduleCustomPromptSettings';
 import RealPlaceScheduleSettings from '../schedule/RealPlaceScheduleSettings';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
 import ChatInputSettings from './ChatInputSettings';
@@ -149,6 +150,7 @@ interface ChatModalsProps {
     onScheduleReroll?: () => void;
     onScheduleCoverChange?: (dataUrl: string) => void;
     onScheduleStyleChange?: (style: 'lifestyle' | 'mindful') => void;
+    onScheduleCustomPromptChange?: (prompt?: string, expected?: string) => Promise<void>;
     onRealPlaceScheduleChange?: (config: CharacterRealPlaceSchedule) => void;
     onPlayTheater?: (index: number) => void;
     // Schedule master toggle
@@ -285,7 +287,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     chatVoiceEnabled, onToggleChatVoice, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
     scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
-    onScheduleStyleChange, onRealPlaceScheduleChange, onPlayTheater,
+    onScheduleStyleChange, onScheduleCustomPromptChange, onRealPlaceScheduleChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, isVectorizing, vectorizePendingCount, vectorizeProgress,
     retainRecentForVectorize, setRetainRecentForVectorize, vectorizeResult, onForceVectorize,
@@ -1300,6 +1302,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 </div>
                             )}
 
+                            {activeCharacter && onScheduleCustomPromptChange && (
+                                <ScheduleCustomPromptSettings key={activeCharacter.id} character={activeCharacter} onSave={onScheduleCustomPromptChange} />
+                            )}
                             {activeCharacter && onRealPlaceScheduleChange && activeCharacter.scheduleStyle !== 'mindful' && (
                                 <RealPlaceScheduleSettings key={activeCharacter.id} character={activeCharacter} onChange={onRealPlaceScheduleChange} />
                             )}

@@ -1,3 +1,4 @@
+import { fetchLlm } from '../utils/anthropicApi';
 import React, {useEffect, useRef, useState} from 'react';
 import type {DialogueApiConfig} from '../types';
 import {useOS} from '../context/OSContext';
@@ -20,7 +21,7 @@ export default function FriendFeedApi({onSaved, onBack}: {onSaved:()=>void;onBac
     const change=(patch:Partial<DialogueApiConfig>)=>{version.current++;setLoading(false);setError('');if(patch.baseUrl!==undefined||patch.apiKey!==undefined)setModels([]);setDraft(v=>({...v,...patch}));};
     const fetchModels=async()=>{
         const config=pickDialogueApi(draft),id=++version.current;setLoading(true);setError('');
-        try{const res=await fetch(`${config.baseUrl}/models`,{headers:{Authorization:`Bearer ${config.apiKey||'sk-none'}`}});
+        try{const res=await fetchLlm(`${config.baseUrl}/models`, { __sullyApiType: config.apiType,headers:{Authorization:`Bearer ${config.apiKey||'sk-none'}`}});
             if(!res.ok)throw Error(`HTTP ${res.status}`);
             const next=extractModelIds(await res.json());if(id!==version.current)return;
             setModels(next);setModel(config.model||next[0]||'');setPicker(true);

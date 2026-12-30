@@ -74,10 +74,12 @@
 
 ### 12 月 12 日至 12 月 23 日的芝麻二改
 
-本期新增个人空间。下表列出芝麻开发的新功能和对原版应用的扩展。[本期个人日志](public/changelogs/personal-2026-12-23.html)
+本期芝麻二改为角色日程增加自定义提示词，为文字 API 增加 Gemini 原生协议。[本期个人日志](public/changelogs/personal-2026-12-30.html)
 
 | 功能 | 这次可以做什么 | 源码 |
 | --- | --- | --- |
+| 原版角色日程扩展 | 在私聊里单独保存每位角色的日程偏好，分享角色卡时自动移除 | [编辑](components/schedule/ScheduleCustomPromptSettings.tsx) · [生成](utils/scheduleGenerator.ts) |
+| 文字 API 扩展 | 可选 Gemini 原生协议，支持获取模型、流式回复、工具续答和主副轮询 | [协议转换](utils/geminiNativeApi.ts) · [轮询](utils/apiChannelRotation.ts) |
 | 个人空间 | 设计空间和子房间，导入制作包，安排物件、访问权限、提问箱和空间内的活动 | [入口](apps/PersonalSpaceApp.tsx) · [场景与编辑](apps/personalSpace) · [存档](utils/personalSpaceBackup.ts) |
 | 原版桌面的搜索和最近使用 | 在第三页查找应用或功能，点最近使用的图标重新打开。需要指定角色时可直接换人 | [搜索框](components/os/LauncherAppSearch.tsx) · [直达入口](utils/launcherSearchFeatures.ts) |
 | 人生重映 | 查看入场进度，用小说长篇或视觉小说阅读。完成后预览结局，选一位角色分享结局卡 | [阅读](components/lifeReplay/LifeReplayScene.tsx) · [分享](components/lifeReplay/ReplayOutcomeShare.tsx) · [结局卡](utils/lifeReplayShare.ts) |

@@ -1,5 +1,5 @@
 import { secondaryApiRotation } from './apiChannelRotation';
-import { isLlmApiType } from './llmEndpoint';
+import { isLlmApiType, normalizeLlmBaseUrl } from './llmEndpoint';
 import type { APIConfig, CharacterProfile } from '../types';
 
 export type FeatureApiId = 'emotion' | 'thinkingTranslation' | 'characterLife' | 'memoryLight' | 'characterSchedule' | 'myScheduleParse' | 'memorySummary' | 'healingMemory' | 'storyArchive' | 'memoryImport' | 'lifeReplayAnalysis' | 'communitySummary' | 'debateJudging' | 'murderMystery' | 'boardGame' | 'specialMoments'
@@ -34,7 +34,7 @@ export function normalizeFeatureApiSettings(value: unknown): FeatureApiSettings 
       const previous = item.api && typeof item.api === 'object' ? item.api as Record<string, unknown> : null;
       result[key as FeatureApiId] = previous ? { mode: item.mode, api: {
         ...(isLlmApiType(previous.apiType) ? { apiType: previous.apiType } : {}),
-        baseUrl: clean(previous.baseUrl).replace(/\/+$/, ''), apiKey: clean(previous.apiKey), model: clean(previous.model),
+        baseUrl: normalizeLlmBaseUrl(clean(previous.baseUrl), previous.apiType === 'gemini-native' ? 'gemini-native' : undefined), apiKey: clean(previous.apiKey), model: clean(previous.model),
         ...(typeof previous.stream === 'boolean' ? { stream: previous.stream } : {}),
         ...(typeof previous.temperature === 'number' && Number.isFinite(previous.temperature) ? { temperature: previous.temperature } : {}),
       } } : { mode: item.mode };
@@ -43,7 +43,7 @@ export function normalizeFeatureApiSettings(value: unknown): FeatureApiSettings 
       const api = item.api as Record<string, unknown>;
       result[key as FeatureApiId] = { mode: 'independent', api: {
         ...(isLlmApiType(api.apiType) ? { apiType: api.apiType } : {}),
-        baseUrl: clean(api.baseUrl).replace(/\/+$/, ''), apiKey: clean(api.apiKey), model: clean(api.model),
+        baseUrl: normalizeLlmBaseUrl(clean(api.baseUrl), api.apiType === 'gemini-native' ? 'gemini-native' : undefined), apiKey: clean(api.apiKey), model: clean(api.model),
         ...(typeof api.stream === 'boolean' ? { stream: api.stream } : {}),
         ...(typeof api.temperature === 'number' && Number.isFinite(api.temperature) ? { temperature: api.temperature } : {}),
       } };

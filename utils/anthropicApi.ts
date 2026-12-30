@@ -1,3 +1,4 @@
+import { fetchGeminiNative } from './geminiNativeApi';
 import { adaptGeminiCompatibleRequestInit } from './geminiCompatibleApi';
 import { adaptOpenAiOfficialRequestInit, isOpenAiOfficialRequest, normalizeOpenAiOfficialRequestUrl } from './openaiOfficialApi';
 import { isAnthropicEndpoint, nativeRequestUrl, readLlmResponseText, type LlmRequestInit } from './llmEndpoint';
@@ -213,6 +214,7 @@ function convertAnthropicStream(response: Response): Response {
 /** All transformations are request-local. No credential registry or automatic retry/proxy fallback. */
 export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestInit, transport: typeof fetch = globalThis.fetch, browser = typeof window !== 'undefined'): Promise<Response> {
     if ((transport as FetchTransport).__sullyAnthropic) return transport(resource,init);
+    if (init?.__sullyApiType === 'gemini-native') return fetchGeminiNative(resource, init, transport);
     const inputUrl = typeof resource === 'string' ? resource : resource instanceof URL ? resource.href : resource.url;
     if (!isAnthropicEndpoint(inputUrl)) {
         if (init?.__sullyApiType === 'gemini-compatible') init = adaptGeminiCompatibleRequestInit(inputUrl, init);

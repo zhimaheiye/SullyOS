@@ -5114,6 +5114,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onScheduleReroll={() => generateDailySchedule(char, true)}
                 onScheduleCoverChange={handleScheduleCoverChange}
                 onScheduleStyleChange={handleScheduleStyleChange}
+                onScheduleCustomPromptChange={async (prompt, expected) => {
+                    if (char.scheduleCustomPrompt !== expected) throw new Error('日程提示词已变更，请重新打开后再编辑');
+                    await updateCharacter(char.id, { scheduleCustomPrompt: prompt });
+                }}
                 onRealPlaceScheduleChange={config => updateCharacter(char.id, { realPlaceSchedule: config })}
                 onPlayTheater={handlePlayTheater}
                 isScheduleFeatureEnabled={isScheduleFeatureOn(char)}

@@ -6,7 +6,7 @@ import { isAnthropicEndpoint, type LlmRequestInit } from './llmEndpoint';
 export function useAndroidModelHttp(resource: RequestInfo | URL, init: LlmRequestInit | undefined, savedBase?: string): boolean {
     if (Capacitor.getPlatform() !== 'android' || typeof resource !== 'string') return false;
     const base = (init?.__sullySettingsModelBase ?? savedBase)?.trim().replace(/\/+$/, '');
-    if (!base || isAnthropicEndpoint(base)) return false;
+    if (!base || isAnthropicEndpoint(base) || init?.__sullyApiType === 'gemini-native') return false;
     let endpoint: URL;
     try { endpoint = new URL(base); } catch { return false; }
     if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return false;
