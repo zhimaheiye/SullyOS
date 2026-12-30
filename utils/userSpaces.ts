@@ -1,3 +1,7 @@
+import { documentStorage, nativeLocalStorage, physicalKeys, initializeLocalDocuments } from './localDocuments';
+import { registerStorageKeys, storageKeys } from './storageKeyList';
+export { storageKeys };
+
 /** Session-pinned storage boundary. A running page never follows another tab's selection. */
 export const DEFAULT_SPACE_ID = 'default';
 const CATALOG_KEY = 'sully_user_spaces_v1';
@@ -5,23 +9,36 @@ const ACTIVE_KEY = 'sully_active_user_space_v1';
 const PREFIX = 'sully_space:';
 export const SPACE_DELETIONS_KEY = 'sully_space_deletions_v1';
 export interface UserSpace { id: string; name: string }
-const raw = typeof localStorage !== 'undefined' ? localStorage : undefined;
+const raw = documentStorage;
+if (raw) registerStorageKeys(raw, physicalKeys);
 export const rawSpaceStorage = raw;
-export const isUserSpaceDeleting = (id: string) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}')[id];
+const deletionJournal = (): Record<string, { done?: boolean } | undefined> => JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}');
+/** 有删除记录就算，包括已经删完的：旧标签页据此停止写入。 */
+export const isUserSpaceDeleting = (id: string) => !!deletionJournal()[id];
+/** 已经删完，本机没有这个用户了。 */
+export const isUserSpaceDeleted = (id: string) => !!deletionJournal()[id]?.done;
 export function assertUserSpaceAvailable(id: string) {
-    if (isUserSpaceDeleting(id)) throw new Error('这个用户正在删除，请在用户空间中继续完成删除');
+    if (isUserSpaceDeleting(id)) throw new Error('该用户正在删除，请在用户空间中继续完成删除');
 }
 /** An explicitly imported full backup may restore a deleted ID, never a half-finished deletion. */
 export function prepareUserSpaceRestore(id: string, apply = false) {
-    const journal = JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}');
-    if (!journal[id]) return;
-    if (!journal[id].done) throw new Error('请先完成该用户的删除，再恢复备份');
+    const journal = deletionJournal(), entry = journal[id];
+    if (!entry) return;
+    if (!entry.done) throw new Error('请先完成该用户的删除，再恢复备份');
     if (apply) { delete journal[id]; raw?.setItem(SPACE_DELETIONS_KEY, JSON.stringify(journal)); }
 }
 export const userSpaceSessionLock = (id: string) => `sully-user-space-session:${id}`;
 const changeListeners = new Set<(key: string) => void>();
 export function subscribeSpaceStorageChanges(listener: (key: string) => void) {
     changeListeners.add(listener); return () => { changeListeners.delete(listener); };
+}
+/**
+ * 用户对外显示的名字：个人档案里的优先，其次是目录里的。
+ * 默认空间的档案初始名字是「用户」，没改过就等于没起名，写「默认用户」；其他空间的名字都是用户自己填的，照原样。
+ */
+export function spaceDisplayName(space: Pick<UserSpace, 'id' | 'name'>, profileName?: unknown): string {
+    const names = [profileName, space.name].map(name => typeof name === 'string' ? name.trim() : '').filter(Boolean);
+    return names.find(name => space.id !== DEFAULT_SPACE_ID || name !== '用户') ?? '默认用户';
 }
 const validId = (id: unknown): id is string => typeof id === 'string' && /^(default|u_[a-zA-Z0-9_-]+)$/.test(id);
 
@@ -54,16 +71,28 @@ export function selectUserSpace(id: string) {
 
 // System connection/preferences remain shared. Everything else is private by default.
 const sharedKeys = new Set([
+    // The boot gate and canary UI read these device-level channel states across spaces.
+    'sullyos_release_channel', 'sullyos_canary_boot_attempts', 'sullyos_canary_fallback_notice', 'sullyos_channel_arrival',
+    'sullyos_canary_welcomed', 'sullyos_canary_dot_hidden', 'sullyos_canary_changelog_seen',
     'amsg2_pending_llm_creds', 'amsg2_llm_cred_fingerprints', 'amsg2_pending_tool_config', 'amsg2_pending_tool_config_version', 'amsg2_state_clock_watermark',
     'sully_feature_apis_v1',
     'sully_api_rotation_v1',
     'sully_secondary_api_rotation_v1',
+
+    // 恢复备份后的云端对账标记：云端只有一份，恢复后可能切到别的用户，打开哪个用户都要能接着做。
+    'amsg2_owner_check_after_import',
     // 救援模式警告跟着全局那一份 2.0 后台走，切用户空间不能让它消失。
     'amsg2_rescue_alert_v1',
-    'os_api_config', 'os_api_presets', 'os_available_models', 'os_vision_available_models', 'os_analytics', 'os_memory_palace_config',
+    // 调试面板换假模型前的 API 备份：os_api_config 是全局的，备份也得全局，换了用户空间照样能换回来。
+    'sullyos_dev_fake_llm_v1',
+    // 「减弱模糊」是针对这台设备性能的选择，各空间共用；index.html 的内联脚本在首屏前按原键名直接读它。
+    'sullyos_reduced_blur_v1',
+    // iOS 自动备份的设置和状态：一份备份打包全部用户，设置也是这台设备的，不分空间（不进备份由 privateLocalExcluded 管）。
+    'sullyos_auto_backup_v1',
+    'os_api_config', 'os_api_presets', 'os_available_models', 'os_vision_available_models', 'sullyos_endpoint_models_v1', 'sullyos_api_preset_autobind_v1', 'sullyos_emotion_api_migrated_v1', 'os_analytics', 'os_memory_palace_config',
     'os_user_location_privacy_v1', 'os_remote_vector_config', 'os_cloud_backup_config', 'os_backup_preferences_v1', 'os_realtime_config',
-    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'push_vapid_v1', 'study_api_config', 'check_phone_api',
-    'sully_music_cfg_v1', 'os_first_use_memory_guide_v1', 'os_first_use_skip_vector_v1', 'sullyos_backup_reminder', 'os_thinking_help_seen_v1',
+    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'push_vapid_v1', 'study_api_config', 'check_phone_api',
+    'sully_music_cfg_v1', 'os_first_use_memory_guide_v1', 'os_first_use_skip_vector_v1', 'os_first_use_main_api_for_memory_v1', 'sullyos_backup_reminder', 'os_thinking_help_seen_v1',
     'world_home_api', 'browser_brave_key', 'browser_use_real_search', 'sully_firecrawl_api_key',
     'aetheros.mcp.servers', 'aetheros.mcp.useNativeTools', 'aetheros.mcp.allowCloudDestructive', 'aetheros.luckin.mcpToken',
     'aetheros.luckin.mcpEnabled', 'aetheros.mcd.mcpToken', 'aetheros.mcd.mcpEnabled',
@@ -133,13 +162,7 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
     const keys = () => {
         const result: string[] = [];
         const prefix = `${PREFIX}${id}:`;
-        for (let i = 0; i < storage.length; i++) {
-            const k = storage.key(i)!;
-            if (scopedCreatorDraft.test(k)) {
-                const own = logicalCreatorDraftKey(k, id);
-                if (own) result.push(own);
-                continue;
-            }
+        for (const k of storageKeys(storage)) {
             if (isSharedSpaceKey(k)) result.push(k);
             else if (id === DEFAULT_SPACE_ID && !isInternalKey(k)) result.push(k);
             else if (id !== DEFAULT_SPACE_ID && k.startsWith(prefix)) result.push(k.slice(prefix.length));
@@ -192,7 +215,30 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
         },
         clear() { for (const key of keys()) if (!isSharedSpaceKey(key)) storage.removeItem(creatorDraftStorageKey(key, id) ?? privateKey(id, key)); changed('*'); },
     };
+    registerStorageKeys(view, keys);
     return view as Storage;
+}
+export const LOCAL_WRITE_ERROR = 'sully-local-write-error';
+export function prepareSpaceDocuments(mirroredKeys: readonly string[], rescue = false) {
+    return initializeLocalDocuments({
+        prefix: PREFIX, space: SESSION_SPACE_ID, isShared: isSharedSpaceKey,
+        mirrored: new Set(mirroredKeys),
+        change(key, oldValue, newValue) {
+            if (typeof window !== 'undefined') window.dispatchEvent(new StorageEvent('storage', {
+                key, oldValue, newValue, storageArea: nativeLocalStorage,
+            }));
+        },
+        failure(error, unsaved) {
+            if (!unsaved) {
+                console.warn('[LocalDocuments] 没读到其他页面的设置改动，本页继续使用现有的值', error);
+                return;
+            }
+            // 提示条只说「没保存」，原因和涉及的键名进「查看报错」，否则远端用户报上来没有任何线索。
+            const where = typeof document === 'undefined' ? '' : document.visibilityState === 'hidden' ? '（页面在后台）' : '（页面在前台）';
+            console.error(`[LocalDocuments] 本机数据没有保存${where}：${unsaved.join('、')}`, error);
+            if (typeof window !== 'undefined') window.dispatchEvent(new Event(LOCAL_WRITE_ERROR));
+        },
+    }, rescue);
 }
 export function installSpaceStorage() {
     if (typeof window === 'undefined' || !raw) return;
@@ -205,18 +251,18 @@ export function installSpaceStorage() {
     Object.defineProperty(window, 'localStorage', { configurable: true, value: view });
     const forwarded = new WeakSet<Event>();
     window.addEventListener('storage', event => {
-        if (forwarded.has(event) || event.storageArea !== raw) return;
+        if (forwarded.has(event) || event.storageArea !== nativeLocalStorage) return;
         const key = spaceStorageEventKey(event.key);
         event.stopImmediatePropagation();
         if (key === undefined) return;
-        const next = new StorageEvent('storage', { key, oldValue: event.oldValue, newValue: key && isSharedSpaceKey(key) ? view.getItem(key) : event.newValue, storageArea: raw, url: event.url });
+        const next = new StorageEvent('storage', { key, oldValue: event.oldValue, newValue: key && isSharedSpaceKey(key) ? view.getItem(key) : event.newValue, storageArea: nativeLocalStorage, url: event.url });
         forwarded.add(next); window.dispatchEvent(next);
     }, true);
 }
 /** Clear only this user's local data, keeping global settings and other users' drafts. */
 export function clearUserSpaceLocal(id: string) {
     if (!raw) return;
-    const keys = Array.from({ length: raw.length }, (_, i) => raw.key(i)!);
+    const keys = storageKeys(raw);
     for (const key of keys) {
         const own = id === DEFAULT_SPACE_ID
             ? !isInternalKey(key) && !isSharedSpaceKey(key) && !/^like520_cc_draft_k_u_[a-zA-Z0-9_-]+:/.test(key)
@@ -231,7 +277,7 @@ export function clearUserSpaceLocal(id: string) {
 export function readSpaceLocal(id: string): Record<string, string> {
     if (!raw) return {};
     const view = createSpaceStorage(raw, id);
-    const data = Object.fromEntries(Array.from({ length: view.length }, (_, i) => view.key(i)!).filter(k => !isSharedSpaceKey(k)).map(k => [k, view.getItem(k)!]));
+    const data = Object.fromEntries(storageKeys(view).filter(k => !isSharedSpaceKey(k)).map(k => [k, view.getItem(k)!]));
     for (const key of ['os_realtime_config', 'aetheros.mcp.servers']) {
         const value = view.getItem(key);
         if (value) data[`space_selection:${key}`] = JSON.stringify(splitSettings(key, JSON.parse(value))!.private);

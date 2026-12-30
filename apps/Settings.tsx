@@ -61,7 +61,6 @@ import { ActiveMsgStore } from '../utils/activeMsgStore';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled } from '../utils/amsgGlobalGate';
 import { flushAmsg2AfterReenable, setAmsg2GlobalEnabled } from '../utils/amsgGlobalSwitch';
 import VersionInfo from '../components/settings/VersionInfo';
-import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import { isPushVapidReady } from '../utils/pushVapid';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
 import StorageUsagePanel from '../components/settings/StorageUsagePanel';
@@ -79,11 +78,6 @@ import {
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../utils/apiConfigNormalize';
 import { configFromPreset, findActivePresetId, presetDiffersFromConfig, type PresetSwitchPatch } from '../utils/apiPresetSwitch';
 import { commitApiConfig as commitSharedApiConfig } from '../utils/apiConfigCommit';
-import {
-    loadApiPresetFloatingSettings,
-    subscribeApiPresetFloatingSettings,
-    updateApiPresetFloatingSettings,
-} from '../utils/apiPresetFloatingSettings';
 import type { APIConfig, TtsProvider, SttProvider } from '../types';
 import {
     STT_PROVIDER_OPTIONS,
@@ -92,7 +86,6 @@ import {
     getSttProviderLabel,
 } from '../utils/speechToText';
 import { describeImageWithVisionApi, VISION_API_TEST_IMAGE_DATA_URL, visionApiConfigFromPreset } from '../utils/visionApi';
-import { loadGlobalStickerVisionEnabled, saveGlobalStickerVisionEnabled } from '../utils/stickerVision';
 import { MemeChatSettingsPanel } from '../components/presets/MemeChatSettings';
 import {
     FIRECRAWL_API_KEYS_URL,
@@ -102,7 +95,6 @@ import {
     type FirecrawlCreditUsage,
 } from '../utils/firecrawl';
 
-const SullySupportPage = React.lazy(() => import('../components/settings/SullySupportPage'));
 
 // hot_news（news.orz.ai）可选热榜平台。key 必须与 API 的 ?platform= 完全一致。
 const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
@@ -540,9 +532,7 @@ const Settings: React.FC = () => {
   const [localTemperature, setLocalTemperature] = useState<number>(
     typeof apiConfig.temperature === 'number' ? apiConfig.temperature : 0.85
   );
-  const [apiPresetFloatingSettings, setApiPresetFloatingSettings] = useState(loadApiPresetFloatingSettings);
   const [localVisionEnabled, setLocalVisionEnabled] = useState(apiConfig.visionApi?.enabled === true);
-  const [stickerVisionEnabled, setStickerVisionEnabled] = useState(loadGlobalStickerVisionEnabled());
   const [localVisionUrl, setLocalVisionUrl] = useState(apiConfig.visionApi?.baseUrl || '');
   const [localVisionKey, setLocalVisionKey] = useState(apiConfig.visionApi?.apiKey || '');
   const [localVisionModel, setLocalVisionModel] = useState(apiConfig.visionApi?.model || '');
@@ -601,19 +591,7 @@ const Settings: React.FC = () => {
   const presetDeleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   
   // UI States
-  const [showSupport, setShowSupport] = useState(false);
-  const supportEntryRef = useRef<HTMLButtonElement>(null);
-  const supportWasOpen = useRef(false);
-  useSettingsFocus('support', () => {
-      supportEntryRef.current?.scrollIntoView({ block: 'center' });
-      setShowSupport(true);
-  });
-  useLocalBackHandler(() => { setShowSupport(false); return true; }, 30, showSupport);
-  useEffect(() => {
-      if (!showSupport && supportWasOpen.current) supportEntryRef.current?.focus({ preventScroll: true });
-      supportWasOpen.current = showSupport;
-  }, [showSupport]);
-  const [showModelModal, setShowModelModal] = useState(false);
+const [showModelModal, setShowModelModal] = useState(false);
   // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
   const modelBeforePickerRef = useRef('');
   const [showVisionModelModal, setShowVisionModelModal] = useState(false);
@@ -982,8 +960,6 @@ const Settings: React.FC = () => {
       () => findActivePresetId(apiPresets, apiConfig),
       [apiPresets, apiConfig.baseUrl, apiConfig.apiKey, apiConfig.model],
   );
-
-  useEffect(() => subscribeApiPresetFloatingSettings(setApiPresetFloatingSettings), []);
 
   /**
    * 把一份配置真正切过去。保存按钮和点预设走的是同一条路——除了写进全局配置，
@@ -2096,7 +2072,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--safe-top)' }} {...(showSupport ? { inert: '' } : {})} aria-hidden={showSupport || undefined}>
+      <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--safe-top)' }}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <button onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -2109,7 +2085,7 @@ const Settings: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20" {...(showSupport ? { inert: '' } : {})} aria-hidden={showSupport || undefined}>
+      <div className="flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20">
 
         <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />
         {/* 外观救急入口统一放在设置顶部，无需进入已被错误 CSS 遮住的聊天或日记。 */}
@@ -2528,27 +2504,6 @@ const Settings: React.FC = () => {
                 </button>
             }
         >
-            <div className="mb-4 flex items-center justify-between gap-4 rounded-xl border border-slate-200/70 bg-white/60 px-3 py-2.5">
-                <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-700">API 预设悬浮窗</div>
-                    <div className="mt-0.5 text-[10px] leading-relaxed text-slate-400">在解锁后的页面快速切换已保存的 API 预设</div>
-                </div>
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={apiPresetFloatingSettings.enabled}
-                    aria-label="API 预设悬浮窗"
-                    onClick={() => updateApiPresetFloatingSettings({ enabled: !apiPresetFloatingSettings.enabled })}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        apiPresetFloatingSettings.enabled ? 'bg-primary' : 'bg-slate-200'
-                    }`}
-                >
-                    <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                        apiPresetFloatingSettings.enabled ? 'translate-x-5' : 'translate-x-0.5'
-                    }`} />
-                </button>
-            </div>
-
             {/* Presets List */}
             {apiPresets.length > 0 && (
                 <div className="mb-4">
@@ -2840,61 +2795,6 @@ const Settings: React.FC = () => {
             </div>
         </SettingsSection>
 
-        {/* 表情包视觉理解：全局默认开关（独立持久化，不与识图 API 绑定）。
-            角色 / 群在各自设置里用三态覆盖；只有开启后新发的表情才带视觉资格，旧表情永不补识别。 */}
-        <SettingsSection
-            title="表情包视觉理解"
-            badge={
-                <span className={`text-[9px] font-bold px-2 py-1 rounded-full ${
-                    stickerVisionEnabled
-                        ? 'bg-fuchsia-100 text-fuchsia-600'
-                        : 'bg-slate-100 text-slate-400'
-                }`}>
-                    {stickerVisionEnabled ? '全局开启' : '全局关闭'}
-                </span>
-            }
-            icon={
-                <div className="p-2 bg-fuchsia-100/60 rounded-xl text-fuchsia-500">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.182 15.182a4.5 4.5 0 0 1-6.364 0M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.75 9.75c0 .414-.168.75-.375.75S9 10.164 9 9.75 9.168 9 9.375 9s.375.336.375.75Zm-.375 0h.008v.015h-.008V9.75Zm5.625 0c0 .414-.168.75-.375.75s-.375-.336-.375-.75.168-.75.375-.75.375.336.375.75Zm-.375 0h.008v.015h-.008V9.75Z" />
-                    </svg>
-                </div>
-            }
-        >
-            <div className="space-y-3">
-                <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50/60 p-3.5">
-                    <div className="flex items-center justify-between gap-3">
-                        <div>
-                            <div className="text-xs font-bold text-slate-600">读取表情包图片（全局默认）</div>
-                            <p className="text-[10px] text-slate-400 mt-1">各角色与群可在自己的设置里选择跟随全局、强制开启或强制关闭。</p>
-                        </div>
-                        <button
-                            type="button"
-                            role="switch"
-                            aria-checked={stickerVisionEnabled}
-                            onClick={() => {
-                                const next = !stickerVisionEnabled;
-                                setStickerVisionEnabled(next);
-                                saveGlobalStickerVisionEnabled(next);
-                            }}
-                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${stickerVisionEnabled ? 'bg-fuchsia-500' : 'bg-slate-200'}`}
-                        >
-                            <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${stickerVisionEnabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                        </button>
-                    </div>
-                </div>
-                <p className="text-[10px] text-slate-400 leading-relaxed px-1">
-                    开启后，新发送的表情包会允许角色结合真实图片理解其中的文字、动作和 meme 含义。
-                    已发送的旧表情包不会补识别。
-                    若已配置独立识图 API，会优先把表情包转成文字描述；否则由支持视觉的主聊天模型直接阅读图片。
-                </p>
-            </div>
-        </SettingsSection>
-
-
-        <SettingsSection title="热梗条目" icon={<div className="p-2 rounded-xl bg-amber-100 text-amber-700"><Book size={16}/></div>}>
-            <MemeChatSettingsPanel />
-        </SettingsSection>
 
         {/* API 调用记录入口 — 点开看最近 5 天各 App / 角色 / 用途的调用明细 */}
         <button
@@ -3603,17 +3503,8 @@ const Settings: React.FC = () => {
         )}
 
         <VersionInfo />
-        <SullySupportEntry ref={supportEntryRef} onOpen={() => setShowSupport(true)} />
-
-      </div>
-
-      {showSupport && <React.Suspense fallback={
-          <section className="sully-support support-page" aria-label="打赏 Sully" onKeyDown={event => {
-              if (event.key === 'Escape') { event.stopPropagation(); setShowSupport(false); }
-          }}><div className="support-loading"><header className="support-header"><button autoFocus className="header-back" type="button" onClick={() => setShowSupport(false)} aria-label="返回设置"><SupportIcon name="back" /></button><h1>打赏 Sully</h1><span /></header><p role="status">猫猫正在准备小票…</p></div></section>
-      }><SullySupportPage onClose={() => setShowSupport(false)} /></React.Suspense>}
-
-      {/* Cloud Config Modal */}
+</div>
+{/* Cloud Config Modal */}
       <Modal isOpen={showCloudModal} title="云端备份配置" onClose={() => setShowCloudModal(false)}>
           <div className="space-y-4 p-1">
               <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">

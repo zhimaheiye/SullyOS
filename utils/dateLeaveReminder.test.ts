@@ -43,7 +43,7 @@ const flush = async () => { await vi.runOnlyPendingTimersAsync(); await Promise.
 
 it('等待时长限定在 1 到 60 分钟，缺省 5 分钟', () => {
   expect(resolveDateLeaveDelayMinutes({})).toBe(5);
-  expect(resolveDateLeaveDelayMinutes({ dateLeaveReminder: { enabled: true, delayMinutes: 0 } })).toBe(1);
+  expect(resolveDateLeaveDelayMinutes({ dateLeaveReminder: { enabled: true, delayMinutes: 0 } })).toBe(3);
   expect(resolveDateLeaveDelayMinutes({ dateLeaveReminder: { enabled: true, delayMinutes: 999 } })).toBe(60);
 });
 
@@ -69,7 +69,24 @@ it('已经备好的：回到对话时原地改期，不重复新建；远端没�
   expect(ActiveMsgClient.scheduleCharacterTask).toHaveBeenCalledOnce();
 });
 
-it('主动结束：取消刚建好、角色记录里还没有的那条', async () => {
+// 任务清单记账是后台附带写入：写库失败只记 warn，不能冒成未处理拒绝去弹「角色资料保存失败」
+it('任务清单记账写库失败：只记 warn，不冒成未处理拒绝', async () => {
+  vi.mocked(isAwayCloudRoute).mockResolvedValue(true);
+  const unhandled = vi.fn();
+  process.on('unhandledRejection', unhandled);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  updateCharacter.mockRejectedValue(new Error('磁盘已满'));
+  try {
+    await armDateLeaveReminder(deps());
+    await new Promise(resolve => setImmediate(resolve));
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('[DateLeave] 任务清单记账失败', expect.any(Error));
+  } finally {
+    process.off('unhandledRejection', unhandled);
+  }
+});
+
+it('私聊开口或关闭设置：取消刚建好、角色记录里还没有的那条', async () => {
   vi.mocked(isAwayCloudRoute).mockResolvedValue(true);
   void armDateLeaveReminder(deps());
   await disarmDateLeaveReminder({ char, updateCharacter });

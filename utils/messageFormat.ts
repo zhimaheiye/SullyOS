@@ -14,9 +14,12 @@ import { resolveMyScheduleTag } from './myScheduleTags';
  * 抽到这里后单点维护。
  */
 
-import type { Message, Emoji } from '../types';
+import { formatContractCardForContext } from './contractCard';
+import type { Message, Emoji, VRCardMeta } from '../types';
+import { libraryCardPrompt } from './vrWorld/libraryCard';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
 import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixiChatCard';
+import { christmasWishTag, formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
 import { formatTransferRecord } from './transferFormat';
 import { formatStatCount } from './videoParser';
 import { formatWithdrawalForCharacterContext, isWithdrawnMessage } from './messageWithdrawal';
@@ -158,6 +161,10 @@ export function normalizeMessageContent(
         if (typeof card?.body !== 'string') return msg.content;
         return `[${userName}分享了已开封的时间胶囊《${card.title}》]\n作者：${card.authorName || charName}\n封存于 ${formatTimeCapsuleDate(card.createdAt, timeZone)}，开封于 ${formatTimeCapsuleDate(card.openedAt, timeZone)}\n【封存时的原文】\n${card.body}\n【胶囊原文结束】`;
     }
+
+    if (type === 'vr_card') return libraryCardPrompt(typeof msg.content === 'string' ? msg.content : '', msg.metadata as VRCardMeta | undefined);
+    if (type === 'contract_card') return msg.metadata?.contractCard
+        ? formatContractCardForContext(msg.metadata.contractCard, undefined, charName, userName) : '[时光契约卡片]';
     if (type === 'secret_note') return secretNoteContext(msg.content);
     if (type === 'friend_feed_card') {
         const time=msg.metadata?.friendFeedComment ? friendFeedNoteTimeContext(msg.metadata.friendFeedComment)
@@ -197,11 +204,16 @@ export function normalizeMessageContent(
     if (type === 'score_card') {
         try {
             const card = msg.metadata?.scoreCard || JSON.parse(msg.content);
+            if(card?.type==='pet_view_card')return '[角色借桌宠看了'+card.title+'] '+card.text;
+            if(card?.type==='pet_postcard')return '[用户分享了旅行明信片 · '+card.title+'] '+card.text;
+            if(card?.type==='pet_sticker_pack')return '[用户寄来了桌宠专属动态表情'+(card.received?'，已收下':'')+']';
             if (card?.type === 'lifesim_reset_card') {
                 return formatLifeSimResetCardForContext(card, charName);
             }
             const qixiCard = tryParseQixiEventChatCard(card);
             if (qixiCard) return formatQixiEventCardForContext(qixiCard, 'archive');
+            const christmasCard = tryParseChristmasEventChatCard(card);
+            if (christmasCard) return formatChristmasEventCardForContext(christmasCard, 'archive');
             if (card?.type === 'guidebook_card') {
                 const diff = (card.finalAffinity ?? 0) - (card.initialAffinity ?? 0);
                 return `[攻略本游戏结算] ${charName}和${userName}玩了一局"攻略本"恋爱小游戏（${card.rounds || '?'}回合）。结局：「${card.title || '???'}」 好感度变化：${card.initialAffinity} → ${card.finalAffinity}（${diff >= 0 ? '+' : ''}${diff}） ${charName}的评语：${card.charVerdict || '无'} ${charName}对${userName}的新发现：${card.charNewInsight || '无'}`;
@@ -484,6 +496,11 @@ export function normalizeMessageContent(
         ].filter(Boolean).join('\n');
     }
 
+
+    const wishTag = christmasWishTag(msg);
+    if (wishTag && msg.content) return `${wishTag} ${msg.content}`;
+
+    // 默认：text / 未知类型 → 用 content
     return msg.content || '';
 }
 

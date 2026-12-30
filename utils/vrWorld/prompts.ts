@@ -702,3 +702,7 @@ export function parseDirectorOutput(raw: string): ParsedDirector {
     const rating = stripLeakedAttrs(pick('评级')) || 'B';
     return { stage, reviews, rating };
 }
+
+export const isStageableScript = (script: ParsedScript): boolean => Boolean(script.body && script.roles.length);
+
+export const hasActorReview = (raw: string): boolean => /<(意见|台词|修改)>\s*\S[\s\S]*?<\/\1>/.test(raw);

@@ -5,9 +5,12 @@ import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { messageLogText } from './format';
 import { expandPromptMacros } from '../worldbook';
 
+import { getLocalDateKey } from '../localDate';
+import { activeGroupNpcs, groupSenderName } from './npc';
+
+
 export const GROUP_TOPIC_HOT_ZONE = 200;
 export const GROUP_TOPIC_BUFFER_THRESHOLD = 100;
-export const GROUP_TOPIC_PROCESS_RATIO = 0.85;
 export const GROUP_TOPIC_MAX_BATCH = 200;
 
 export type GroupTopicBatch = {
@@ -30,12 +33,8 @@ export function planGroupTopicBatch(
     const pending = semantic.filter(m => m.id > archivedThroughMessageId && m.id < hotZoneStartId);
     const threshold = force ? 1 : GROUP_TOPIC_BUFFER_THRESHOLD;
     if (pending.length < threshold) return null;
-    const processCount = Math.min(
-        force ? pending.length : Math.ceil(pending.length * GROUP_TOPIC_PROCESS_RATIO),
-        GROUP_TOPIC_MAX_BATCH,
-    );
     return {
-        messages: pending.slice(0, processCount),
+        messages: pending.slice(0, GROUP_TOPIC_MAX_BATCH),
         pendingCount: pending.length,
         hotZoneCount: Math.min(GROUP_TOPIC_HOT_ZONE, semantic.length),
     };
@@ -57,15 +56,16 @@ export function buildGroupTopicPrompt(
 ): string {
     const nameOf = (m: Message) => m.role === 'user'
         ? userName
-        : (characters.find(c => c.id === m.charId)?.name || '未知成员');
+        : (groupSenderName(group, characters, m.charId, '未知成员'));
     const participants = audienceMemberIds.map(id => characters.find(c => c.id === id)?.name).filter(Boolean).join('、');
+
     // 只给总结机角色语义资料，不传头像/立绘/房间图片等媒体字段，避免 base64 撑爆请求。
     const memberProfiles = audienceMemberIds.map(id => characters.find(c => c.id === id)).filter(Boolean).map(char => {
         const c = char as CharacterProfile;
         return expandPromptMacros(`### ${c.name}（${c.id}）\n角色简介：${c.description || '无'}\n核心设定：${getCharacterGenerationPersona(c, c.systemPrompt || '无')}\n世界观：${c.worldview || '无'}\n写作人格：${c.writerPersona || '无'}\n核心记忆：${c.refinedMemories ? JSON.stringify(c.refinedMemories) : '无'}`, c.name, userName);
     }).join('\n\n');
     const logs = batch.map(m => {
-        const time = new Date(m.timestamp).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const time = new Date(m.timestamp).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
         return `[${time}] ${nameOf(m)}: ${messageLogText(m)}`;
     }).join('\n');
     return `你是群聊档案整理员。请把下面一段已经离开近期上下文的群聊，整理成一张仅由当时可见成员共享的“群聊话题盒”。
@@ -76,6 +76,7 @@ export function buildGroupTopicPrompt(
 
 ## 当时可见成员资料
 这些资料只用于准确理解每个人的身份、关系和说话含义；总结仍必须保持该可见范围内的客观视角。
+
 ${memberProfiles}
 
 要求：
@@ -109,6 +110,7 @@ export function makeGroupTopicBox(
     summary: string,
     audienceMemberIds: string[] = group.members,
 ): GroupTopicBox {
+
     const now = Date.now();
     return {
         id: `group-topic-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -119,6 +121,7 @@ export function makeGroupTopicBox(
         summary: summary.trim(),
         sourceStartMessageId: batch[0].id,
         sourceEndMessageId: batch[batch.length - 1].id,
+        sourceDateRange: groupTopicDateRange(batch.map(m => m.timestamp)),
         messageCount: batch.length,
         participants: Array.from(new Set(batch.map(m => m.charId).filter(Boolean))),
         deliveredMemberIds: [...audienceMemberIds],
@@ -126,3 +129,15 @@ export function makeGroupTopicBox(
         updatedAt: now,
     };
 }
+
+export function groupTopicDateRange(timestamps: number[]): string | undefined {
+    if (!timestamps.length || timestamps.some(t => !Number.isFinite(new Date(t).getTime()) || !Number.isFinite(t))) return;
+    const first = getLocalDateKey(new Date(Math.min(...timestamps)));
+    const last = getLocalDateKey(new Date(Math.max(...timestamps)));
+    return first === last ? first : `${first} 至 ${last}`;
+}
+
+export function groupTopicSummaryText(box: Pick<GroupTopicBox, 'sourceDateRange' | 'summary'>): string {
+    return box.sourceDateRange ? `聊天日期：${box.sourceDateRange}\n${box.summary}` : box.summary;
+}
+

@@ -54,9 +54,9 @@ export const joinCanary = async (beforeRedirect?: () => void | Promise<void>): P
   if (blocker) return { ok: false, message: blocker };
   if (context.amsg) {
     const result = await ActiveMsgClient.selfUpdateWorker('canary').catch((error: Error) => ({
-      ok: false as const, message: error?.message || '连不上 Worker。',
+      ok: false as const, message: error?.message || '无法连接 Worker。',
     }));
-    if (!result.ok) return { ok: false, message: `Worker 没能换成 canary 版本，这次没有加入：${result.message}` };
+    if (!result.ok) return { ok: false, message: `Worker 未能更换为 canary 版本，本次未加入：${result.message}` };
   }
   await beforeRedirect?.();
   goTo('canary');
@@ -64,10 +64,26 @@ export const joinCanary = async (beforeRedirect?: () => void | Promise<void>): P
 };
 
 /** 退出 canary。Worker 降级失败也照样退出：页面马上就跳走了，失败由正式版下次冷启动再对齐。 */
-export const leaveCanary = async (): Promise<void> => {
-  if (await isAmsgInUse()) {
-    const result = await ActiveMsgClient.selfUpdateWorker('stable').catch(() => null);
-    if (!result?.ok) console.warn('[canary] Worker 这次没能换回正式版，正式版冷启动时会再试', result?.message);
+export type LeaveStage = 'checking' | 'worker' | 'opening';
+export const leaveCanary = async (onStage: (stage: LeaveStage) => void, skipWait: AbortSignal): Promise<void> => {
+  onStage('checking');
+  // Skip only the wait, not the remote operation: the Worker may already be updating.
+  // A late result must never trigger a second navigation.
+  let skip!: () => void;
+  const skipped = new Promise<void>(resolve => { skip = resolve; });
+  skipWait.addEventListener('abort', skip, { once: true });
+  if (skipWait.aborted) skip();
+  try {
+    const sync = async () => {
+      if (skipWait.aborted || !await isAmsgInUse() || skipWait.aborted) return;
+      onStage('worker');
+      const result = await ActiveMsgClient.selfUpdateWorker('stable').catch(() => null);
+      if (!result?.ok) console.warn('[canary] Worker 这次没能换回正式版，正式版冷启动时会再试', result?.message);
+    };
+    await Promise.race([sync(), skipped]);
+  } finally {
+    skipWait.removeEventListener('abort', skip);
   }
+  onStage('opening');
   goTo('stable');
 };

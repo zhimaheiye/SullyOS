@@ -4967,15 +4967,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
 
-          // v2 backups keep favorite voice bytes outside JSON. Rehydrate every marker
-          // before DB.importFullData starts, so a missing/truncated file aborts while
-          // the current database is still untouched.
-          if (zip && Array.isArray(data.assets)) {
-              await restoreVoiceMessageBlobs(data.assets, async path => {
-                  const entry = zip?.file(path);
-                  return entry ? entry.async('uint8array') : null;
-              });
-          }
+          // ZIP audio has already been checked via openLegacyBackup's onFieldRead hook.
+          // Sharded data.assets may still be a lazy placeholder; do not iterate it here.
 
           if (data.systemModelFiles) await restoreSystemModelFiles(data.systemModelFiles, zip as ZipFileReader | null,
               [...((await readBackupField(data.characters)) || []), ...((await readBackupField(data.mediaAssets)) || [])], async (id, bytes, type) => {
@@ -5638,6 +5631,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     </OSContext.Provider>
   );
 };
+
+export const useOptionalOS = () => useContext(OSContext);
 
 export const useOS = () => {
   const context = useContext(OSContext);

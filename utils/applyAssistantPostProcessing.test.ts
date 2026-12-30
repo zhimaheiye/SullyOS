@@ -393,6 +393,14 @@ describe('SAR Chat 特殊格式气泡对齐', () => {
         expect(messages[0].replyTo?.id).toBe(quotedUserMsg.id);
     });
 
+    it('纯颜文字外显逐泡保存，不吞掉动作后的回答，不覆盖原话', async () => {
+        const charId = 'sar-kaomoji';
+        await applyAssistantPostProcessing('（抬头）\n别走。\n再抱一下嘛。', surfaceCtx(charId, '(╥﹏╥)\n(っ；ω；)っ'));
+        const messages = (await DB.getRecentMessagesByCharId(charId, 10)).filter(m => m.role === 'assistant');
+        expect(messages.map(m => m.content)).toEqual(['（抬头）', '别走。', '再抱一下嘛。']);
+        expect(messages.map(m => m.metadata?.sarModuleSurface?.surface)).toEqual([undefined, '(╥﹏╥)', '(っ；ω；)っ']);
+    });
+
     it('把内置翻译块还原成最终落库的一条双语气泡', () => {
         const raw = [
             '<翻译><原文>もう知らない。</原文><译文>不管你了。</译文></翻译>',
@@ -628,6 +636,22 @@ describe('directive 重放: life_record / news_card', () => {
         expect(text).toContain('刷到条新闻，你看过没');
         expect(text).not.toContain('NEWS_CARD');
     }, 20000);
+
+    it('密封正文从完整回复和离线回执进入信匣，私聊只显示普通文本及信封', async () => {
+        for (const replay of [false,true]) {
+            const id = 'sealed-reply-' + replay;
+            const ctx = makeCtx(id, []);
+            ctx.skipSecondPassLLM = true;
+            const fields = '胶囊 | 冬日 | 2099-12-30 | 第一行\n另一行封存正文';
+            if (replay) ctx.directives = [{type:'contract',fields}];
+            await applyAssistantPostProcessing('收好啦。' + (replay ? '' : '\n[[ACTION:CONTRACT | '+fields+']]'),ctx);
+            const msgs = await DB.getRecentMessagesByCharId(id,50);
+            expect(msgs.filter(m=>m.type==='contract_card')).toHaveLength(1);
+            expect(JSON.stringify(msgs)).not.toContain('另一行封存正文');
+            expect(msgs.some(m=>m.content.includes('收好啦。'))).toBe(true);
+            expect((await DB.getAllTasks()).find(t=>t.supervisorId===id)?.capsuleNote).toContain('另一行封存正文');
+        }
+    });
 
     it('life_record directive → 落一张 life_card, 正文不留标签', async () => {
         const charId = `c-liferecord-${Date.now()}`;
@@ -876,7 +900,7 @@ describe('ctx.spokenAt — 日程改动按说出口那一刻判', () => {
         );
 
         expect(notifyScheduleChangeFailed).toHaveBeenCalledTimes(1);
-        expect(notifyScheduleChangeFailed.mock.calls[0][0]).toContain('没有找到对得上的时段');
+        expect(notifyScheduleChangeFailed.mock.calls[0][0]).toContain('未找到匹配的时段');
     });
 });
 describe('double-bracket sticker history output', () => {
@@ -932,5 +956,40 @@ describe('停止上屏', () => {
         await expect(applyAssistantPostProcessing('第一句\n第二句\n第三句', ctx)).rejects.toMatchObject({ name: 'AbortError' });
         await run.settle();
         expect((await DB.getRecentMessagesByCharId(charId, 20)).map(m => m.content)).toEqual(['第一句']);
+    });
+});
+
+describe('落库后刷新界面', () => {
+    it('调用方给了读法时每条气泡照它读，不再整读 200 条', async () => {
+        const charId = `postprocess-refresh-${Date.now()}`;
+        const ctx = makeCtx(charId, []);
+        ctx.instantRender = true;
+        const loadRefreshMessages = vi.fn(async () => DB.getRecentMessagesByCharId(charId, 5));
+        ctx.hooks.loadRefreshMessages = loadRefreshMessages;
+        const fullReads: number[] = [];
+        const original = DB.getRecentMessagesByCharId;
+        const spy = vi.spyOn(DB, 'getRecentMessagesByCharId').mockImplementation((id, limit, ...rest) => {
+            fullReads.push(limit);
+            return original(id, limit, ...rest);
+        });
+        try {
+            await applyAssistantPostProcessing('第一句\n第二句\n第三句', ctx);
+        } finally { spy.mockRestore(); }
+        expect(loadRefreshMessages.mock.calls.length).toBeGreaterThanOrEqual(3);
+        expect(fullReads).not.toContain(200);
+        // 交给界面的列表里有刚落库的气泡。
+        const lastShown = vi.mocked(ctx.hooks.setMessages).mock.calls.at(-1)![0];
+        expect(lastShown.map(m => m.content)).toEqual(['第一句', '第二句', '第三句']);
+    });
+
+    it('没给读法时照旧整读', async () => {
+        const charId = `postprocess-refresh-default-${Date.now()}`;
+        const ctx = makeCtx(charId, []);
+        ctx.instantRender = true;
+        const spy = vi.spyOn(DB, 'getRecentMessagesByCharId');
+        try {
+            await applyAssistantPostProcessing('只有一句', ctx);
+            expect(spy.mock.calls.some(call => call[1] === 200)).toBe(true);
+        } finally { spy.mockRestore(); }
     });
 });

@@ -9,6 +9,12 @@ import { detectDeploymentSource, type DeploymentSource } from './deploymentSourc
 
 export const AMSG_RELAY_BASE = 'https://amsg-relay.friedsully.com/t';
 
+/** 打开中转前那道数据提醒的版本。提醒的范围变大时加一，读过旧版的人会再确认一次。 */
+export const RELAY_CONSENT_VERSION = 1;
+
+export const hasRelayConsent = (config?: { relayConsentVersion?: number } | null): boolean =>
+  (config?.relayConsentVersion ?? 0) >= RELAY_CONSENT_VERSION;
+
 // 只有官方渠道（官方网址、签名校验过的官方 APK）能用官方中转：二改版本里改过的主动消息逻辑
 // 可能产生未经认证的流量，会被当成滥用。判定复用首页二改提醒那套。本地开发（localhost）也算不上官方，
 // 一样走直连。这里只是客户端这一道，中转服务那边还会按请求来源的网址再拦一次。
@@ -48,23 +54,39 @@ export const canRelayWorkerUrl = (workerUrl: string): boolean => {
   }
 };
 
+/** 当前环境与配置是否满足走官方中转（官方渠道 + 开关打开 + 令牌格式合法）。调用前确保 getRelayDeploymentSource() 已完成。 */
+export const isRelayActive = (useRelay?: boolean, relayToken?: string): boolean =>
+  Boolean(useRelay && officialDeployment && isRelayTokenWellFormed(relayToken));
+
 /**
  * 实际发请求用的地址（不带结尾斜杠）。官方渠道、开了中转、令牌格式对、地址也走得了中转时才换成中转地址，
  * 否则就是 Worker 地址本身。
  */
 export const resolveWorkerFetchBase = (workerUrl: string, useRelay?: boolean, relayToken?: string): string => {
   const direct = workerUrl.trim().replace(/\/+$/, '');
-  if (!useRelay || !officialDeployment || !isRelayTokenWellFormed(relayToken) || !canRelayWorkerUrl(direct)) return direct;
+  if (!isRelayActive(useRelay, relayToken) || !canRelayWorkerUrl(direct)) return direct;
   return `${AMSG_RELAY_BASE}/${relayToken!.trim()}/${new URL(direct).hostname}`;
 };
 
+/** 官方主代理上的一个接口经中转时的地址，path 以 / 开头、带查询串。 */
+export const relayProxyUrl = (relayToken: string, path: string): string => `${AMSG_RELAY_BASE}/${relayToken.trim()}/_proxy${path}`;
+
 export const relayUsageUrl = (relayToken: string): string => `${AMSG_RELAY_BASE}/${relayToken.trim()}/_usage`;
+
+export const relayCfApiUrl = (relayToken: string, apiPath?: string): string =>
+  `${AMSG_RELAY_BASE}/${relayToken.trim()}/_cf-api${apiPath ? `?path=${encodeURIComponent(apiPath)}` : ''}`;
+
+export const relayDeployAssetUrl = (
+  relayToken: string,
+  file: 'worker.bundle.js' | 'wrangler.toml',
+  channel?: 'stable' | 'canary',
+): string => `${AMSG_RELAY_BASE}/${relayToken.trim()}/_deploy/${file}${channel && channel !== 'stable' ? `?channel=${channel}` : ''}`;
 
 /** 单位是字节。 */
 export interface RelayUsageWindow { up: number; down: number; requests: number }
 
 export type RelayUsageResult =
-  | { kind: 'ok'; last30: RelayUsageWindow }
+  | { kind: 'ok'; last30: RelayUsageWindow; proxy?: RelayUsageWindow }
   | { kind: 'invalid-token' }
   | { kind: 'error' };
 
@@ -75,9 +97,14 @@ export const fetchRelayUsage = async (relayToken: string): Promise<RelayUsageRes
     const response = await fetch(relayUsageUrl(relayToken));
     if (response.status === 401) return { kind: 'invalid-token' };
     if (!response.ok) return { kind: 'error' };
-    const last30 = (await response.json())?.last30;
-    if (![last30?.up, last30?.down, last30?.requests].every(Number.isFinite)) return { kind: 'error' };
-    return { kind: 'ok', last30: { up: last30.up, down: last30.down, requests: last30.requests } };
+    const data = await response.json();
+    const read = (value: any): RelayUsageWindow | undefined =>
+      [value?.up, value?.down, value?.requests].every(Number.isFinite)
+        ? { up: value.up, down: value.down, requests: value.requests } : undefined;
+    const last30 = read(data?.last30);
+    if (!last30) return { kind: 'error' };
+    const proxy = read(data?.proxy?.last30);
+    return { kind: 'ok', last30, ...(proxy ? { proxy } : {}) };
   } catch {
     return { kind: 'error' };
   }

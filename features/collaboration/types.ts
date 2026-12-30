@@ -24,8 +24,11 @@ export type CollaborationMakerKind =
   | 'journal-css'
   | 'schedule-css'
   | 'psyche-css'
+  | 'launcher-widget'
+  | 'launcher-widget-css'
   | 'character-card'
-  | 'worldbook';
+  | 'worldbook'
+  | 'custom-app';
 
 export type CollaborationArtifactFormat = 'txt' | 'md' | 'html' | 'json' | 'docx' | 'pdf';
 
@@ -109,9 +112,14 @@ export interface CollaborationCategory {
 }
 
 export interface CollaborationApiProfile {
+  apiType?: 'openai' | 'anthropic';
   baseUrl: string;
   apiKey: string;
   model: string;
+  maxTokens?: number;
+  reasoningEffort?: import('../../utils/reasoningEffort').ReasoningEffort;
+  presetId?: string;
+  presetFp?: string;
   stream: boolean;
   temperature: number;
   /**

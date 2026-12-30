@@ -1,5 +1,6 @@
 import type {DecorationPreset} from './chatDecoration';
-import {cssRuleSelectors,maskCssComments} from './cssRuleSelectors';
+import {cssRuleSelectors,maskCssComments,splitCssSelectors} from './cssRuleSelectors';
+import {BUBBLE_CSS_SCOPE} from './bubbleCss';
 import {CHAT_PREVIEW_SCENES,type ChatPreviewScene} from './chatPreviewFixtures';
 
 export type DecorationThumbnailPart = 'bubbles'|'background'|'psyche'|'profile'|'avatar'|'schedule'|'journal'|'date'|'story'|'collaboration';
@@ -38,18 +39,32 @@ export function decorationPreviewScenes(value: unknown, scope: 'preset'|'all' = 
   // Scan once: a regex searching for the next opening brace retries at every
   // byte of a large data URL in a declaration and can freeze mobile browsers.
   const masked = maskCssComments(css);
-  const selectors = cssRuleSelectors(css).rules.map(rule => masked.slice(rule.start, rule.end)).join('\n');
+  const groups = cssRuleSelectors(css).rules.map(rule => masked.slice(rule.start, rule.end));
+  const selectors = groups.join('\n');
   const ids = new Set<string>();
   const add = (...scenes: string[]) => scenes.forEach(id => ids.add(id));
-  if (p.layout || p.background || /\.sully-chat-(?:root|header|inputbar|composer|message)(?![\w-])/.test(selectors)) {
+  // A chat-root prefix on a bubble does not style the entire page.
+  const pageHook = /\.sully-chat-(?:root|header|inputbar|composer|message)(?![\w-])/;
+  if (p.layout || p.background || groups.some(group => pageHook.test(group) &&
+      splitCssSelectors(group).some(s => pageHook.test(s) && !BUBBLE_CSS_SCOPE.test(s.trim())))) {
     add('conversation','voice','voice-loading','voice-playing','transfer','transfer-accepted','transfer-returned','psyche','psyche-open');
   }
   if (p.bubbles || /\.sully-bubble[\w-]*/.test(selectors)) add('conversation');
+  if (/\.sully-chat-reply\b|\.sully-bubble-[^,\n]*(?:\.border-l-2\b|\[class[^\]]*border-l)/.test(selectors)) add('reply');
   if (p.bubbles || /\.sully-voice-bar[\w-]*/.test(selectors)) add('voice','voice-loading','voice-playing');
   if (p.psyche || /\.sully-psyche[\w-]*/.test(selectors)) add('psyche','psyche-open');
   if (/\.sully-chat-transfer-/.test(selectors)) add('transfer','transfer-accepted','transfer-returned');
   if (/\.sully-collaboration-file/.test(selectors)) add('collaboration_file');
   if (/\.sully-schedule-change/.test(selectors)) add('schedule');
+  // The call memo is a system message, so its card kind matches no message type below.
+  if (/\.sully-chat-call-card(?![\w-])|\[data-card-kind\s*=\s*["']?call_card\b/.test(selectors)) add('call');
+  if (/\.sully-chat-contract-card(?![\w-])|\.tc-chat-ticket(?![a-z\d])/.test(selectors)) add('contract_card');
+  if (/\.qixi-chat-card(?![a-z\d])/.test(selectors)) add('qixi');
+  if (/\.sully-chat-system(?:-notice)?(?![\w-])/.test(selectors)) add('system');
+  if (/\.sully-chat-(?:poke|interaction)(?![\w-])/.test(selectors)) add('interaction');
+  if (/\.sully-html-/.test(selectors)) add('html_card');
+  // Shared by HTML and music cards.
+  if (/\.sully-html-wrap(?![\w-])|\.sully-chat-message-module(?![\w-])/.test(selectors)) add('html_card','music_card');
   for (const selector of selectors.split(/[,\n]/)) {
    for (const match of selector.matchAll(/\[data-card-kind\s*=\s*["']?([\w-]+)["']?\s*\]/g)) {
     const kind = match[1];

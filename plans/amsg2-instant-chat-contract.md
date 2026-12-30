@@ -14,15 +14,15 @@
   `package.json` 里锁定的 `@rei-standard/amsg-client` 与 `@rei-standard/amsg-server` 精确版本已包含这些能力，
   不需要本地补丁；不要手改安装目录，升级包时须重跑真实 SDK 集成测试。
 - 防双跑复用上游 `claimTask` 的 `lease_until` 条件更新；每分钟 cron 是兜底捡漏者。
-- 任务行型：`message_type = 'auto'` + `messageSubtype: 'instant-chat'`
+- 任务行型：`message_type = 'instant'` + `messageSubtype: 'instant-chat'`
   + `metadata: { amsgMode: 'instant', amsgInstantChat: true, charId }`。
-  用 'auto' 是为了确定走 hooks + LLM 的 fire 管线；push 载荷的 `messageType`
-  期望取自 `metadata.amsgMode`（见 V4），这样客户端收到的是
-  `messageType: 'instant'`。`messageSubtype` 上游只当自由文本标签原样透传，
+  instant 任务落库即回 202，生成在起跳器里跑，走的是跟定时任务同一条 fire 管线
+  （hooks + LLM、租约、重试、收件箱）；push 载荷的 `messageType` 取自
+  `metadata.amsgMode`（见 V4），客户端收到的是 `messageType: 'instant'`。`messageSubtype` 上游只当自由文本标签原样透传，
   客户端拿它做面板对账的过滤判据：即时对话的行不补进任务清单（连同
   `status = 'failed'` 的行一起排除），否则用户正等着的这一轮会显示成待触发的
   排程任务、还可能被「取消全部」顺手掐掉。
-- **durability 原则**：202 之前任务行必须已落 D1。受理后唤醒的 `InstantTickDO`
+- **durability 原则**：202 之前任务行必须已落 D1。上游落库后叫醒的起跳器（`InstantTickDO`）
   alarm 负责快，cron 负责稳。alarm 没跑成或中途被回收 → lease 过期 → cron 重跑，消息不丢。
   生成不挂在 `ctx.waitUntil` 上（它只有 30 秒，从响应发出或客户端断开时算起）。
 
@@ -48,12 +48,14 @@
   底账只代表这一个入口传过什么，云端那行可能已被别的入口（iOS 上 Safari 与主屏 App
   各存各的）或别的 Worker 改过。任务走内联凭据时不带。
 
-  taskPayload（信封内）固定带 `immediate: true`（amsg-server 2.6.0-next.15 起：
-  落库即到期，不带 `firstSendTime`）；顶替上一条时带 `supersedesUuid`（上游在
-  建新任务的同一事务里取消旧的，原子）。外壳不再有明文 supersedesUuid。
+  taskPayload（信封内）固定是 `messageType: 'instant'`，不带 `immediate`（上游拒收两者同时出现）
+  也不带 `firstSendTime`（amsg-server 4.0.0-next.3 起：落库即到期，回 202 并在 `data.dispatch`
+  里报起跳器叫没叫醒）；顶替上一条时带 `supersedesUuid`（上游在建新任务的同一事务里取消
+  旧的，原子）。外壳不再有明文 supersedesUuid。
 
 - 处理步骤（严格顺序，任一步失败即返回明确错误，不落新任务）：
-  1. 包装层用租户密钥解开 state/task 信封，校验本角色 `fire_pack.chat`，将原来的压缩值
+  1. 包装层用租户密钥解开 state/task 信封（压缩过的自动解压，解压后超过上游的请求体上限回
+     `413 REQUEST_BODY_TOO_LARGE`；内部转发重新加密时不压），校验本角色 `fire_pack.chat`，将原来的压缩值
      写成独立输入：命名空间 `amsg:instant-input`、服务器生成的 UUID key，值为
      `{v:1,charId,packedFirePack}`。任务只绑定
      `taskInput:{firePackRef:{namespace,key},firePackUpdatedAt}`，不重复塞完整上下文。
@@ -63,23 +65,29 @@
      `data.rejected` 或 `data.skippedEntries` 中，均不能继续建任务。其他共享状态仍按自身版本判定。
   3. 带了 credPayload 时，转发 `PUT /llm-credentials`，失败回
      `INSTANT_CHAT_CREDENTIALS_FAILED`。凭据仍在执行时按 credRefs 现取，不冻结在输入里。
-  4. 转发 `POST /schedule-message`，成功拿到 uuid 才返回
-     `202 {status:'accepted',uuid}`；顶替旧任务由上游事务完成。凭据成功覆盖时再带
+  4. 转发 `POST /schedule-message`。上游落库后叫醒起跳器（实例名即任务 uuid，一条任务
+     一个实例，alarm 里点名跑这一条），结果写在 `data.dispatch`；顶替旧任务由上游事务完成。
+     成功拿到 uuid 才返回 `202 {status:'accepted',uuid}`，凭据成功覆盖时再带
      `credentialsSynced:true`。之前落下但没有任务引用的输入由 TTL 清理。
-  5. 唤醒 `InstantTickDO`（实例名即任务 uuid，一条任务一个实例），alarm 用 `runTask(uuid)`
-     点名执行已落库的这一条；每分钟 cron 继续兜底。
+  5. 看 `dispatch`：`not_configured`（这台 Worker 没有 `INSTANT_TICK` 绑定）回
+     `503 INSTANT_CHAT_WORKER_OUTDATED`，带上已落库的 uuid；`kick_failed` 只记一行日志，
+     照回 202，由每分钟 cron 兜底。
 
   独立输入在这一轮结束（送达、跳过、取消，或失败且不再重试）后由 `onFireSettled` 立刻删除；
   命名空间上配的 7 天 TTL 只兜删除失败或这一轮一直没结束的情况。独立输入按角色归属参与云端清理。
   大值继续走 client_state 的 5 MiB 分块能力，
-  不受任务行约 996 KB 明文容量限制，现有 `chat.messages` 2 MiB 预算保持不变。
+  不受任务行约 996 KB 明文容量限制。`chat.messages` 里的图片按内容哈希外置成令牌，
+  状态信封带 `chatBlobKeys` 时包装层最先查缺、缺图回 `409 CHAT_BLOBS_MISSING`；
+  只带内容哈希的状态条目接着核对，见[上行去重](#上行去重)。图片的体积上限与补传流程见 [`docs/amsg2-chat-blobs.md`](../docs/amsg2-chat-blobs.md)。
   Worker 使用 `readState(namespace,{key})` 定点读取，不能扫描同命名空间下的全部历史输入。
 - `export default` 的 `fetch` 收第三个参数 `ctx`，只给 `/self-update/check` 在 `waitUntil`
   里跑几秒的检查用；`/instant-chat` 不用它，`scheduled` 只收 `(event, env)`。
 - 能力判断只在 `/config-check` 一处做（开发期规矩：门槛只留一处，不做逐调用 capability 预检）。
-  它回 `instantTick`（运行时有没有 `INSTANT_TICK` 起跳器绑定）和 `workerVersion`（这份 bundle
-  的版本，与前端 `utils/amsgBundleVersion.ts` 的 `AMSG_BUNDLE_VERSION` 比较）。连接时探一次存进
-  全局配置，发消息时读存量：`instantTick` 决定这台 Worker 跑不跑得动即时对话，bundle 版本决定
+  它回 `instantTick`（运行时有没有 `INSTANT_TICK` 起跳器绑定）、`instantBackground`（这份代码
+  把 instant 任务放到后台投递；没有它的旧 bundle 会在请求里当场跑完）和 `workerVersion`（这份
+  bundle 的版本，与前端 `utils/amsgBundleVersion.ts` 的 `AMSG_BUNDLE_VERSION` 比较）。连接时探一次
+  存进全局配置，发消息时读存量：`instantTick` 和 `instantBackground` 都在，这台 Worker 才跑得动
+  即时对话（后台任务同样要 `instantBackground`），bundle 版本决定
   要不要提示更新、以及需要新协议的轮次能不能上云。`instantChat: true` 只说明代码里有这条路由，
   不作门槛：自更新由旧代码执行，代码和版本号新了，绑定可能还没接上。
 
@@ -129,6 +137,22 @@
   - `pack.chat` 缺失而 metadata 标了 instant → 按失败处理（防止拿主动消息模板
     错答聊天）。
 
+### 上行去重
+
+即时对话的一包里有三处会重复带同样的内容。Worker 的 bundle 达到 `INSTANT_DEDUPE_MIN_BUNDLE`（`utils/activeMsgClient.ts`，读 `/config-check` 记下的版本）时用下面的写法，不够或没探到就整条走老路，别处不再判。
+
+| 重复的内容 | 上行写法 | 谁还原 |
+|---|---|---|
+| `fire_pack.template` 里和 `chat.messages` 逐字相同的行 | 不带 `template`，改带 `templateParts`：每一段是原文，或 `[第几条消息, 起点, 长度]`。下标和位置按最终上传的那份 `chat.messages`（图片已换成令牌）算，只引用 content 是字符串的消息。编码在 `utils/amsgTemplateParts.ts`，编完当场拼回核对，不逐字相等就发原文 | `parseFirePack` 一处拼回，下游拿到的总是完整 `template`；引用越界或形状不对按坏包打回。救援导出和导入另走同一个 `expandFirePackTemplate` |
+| 任务 metadata 里的情绪评估提示词，和 `fire_pack.emotionEval.prompt` 逐字相同时 | `amsgEmotionEval: { prompt: '', promptInFirePack: true }` | `onBeforeFire` 从这一轮绑定的包里取。附加了任务文本、占位包、凭据走内联时照旧自带 |
+| `tool_pack` / `tool_config`（4 KB 起），云端已有同样内容时 | 条目不带 `value`，只带 `valueSha256` | 包装层先单独转发一次 `PUT /client-state` 核对 |
+
+没有 `chat` 段的包（定时同步、排程）不拆模板。fire 时发布到共享 `fire_pack` 的、自排子任务绑定的，都是完整 `template`。
+
+哈希对不上时包装层回 `409 STATE_VALUES_REQUIRED`，`details.valueRequired` 逐条点名，这一轮不写输入、不写凭据、不建任务；客户端把点名的换成完整内容重发一次，再缺就报失败。核对排在查图（`CHAT_BLOBS_MISSING`）之后：查图除了给图片续期什么都不写，先查图才能保证缺图补传的那几十秒里云端状态没有动过。两种 409 可能在同一轮先后出现，各自愈一次。核对命中的条目由上游推进时间戳，从后面那次完整状态写入里摘掉。
+
+刚更新完 Worker、表里还没补上 `client_state.value_hash` 列时，哈希对不上，会回 409 再补发一次。列由每跳 cron 的 `ensureSchemaOnce` 补；关掉后台任务、没有 cron 的用户，由回 409 的那一步补。补上列、再完整写一次之后就能命中。
+
 ### 模板的可选字段
 
 下面这些都是可选字段，不改 `FIRE_PACK_VERSION`，旧包缺省时 worker 照旧行为走。除 `userBioLength` 外只给定时类
@@ -137,7 +161,7 @@
 | 字段 | 内容 | worker 怎么用 | 缺省时 |
 |---|---|---|---|
 | `awayAnchor` | 离开计时起点是哪种在场互动：`{ source, lastDateAt }`（`source` 为 `date` / `call` / `call-end-popup`，线上发言为 null；`lastDateAt` 是最后一条真实记录为见面正文时的时刻） | 离开后消息到点用 `buildAwayFireInstruction` 现算「本次任务」，和本地同一份说法（见 [`away-message.md`](../docs/away-message.md)） | 用任务 metadata 里排程时写好的通用指令 |
-| `emotionEval` | `{ prompt }`，情绪评估提示词模板 | 与主生成并行评估，副 API 走任务的 `credRefs.emotion`；等结论再推送 | 这一轮不评估 |
+| `emotionEval` | `{ prompt }`，情绪评估提示词模板 | 定时类与主生成并行评估；即时对话的任务标了 `promptInFirePack` 时也从这里取。副 API 走任务的 `credRefs.emotion`；等结论再推送 | 这一轮不评估 |
 | `noticeIds` | 模板里带进去的「上次排的没发出去」回执的 id | 发出后记账，随最后一条推送带回 `amsgNoticeIds` | 不记账、不销账 |
 | `worldbookRolls` | 模板里按概率触发、打包时没抽签的世界书条目及其概率（模板里用 `{{AMSG_WB_IF:…}}` 标记包着） | 每次到点用 `renderWorldbookRolls` 现抽，和本地私聊每轮都抽一致 | 模板里没有标记，按打包时的结果 |
 | `userBioLength` | 「互动对象」段里 bio 的字符数（没填时按「无」算） | 插用户所在地节日时跳过 bio，插到和本地同一个位置；即时对话也用 | 插在段标题下面 |
@@ -202,13 +226,18 @@ Trace 和输入指纹；同输入同配置时直接复用，否则重新构建�
 
 即时对话往返用到的 metadata 键，一并记在这（发侧走加密信封，回程随 push 明文 metadata）：
 
-- 发侧（任务 metadata，走加密信封）：`amsgEmotionEval`（评估模板 + 副 API 凭据；worker
+- 发侧（任务 metadata，走加密信封）：`amsgEmotionEval`（评估模板，或 `promptInFirePack` 标记，外加内联时的副 API 凭据；worker
   在 `onBeforeFire` 捕获后就地删除，喂给 push 构建前再剥一层——凭据绝不进任何 push/outbox）。
 - 回程（push metadata）：`amsgEmotionUpdate` / `amsgEmotionDone` / `amsgEmotionError`
   （评估结果 / 熄灯信号 / 脱敏后的失败原因；定时类带了 `fire_pack.emotionEval` 时也回这几个键）、
   `amsgNoticeIds`（定时类模板里带过的回执 id，只挂末条 push，见上文「模板的可选字段」）、`amsgReasoning`（思考链，只挂第一条 push、
   即时对话或开启内心独白的定时轮）、`amsgToolTrace`（`[{name,count}]`，只数真跑过的调用、只挂末条 push、
   只在即时对话轮）、`amsgUsage`（`{promptTokens, completionTokens}`，只挂末条 push，即时对话和定时类都带）。
+- `amsgOutputLimitTruncated: true`：这一轮最后那次模型输出达到了输出上限（话说到一半被截断，或前几轮说完、
+  收尾那轮只来得及思考），只挂末条 push，即时对话和定时类都带，带 `tool_calls` 的最后一轮不挂。客户端只在
+  最后一条 push 上认它，经后处理的 `outputLimitTruncated` 标在这条 push 落库的最后一条正文气泡上
+  （`metadata.outputLimitTruncated`，与本地私聊同一个字段），这个键本身不随 push metadata 摊到每条气泡。
+  旧客户端不认，气泡照常显示、不标。
 - `amsgUsage` 是这一轮所有模型调用累加的用量。即时对话轮跑了多轮工具、且每一轮都报了用量时，
   另挂 `amsgUsageComplete`；定时类轮同时挂 `amsgProactiveKind`（`away` / `dateLeave` / `self` /
   `scheduled`，区分离开后消息、见面离开提醒、角色自排和其余定时消息），有某一轮没报用量时挂
@@ -278,12 +307,19 @@ fire 时的处理规则：
   **之前**先落一行，客户端落库之后 `POST /outbox/ack` 销账，所以「哪些还没收下」是
   查得出来的事实，不用拿本地聊天记录去猜。行的保留期跟着 Web Push TTL 上限（四周）走。
 - 写入点在库层的 push 发送路径上，定时主动消息和即时对话的产物都记。
-- 客户端拉账本分两类时机，别混：
+- 客户端拉账本分几类时机，别混：
   - **上线补收**（`catchUpMissedPushes`）：冷启动、回到前台各一次，带 60s 节流，
     **不看有没有在等回复**。定时主动消息由云端到点自己发，客户端不产生任何「我在等它」
     的本地状态——只在等回复时才拉的话，这类消息的推送丢了就永远没人去捞。
   - **等回复时的点名**（`runInstantChatStatusCheck`）：每 60s 一跳，下结论前必拉一次
     最新的，不受节流管（拿旧账本去判「回复取不回」会误杀还在路上的回复）。
+    冷启动和回到前台时它跟上线补收同时出发，上线补收那一趟只要是本次点名开始之后才发出的，
+    点名就等它落库，不另拉一遍；点名开始之前就在路上的不合用。查到任务行已失败或已经没了之后，
+    判「取不回」用的那一趟总是另发：账本先于删行落账，行没了之后才发的请求一定看得到那条回复。
+  - **末段落库后的补扫**（`sweepSettledInstantRound`）：末段先到、中段丢在路上时把缺段捡回来。
+    聊天记录里按 taskUuid 找齐了 1 到 `totalMessages` 段，就改走带 60s 节流的上线补收：这一轮
+    没有要找的，但一直停在前台的人没有别的自动时机去捞推送丢了的消息；Worker 不报段数、某段没留下气泡
+    （只有动作）、近史读不出来，都照常拉。拉取排在这一批销账之后，免得把刚落库的正文再下载一遍。
 - 首次、自动和手动补收使用同一条落库流程；服务端仍保留的正文不按48小时时限丢弃，
   也不根据旧的 localStorage 接管标记整批 ACK。
 - 补收前按角色扫描完整私聊历史，只收集本批 `messageId` 的匹配结果（包括已归档消息，
@@ -306,8 +342,10 @@ fire 时的处理规则：
 
 ## 失败路径
 
-- 即时对话的生成失败**不自动重试**，不按 API 的 HTTP 状态或供应商错误码枚举。
-  Worker 通过 `amsg-server 2.6.0-next.31+` 的正式配置 `maxGenerationRetries(task)` 对 instant 返回 `0`，
+- 服务商还没接单的失败（429、503、529，以及 10 秒内返回的 500、502）在同一次触发里短重试，
+  隔 2～3.2 秒、5～8 秒，最多再发 2 次；规则和本机共用 `utils/llmRetry.ts`，见总纲「失败后的重试」。
+  等待期间停止回复或到了总超时就不再发。短重试之后仍失败、或不属于这几种的失败，本轮直接结束，
+  **不进分钟级重试**：Worker 通过 `amsg-server 2.6.0-next.31+` 的正式配置 `maxGenerationRetries(task)` 对 instant 返回 `0`，
   其他任务返回 `undefined` 沿用默认值。上游在 `onBeforeFire` 前解析策略，因此
   读取上下文失败也会直接结束本轮。`amsgFireSettled` 只在上游报告 `willRetry: false`
   且内容未入箱时写失败原因、发 error push，状态轮询负责兜底，不再修改错误对象。
@@ -322,10 +360,17 @@ fire 时的处理规则：
   **失联判死线**：联网状态（`navigator.onLine !== false`）下同一轮连续 5 次查询
   失败 → worker 多半已不在（被删 / 密钥换了），明确收尾并提示去设置页重新连接
   验证；离线时的失败不计数。「不按时长宣判」只对云端还答得上话的等待成立。
+- 重新生成的一轮，待收记录多带 `replacesMessageIds`（要换下来的旧消息）。末段落库、销账之后才删旧回复，
+  排在补传 `fire_pack` 之前。停止或判定失败时撤掉这一轮已到的分段，旧回复留着。被新一轮顶替时由新一轮接手换下。
+  判定失败之后回复才送达的，照常追加，不再替换。
+  末段已写进聊天记录、还没销账时应用被关掉的，两处补收尾：末段重复送达时不重写正文、只补做收尾；
+  判定失败前先核对聊天记录，末段已在的按成功收尾，不删回复、不写失败说明（所有即时对话都适用，不限重新生成）。规则见 [`docs/chat-message-visibility.md`](../docs/chat-message-visibility.md#重新生成期间的旧回复)。
 - worker 留痕 `chat_fail`（char namespace 的 client_state，认 uuid）：fire 收尾
   失败、过期跳过（reason `stale`）、以及没有可交付正文或动作的 skip-push（如
   `empty-generation`）时写。只有动作的成功结果不写失败留痕。客户端 completed 与 gone 两个分支都点名读回翻成人话，别把
-  「没生成出来」说成「回复没能取回」。
+  「没生成出来」说成「回复没能取回」。`empty-generation` 是因为最后一轮达到输出上限时，`chat_fail` 和失败推送的
+  metadata 另带 `outputLimit: true`：聊天里那条说明换成 `outputLimitMessage`，推送横幅换成短句
+  `outputLimitPushMessage`（横幅文字由 Worker 写，旧客户端也看得到）。旧客户端不认这个字段，照旧说「没有生成内容」。
 - worker 侧若现有 hook（如 `onFireSettled`）拿得到失败结局且拿得到 push 发送
   能力 → 尽力补发一条 `messageKind: 'error'`（SW 已有该分轨）。拿不到就算了，
   别为此改上游。

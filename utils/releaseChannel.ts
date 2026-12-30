@@ -97,6 +97,15 @@ export const CANARY_DOT_HIDDEN_KEY = 'sullyos_canary_dot_hidden';
 /** 设置里切换开关时通知黄点重新读取。 */
 export const CANARY_DOT_CHANGED_EVENT = 'sullyos-canary-dot-changed';
 
+/**
+ * 属于当前设备/浏览器的 canary 通道状态键（通道选择、启动计数、回退提示、落地标记、
+ * 黄点显隐、更新日志已读）。这些键各用户空间共用，但不随备份带走，恢复时也不改写本机通道。
+ */
+export const isCanaryDeviceStorageKey = (key: string): boolean =>
+  key === RELEASE_CHANNEL_STORAGE_KEY ||
+  key === CHANNEL_ARRIVAL_KEY ||
+  key.startsWith('sullyos_canary_');
+
 export const readCanaryDotHidden = (): boolean => readKey(CANARY_DOT_HIDDEN_KEY) === '1';
 
 export const writeCanaryDotHidden = (hidden: boolean): void => {
@@ -124,11 +133,11 @@ export interface CanaryJoinContext {
 
 /** 为什么不能加入；能加入返回 null。文案直接显示在按钮下面。 */
 export const describeCanaryJoinBlocker = (context: CanaryJoinContext): string | null => {
-  if (context.native) return 'canary 只提供网页版。';
-  if (context.hostname !== CANARY_HOST) return `canary 只在 ${CANARY_HOST} 上提供，这里的数据去不了那边。`;
+  if (context.native) return 'canary 仅提供网页版。';
+  if (context.hostname !== CANARY_HOST) return `canary 仅在 ${CANARY_HOST} 上提供。当前网址的数据不会自动转移，可导出备份后在该网址导入。`;
   if (context.amsg) {
-    if (!context.amsg.selfUpdateSupported) return '主动消息 2.0 的 Worker 没有开启自动更新，换不成 canary 版本。';
-    if (!context.amsg.workerChannel) return '主动消息 2.0 的 Worker 版本太旧，先更新 Worker。';
+    if (!context.amsg.selfUpdateSupported) return '主动消息 2.0 的 Worker 未开启自动更新，无法更换为 canary 版本。';
+    if (!context.amsg.workerChannel) return '主动消息 2.0 的 Worker 版本过旧，请先更新 Worker。';
   }
   return null;
 };

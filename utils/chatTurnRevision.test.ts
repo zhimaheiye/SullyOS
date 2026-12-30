@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { DB } from './db';
-import { acceptRevision, loadRevisionTurn } from './chatTurnRevision';
+import { acceptRevision, loadRevisionTurn, trailingModelReply } from './chatTurnRevision';
 import { previewTurnRevision } from './chatTurnGeneration';
 import { safeFetchJson } from './safeApi';
 import { loadCharacterContextMessages } from './chatContextRange';
@@ -133,7 +133,99 @@ describe('本轮校准', () => {
     it('rejects malformed patches without touching the source', async () => {
         const id = await save('assistant', '原版');
         model('{"edits":[{"index":2,"replacement":"越界"}]}');
-        await expect(run('format')).rejects.toThrow('对应到原气泡');
+        await expect(run('format')).rejects.toThrow('未能对应原气泡');
         expect((await DB.getMessageById(id))?.content).toBe('原版');
+    });
+});
+
+
+describe('校准不得开启日程或情绪', () => {
+    const switches = (c: any) => ({ scheduleFeatureEnabled: c.scheduleFeatureEnabled, scheduleStyle: c.scheduleStyle, emotionConfig: c.emotionConfig });
+    it.each([
+        { scheduleFeatureEnabled: false, emotionConfig: { enabled: false } },
+        { scheduleFeatureEnabled: false, scheduleStyle: '生活系', emotionConfig: { enabled: true } },
+        { scheduleFeatureEnabled: true, scheduleStyle: '生活系', emotionConfig: { enabled: false } },
+        { scheduleFeatureEnabled: false },
+    ])('预览和采用保留原开关 %j', async configuration => {
+        const original = { ...char, ...configuration };
+        const before = structuredClone(original);
+        await DB.saveCharacter(original);
+        await save('assistant', '原回复');
+        model('候选回复');
+        const preview = await previewTurnRevision({ ...settings, char: original }, 'reroll', '', new AbortController().signal);
+        expect(original).toEqual(before);
+        expect(switches((await DB.getAllCharacters()).find(c => c.id === char.id))).toEqual(switches(before));
+        await acceptRevision(preview);
+        expect(switches((await DB.getAllCharacters()).find(c => c.id === char.id))).toEqual(switches(before));
+    });
+    it('采用旧预览不能覆盖预览期间关闭的开关', async () => {
+        const enabled = { ...char, scheduleFeatureEnabled: true, emotionConfig: { enabled: true } };
+        await DB.saveCharacter(enabled);
+        await save('assistant', '原回复');
+        model('候选回复');
+        const preview = await previewTurnRevision({ ...settings, char: enabled }, 'reroll', '', new AbortController().signal);
+        const disabled = { ...enabled, scheduleFeatureEnabled: false, emotionConfig: { enabled: false } };
+        await DB.saveCharacter(disabled);
+        await acceptRevision(preview);
+        expect(switches((await DB.getAllCharacters()).find(c => c.id === char.id))).toEqual(switches(disabled));
+    });
+});
+
+
+describe('校准重写遵守心象开关', () => {
+    const reasoningResponse = () => vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ message: { content: '新版正文', reasoning_content: '不应泄漏的思考' }, finish_reason: 'stop' }] });
+    it.each([false, undefined, true])('生成与落库遵守心象设置 %s', async enabled => {
+        const role = { ...char, showThinkingChain: enabled };
+        await DB.saveCharacter(role);
+        await save('assistant', '原正文');
+        reasoningResponse();
+        const preview = await previewTurnRevision({ ...settings, char: role, thinkingChain: { enabled: !!enabled } }, 'reroll', '', new AbortController().signal);
+        expect(preview.bubbles[0].metadata?.thinkingChain).toBe(enabled ? '不应泄漏的思考' : undefined);
+        await acceptRevision(preview);
+        const rows = await loadRevisionTurn(char.id);
+        expect(rows[0].content).toBe('新版正文');
+        expect(rows[0].metadata?.thinkingChain).toBe(enabled ? '不应泄漏的思考' : undefined);
+        expect((await DB.getAllCharacters()).find(c => c.id === char.id)?.showThinkingChain).toBe(enabled);
+    });
+    it('预览后关闭心象，采用时不再存入候选心象', async () => {
+        const role = { ...char, showThinkingChain: true };
+        await DB.saveCharacter(role);
+        await save('assistant', '原正文');
+        reasoningResponse();
+        const preview = await previewTurnRevision({ ...settings, char: role, thinkingChain: { enabled: true } }, 'reroll', '', new AbortController().signal);
+        expect(preview.bubbles[0].metadata?.thinkingChain).toBeTruthy();
+        await DB.saveCharacter({ ...role, showThinkingChain: false });
+        await acceptRevision(preview);
+        expect((await loadRevisionTurn(char.id))[0].metadata?.thinkingChain).toBeUndefined();
+    });
+});
+
+describe('自定义 App 写进私聊的消息不算模型的一轮', () => {
+    const appMeta = { source: 'custom_app', initiatedBy: { appId: 'demo.app', purposeId: 'say', writeId: 'w1' } };
+
+    it('末尾是 App 以角色名义写的消息时，本轮校准拿不到可改的回复，App 的消息原样留着', async () => {
+        await save('assistant', '模型的回复');
+        const appId = await save('assistant', 'App 写的', appMeta);
+        await expect(loadRevisionTurn(char.id)).rejects.toThrow('没有可校准');
+        model('新版');
+        await expect(run('reroll')).rejects.toThrow('没有可校准');
+        const kept = await DB.getMessageById(appId);
+        expect(kept?.content).toBe('App 写的');
+        expect(kept?.metadata).toEqual(appMeta);
+    });
+
+    it('App 的消息在模型回复之前时，校准只认它后面模型那一轮', async () => {
+        await save('assistant', 'App 写的', appMeta);
+        const replyId = await save('assistant', '模型的回复');
+        expect((await loadRevisionTurn(char.id)).map(row => row.id)).toEqual([replyId]);
+    });
+
+    it('「重新生成」删掉重来的只到模型那一轮为止', () => {
+        const at = (id: number, role: Message['role'], metadata?: any) => ({ id, charId: char.id, role, type: 'text', content: '', timestamp: id, metadata }) as Message;
+        const reply = [at(2, 'assistant'), at(3, 'assistant')];
+        expect(trailingModelReply([at(1, 'user'), ...reply])).toEqual(reply);
+        expect(trailingModelReply([at(1, 'user'), ...reply, at(4, 'assistant', appMeta)])).toEqual([]);
+        expect(trailingModelReply([at(1, 'user'), at(4, 'assistant', appMeta), ...reply])).toEqual(reply);
+        expect(trailingModelReply([at(1, 'user')])).toEqual([]);
     });
 });

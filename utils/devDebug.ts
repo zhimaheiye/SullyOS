@@ -1,4 +1,5 @@
 import { redactRelayTokensInText, sanitizeUrlForLog } from './networkRequestSource';
+import { cleanErrorStack, formatUnknownError } from './errorSelfCheck';
 
 // ===== 捕获类别（分类日志的"单一真理源"）=====
 // 加新类只动这里：
@@ -32,7 +33,7 @@ export const DEV_DEBUG_CAPTURE_CATEGORIES: DevDebugCaptureCategoryMeta[] = [
     {
         key: 'lifecycle',
         title: '前后台',
-        detail: '页面前后台 / 焦点 / 网络状态变化（visibilitychange、focus/blur、pagehide/pageshow、online/offline、freeze/resume），用来跟 api 类对时间线，判断请求失败是不是切后台导致的。',
+        detail: '页面前后台 / 焦点 / 网络状态变化（visibilitychange、focus/blur、pagehide/pageshow、online/offline、freeze/resume），用于与 api 类对照时间线，判断请求失败是否由切换后台导致。',
     },
     {
         key: 'memory-palace',
@@ -74,6 +75,8 @@ export interface DevDebugFlags {
      * 纯观察不改行为，所以不计进浮球的「生效开关数」红点——它自己就有个可见的角标。
      */
     amsg2Panel: boolean;
+    /** 年度报告按已开放处理；没有正式分位点表时用示例表（docs/year-review.md「提前预览」）。 */
+    yearReviewPreview: boolean;
 }
 
 export interface DevDebugLogEntry {
@@ -110,6 +113,7 @@ export const DEFAULT_DEV_DEBUG_FLAGS: DevDebugFlags = {
     captureLogs: [],
     exposeLogDetail: false,
     amsg2Panel: false,
+    yearReviewPreview: false,
 };
 
 const MAX_LOG_ENTRIES = 100;
@@ -166,6 +170,7 @@ function normalizeFlags(value: unknown): DevDebugFlags {
         captureLogs,
         exposeLogDetail: source.exposeLogDetail === true,
         amsg2Panel: source.amsg2Panel === true,
+        yearReviewPreview: source.yearReviewPreview === true,
     };
 }
 
@@ -285,6 +290,10 @@ export function isEmotionEvalSkipped(): boolean {
 
 export function isHomeSecretRollForced(): boolean {
     return readDevDebugFlags().forceHomeSecretRoll;
+}
+
+export function isYearReviewPreviewForced(): boolean {
+    return readDevDebugFlags().yearReviewPreview;
 }
 
 export function isSystemMessageMergeEnabled(): boolean {
@@ -504,8 +513,12 @@ function appendDevDebugHttpLog(category: DevDebugCaptureCategory, input: DevDebu
             response: input.response,
             error: input.error
                 ? {
-                    name: (input.error as any)?.name,
-                    message: (input.error as any)?.message || String(input.error),
+                    name: typeof (input.error as any)?.name === 'string' ? (input.error as any).name : undefined,
+                    message: formatUnknownError(input.error, '未知错误'),
+                    code: (input.error as any)?.code ?? (input.error as any)?.httpStatus,
+                    stack: typeof (input.error as any)?.stack === 'string'
+                        ? cleanErrorStack((input.error as any).stack)
+                        : undefined,
                 }
                 : undefined,
         },
@@ -619,7 +632,7 @@ export function formatDevDebugLog(category?: DevDebugCaptureCategory): string {
             commit: typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : 'unknown',
         },
         ...(hasCollapsed
-            ? { note: '部分条目抓取时已折叠 messages 聊天历史（整组替换成一句计数）；想要完整内容请先在面板开「记录完整内容」再复现。' }
+            ? { note: '部分条目抓取时已折叠 messages 聊天历史（整组替换成一句计数）；如需完整内容，请先在面板中开启「记录完整内容」再复现。' }
             : {}),
         entries,
     }, null, 2);

@@ -9,6 +9,9 @@ import {loadCharacterContextRange} from './chatContextRange';
 import * as palace from './memoryPalace/pipeline';
 import {RealtimeContextManager} from './realtimeContext';
 import {safeFetchJson} from './safeApi';
+import {putImageBlob} from './blobRef';
+import {resolveBlobRefsInRequestBody} from './apiBlobRefs';
+import {refreshFriendFeed} from './friendFeedRefresh';
 import {saveFriendFeedApi} from './friendFeedApi';
 import {loadCharacterContextMessages} from './chatContextRange';
 import {ChatPrompts} from './chatPrompts';
@@ -38,6 +41,49 @@ it('generates from the live thread even when both participants still have the ol
         expect(JSON.stringify(payload.fullMessages)).toContain('帖子里现在的留言');
         expect((await DB.getMessagesByCharId(char.id,true)).map(m=>m.content)).toContain(oldLine);
     }
+});
+it.each([false, true])('delivers only the original post photos in order, including comment refresh (separate vision=%s)', async enabled => {
+    const photo = async (bytes: number[]) => {
+        const url = await putImageBlob(new Blob([new Uint8Array(bytes)], {type:'image/png'}));
+        return {url, thumbnail:url};
+    };
+    const images = [await photo([1]), await photo([2])];
+    const id = await publishFriendPost(circleId, user.name, '', 'photo-post', images);
+    await publishFriendPost(circleId, user.name, '另一帖', 'other-post', [await photo([3])]);
+    await commentOnFriendPost(id, user.name, '看看原图', 'question', () => 0);
+    const config = {...api, visionApi:{enabled, model:'vision', baseUrl:'https://vision.invalid', apiKey:'vision-test'}};
+    const seen: string[] = [];
+    const discussions: string[] = [];
+    vi.mocked(safeFetchJson).mockImplementation(async (url, init) => {
+        const body = JSON.parse(String(await resolveBlobRefsInRequestBody(init!.body)));
+        if (String(url).startsWith('https://vision.invalid/')) {
+            seen.push(body.messages[0].content[1].image_url.url);
+            return {choices:[{message:{content:'图案' + seen.length}}]};
+        }
+        const text = JSON.stringify(body.messages);
+        discussions.push(text);
+        const requestId = body.messages.map((m: {content: unknown}) => m.content).join('\n').match(/"requestId":"([^"]+)"/)![1];
+        return {choices:[{message:{content:JSON.stringify({friendFeedAction:{requestId,kind:'comment',postId:id,comment:'看见了' + discussions.length}})}}]};
+    });
+    await runImmediateFriendReplies(id, user, config, undefined, 'question');
+    await refreshFriendFeed(user, config, undefined, undefined, () => 0, id);
+    expect(discussions).toHaveLength(2);
+    const bytes = ['data:image/png;base64,AQ==','data:image/png;base64,Ag=='];
+    expect(seen).toEqual(enabled ? bytes : []);
+    for (const text of discussions) {
+        expect(text).not.toContain('本次普通浏览仅提供文字');
+        expect(text).not.toContain('data:image/png;base64,Aw==');
+        expect(text).not.toContain('blobref:');
+        if (enabled) {
+            expect(text).toContain('原帖配图 1：图案1');
+            expect(text).toContain('原帖配图 2：图案2');
+            expect(text).not.toContain('image_url');
+        } else {
+            const parts = JSON.parse(text).at(-1).content;
+            expect(parts.filter((p: any) => p.type === 'image_url').map((p: any) => p.image_url.url)).toEqual(bytes);
+        }
+    }
+    expect((await readFriendFeed()).posts.find(p => p.id === id)!.comments).toHaveLength(3);
 });
 async function ownPost() {
     const task = (await prepareFriendFeedEmotionTask(a.id, () => 0))!;
@@ -113,7 +159,7 @@ it('reports failure once, closes the attempt and never silently retries or falls
     const id = await ownPost();
     await commentOnFriendPost(id, user.name, '留一杯', 'user-1', () => 0);
     vi.mocked(safeFetchJson).mockRejectedValue(new Error('offline'));
-    await expect(runImmediateFriendReplies(id, user, {...api,stream:true})).rejects.toThrow('没有自动重试或转交主 API');
+    await expect(runImmediateFriendReplies(id, user, {...api,stream:true})).rejects.toThrow('offline');
     expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
     expect((await readFriendFeed()).replyJobs!.every(j => j.done && !j.lease)).toBe(true);
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
@@ -122,10 +168,30 @@ it('reports failure once, closes the attempt and never silently retries or falls
     expect(body).toMatchObject({model:'bibi',stream:false,max_tokens:8000});
     expect(JSON.stringify(body.messages)).toContain(`整份 JSON 的请求上限为 ${body.max_tokens} tokens`);
     vi.mocked(safeFetchJson).mockResolvedValue({choices: [{message: {content: '{"friendFeedAction":null}'}}]});
-    await expect(runImmediateFriendReplies(id, user, api)).rejects.toThrow('没有可参与接话');
+    await expect(runImmediateFriendReplies(id, user, api)).rejects.toThrow('暂无可参与接话');
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
     expect((await readFriendFeed()).replyJobs!.every(j => j.done)).toBe(true);
     expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
+    // 用户点重试：重新打开这一次，不再写一遍评论；接完之后不会被重复打开
+    await runImmediateFriendReplies(id, user, api, undefined, undefined, {retry: true});
+    expect(safeFetchJson).toHaveBeenCalledTimes(2);
+    expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
+    await expect(runImmediateFriendReplies(id, user, api, undefined, undefined, {retry: true})).rejects.toThrow('暂无可参与接话');
+});
+it('stopping aborts the request, publishes nothing and releases the round', async () => {
+    const id = await ownPost();
+    await commentOnFriendPost(id, user.name, '留一杯', 'user-stop', () => 0);
+    const controller = new AbortController();
+    vi.mocked(safeFetchJson).mockImplementationOnce(async (_url, options) => {
+        expect(options.signal).toBe(controller.signal);
+        controller.abort();
+        return {choices: [{message: {content: '{"friendFeedAction":null}'}}]};
+    });
+    const gen = {signal: controller.signal, commit: () => {controller.signal.throwIfAborted(); return true;}};
+    await expect(runImmediateFriendReplies(id, user, api, undefined, 'user-stop', {gen})).rejects.toThrow();
+    const feed = await readFriendFeed();
+    expect(feed.posts.find(p => p.id === id)!.comments).toHaveLength(1);
+    expect(feed.replyJobs!.every(j => j.done && !j.lease)).toBe(true);
 });
 it('only processes the newly submitted comment and delivers NPC feedback to the author’s private history',async()=>{
     const postId=await ownPost();
@@ -233,7 +299,7 @@ it('immediate public replies share ChatApp recall, live context, personal histor
     vi.spyOn(RealtimeContextManager, 'buildFullContext').mockResolvedValue('实时世界标记');
     const realtime: any = {weatherEnabled: true};
     const range = await loadCharacterContextRange(current);
-    const chat = await buildChatRequestPayload({char: current, userProfile: user, groups: [], emojis: [], categories: [],
+    const chat = await buildChatRequestPayload({ scene: 'chat.private',char: current, userProfile: user, groups: [], emojis: [], categories: [],
         historyMsgs: range.messages, contextLimit: range.messages.length, contextHighWaterMark: range.hwm,
         recallEntryPoint: 'chat_app', realtimeConfig: realtime});
     const task = (await prepareFriendFeedEmotionTask(a.id, () => 0))!;

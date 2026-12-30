@@ -1,5 +1,6 @@
-/** Capacitor 原生 FCM 通道与第三方推送 App（WxPusher / Bark / MeoW）通道；普通 Web Push endpoint 完整委托给既有发送器。 */
+/** Capacitor 原生 FCM 通道、第三方推送 App（WxPusher / Bark / MeoW）通道与 iOS 原生推送转发点；普通 Web Push endpoint 完整委托给既有发送器。 */
 
+import { buildApnsAlertContent, isApnsRelayEndpoint, readPushDisplay } from '../../../utils/amsgApnsPush';
 import {
   buildThirdPartyClickUrl,
   parseThirdPartyPushEndpoint,
@@ -144,52 +145,35 @@ const sendFcmNotification = async (env: NativeFcmEnv, token: string, payload: st
     },
   );
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`FCM_SEND_FAILED (${response.status}): ${detail.slice(0, 500)}`);
+    const detail = summarizePushErrorText(await response.text().catch(() => ''));
+    throw createPushChannelError('FCM_SEND_FAILED', response.status, `FCM_SEND_FAILED (${response.status}): ${detail || `HTTP ${response.status}`}`);
   }
 };
 
-const isSilentPushPayload = (payload: Record<string, any>): boolean => {
-  const show = payload.notification?.show;
-  if (show === 'never' || show === false) return true;
-  const kind = payload.messageKind;
-  if (kind === 'reasoning' || kind === 'tool-request') return true;
-  return false;
+const summarizePushErrorText = (raw: string): string => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^(?:<!doctype\s+html|<html\b|<head\b|<body\b|<title\b|<!--)/i.test(trimmed)) {
+    const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = titleMatch?.[1]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return title ? `HTML 错误页 (${title.slice(0, 80)})` : 'HTML 错误页';
+  }
+  return trimmed.replace(/\s+/g, ' ').slice(0, 300);
 };
+
+const createPushChannelError = (code: string, status: number, message: string): Error =>
+  Object.assign(new Error(message), { code, statusCode: status });
 
 export const buildThirdPartyPushRequest = (
   parsed: ParsedThirdPartyPushEndpoint,
   subscription: any,
   rawPayload: string,
 ): { url: string; body: Record<string, any> } | null => {
-  let payload: Record<string, any> = {};
-  try {
-    payload = JSON.parse(rawPayload) as Record<string, any>;
-  } catch {
-    payload = { body: rawPayload };
-  }
+  // 标题、正文、角色与静默判定和 iOS 原生推送共用一套，两边显示的内容不会走岔。
+  const display = readPushDisplay(rawPayload);
+  if (!display) return null;
+  const { payload, title, body, charId, target } = display;
 
-  if (isSilentPushPayload(payload)) {
-    return null;
-  }
-
-  const title = String(
-    payload.notification?.title
-    ?? payload.title
-    ?? payload.contactName
-    ?? payload.metadata?.charName
-    ?? '主动消息',
-  ).trim() || '主动消息';
-
-  const actualBody = String(
-    payload.notification?.body
-    ?? payload.message
-    ?? payload.body
-    ?? '',
-  ).trim();
-  const body = actualBody || '有一条新消息';
-
-  const charId = String(payload.charId ?? payload.metadata?.charId ?? '').trim() || undefined;
   const rawAvatarUrl = String(
     payload.avatarUrl
     ?? payload.notification?.icon
@@ -199,7 +183,7 @@ export const buildThirdPartyPushRequest = (
   const avatarUrl = /^https?:\/\//i.test(rawAvatarUrl) ? rawAvatarUrl : undefined;
   const clickUrl = buildThirdPartyClickUrl(
     typeof subscription?.clickUrl === 'string' ? subscription.clickUrl : undefined,
-    charId,
+    target ?? charId,
   );
 
   if (parsed.provider === 'wxpusher') {
@@ -271,8 +255,8 @@ const sendThirdPartyNotification = async (
     const code = typeof json?.code === 'number' ? json.code : undefined;
     const ok = response.ok && (code === undefined || code === 1000) && json?.success !== false;
     if (!ok) {
-      const msg = String(json?.msg || text || `HTTP ${response.status}`).slice(0, 300);
-      throw new Error(`WXPUSHER_SEND_FAILED (${code ?? response.status}): ${msg}`);
+      const msg = summarizePushErrorText(String(json?.msg || text || `HTTP ${response.status}`));
+      throw createPushChannelError('WXPUSHER_SEND_FAILED', response.status, `WXPUSHER_SEND_FAILED (${code ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: 'wxpusher' };
   }
@@ -281,16 +265,16 @@ const sendThirdPartyNotification = async (
     const code = typeof json?.code === 'number' ? json.code : undefined;
     const ok = response.ok && (code === undefined || code === 200);
     if (!ok) {
-      const msg = String(json?.message || text || `HTTP ${response.status}`).slice(0, 300);
-      throw new Error(`BARK_SEND_FAILED (${code ?? response.status}): ${msg}`);
+      const msg = summarizePushErrorText(String(json?.message || text || `HTTP ${response.status}`));
+      throw createPushChannelError('BARK_SEND_FAILED', response.status, `BARK_SEND_FAILED (${code ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: 'bark' };
   }
 
   const ok = response.ok && json?.status !== 500 && json?.status !== 400;
   if (!ok) {
-    const msg = String(json?.message || json?.msg || text || `HTTP ${response.status}`).slice(0, 300);
-    throw new Error(`MEOW_SEND_FAILED (${response.status}): ${msg}`);
+    const msg = summarizePushErrorText(String(json?.message || json?.msg || text || `HTTP ${response.status}`));
+    throw createPushChannelError('MEOW_SEND_FAILED', response.status, `MEOW_SEND_FAILED (${response.status}): ${msg}`);
   }
   return { ok: true, provider: 'meow' };
 };
@@ -306,6 +290,13 @@ export const createHybridPushTransport = (
 
     const thirdParty = parseThirdPartyPushEndpoint(typeof endpoint === 'string' ? endpoint : null);
     if (thirdParty) return sendThirdPartyNotification(thirdParty, subscription, payload);
+
+    // iOS 原生推送：转发点和苹果只经手密文，APNs 又装不下完整负载，只发显示用的精简内容。
+    if (isApnsRelayEndpoint(endpoint)) {
+      const content = buildApnsAlertContent(payload);
+      if (!content) return { skipped: true, reason: 'silent-payload' };
+      return webPush.sendNotification(subscription, content);
+    }
 
     return webPush.sendNotification(subscription, payload);
   },

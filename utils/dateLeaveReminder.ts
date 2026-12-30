@@ -8,15 +8,19 @@
  */
 import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
 import { DB } from './db';
+import { warnOnSaveFailure } from './saveFailureNotice';
 import { ActiveMsgClient } from './activeMsgClient';
 import { applyScheduledTask } from './amsg2Tasks';
 import { buildDateLeaveInstruction } from './amsgFireSchedule';
 import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2GloballyEnabled, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { isAwayCloudRoute, runLocalProactiveTurn } from './awayMessage';
+import { resolveDialogueApi } from './characterApi';
+import { hasProviderConsent } from './providerConsent';
 
 export const DATE_LEAVE_DEFAULT_MINUTES = 5;
-export const DATE_LEAVE_MIN_MINUTES = 1;
+// 本地计时不等还没回来的见面回复，等待太短时提醒会抢在回复前面。
+export const DATE_LEAVE_MIN_MINUTES = 3;
 export const DATE_LEAVE_MAX_MINUTES = 60;
 
 export const resolveDateLeaveDelayMinutes = (char: Pick<CharacterProfile, 'dateLeaveReminder'>): number => {
@@ -85,6 +89,11 @@ export const armDateLeaveReminder = (deps: DateLeaveDeps): Promise<void> => {
   if (!char.dateLeaveReminder?.enabled) return Promise.resolve();
   return enqueue(char.id, async () => {
     if (!deps.userProfile || !char.activeMsg2Config || !await isAwayCloudRoute(char)) return;
+    // 自动备提醒，用户没在发东西：未同意这家服务商就不建也不续（只改时间也会让云端一直向它发送），不弹卡。
+    if (!hasProviderConsent(resolveDialogueApi(deps.apiConfig, char).baseUrl)) {
+      console.warn('[DateLeave] 未同意该角色的对话服务商，不安排见面离开提醒', char.id);
+      return;
+    }
     const sendAt = new Date(Date.now() + resolveDateLeaveDelayMinutes(char) * 60_000).toISOString();
     const existing = cloudTaskOf(char);
     if (existing) {
@@ -117,13 +126,13 @@ export const armDateLeaveReminder = (deps: DateLeaveDeps): Promise<void> => {
       createdAt: Date.now(),
       dateLeave: true,
     };
-    deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+    warnOnSaveFailure(deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
       activeMsg2Config: {
         ...prev.activeMsg2Config,
         // 每个角色只留一条：旧的已经发过或不在了。
         tasks: applyScheduledTask((prev.activeMsg2Config.tasks ?? []).filter(t => !t.dateLeave), created, {}, Date.now()),
       },
-    } : {});
+    } : {}), '[DateLeave] 任务清单记账失败');
   });
 };
 
@@ -145,7 +154,7 @@ export const startLocalDateLeaveTimer = (deps: DateLeaveDeps, leftAt = Date.now(
 };
 
 /**
- * 这次见面不需要提醒了：主动结束见面、在私聊里对这个角色开口、关掉这项设置。
+ * 这次见面不需要提醒了：在私聊里对这个角色开口、关掉或修改这项设置。
  * 没有待发的提醒时不发任何请求。
  */
 export const disarmDateLeaveReminder = (deps: Pick<DateLeaveDeps, 'char' | 'updateCharacter'>): Promise<void> => {
@@ -164,12 +173,12 @@ export const disarmDateLeaveReminder = (deps: Pick<DateLeaveDeps, 'char' | 'upda
     } catch (error) {
       if (!isAmsgGlobalDisabledError(error)) console.warn('[DateLeave] 取消云端任务失败', error);
     }
-    deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+    warnOnSaveFailure(deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
       activeMsg2Config: {
         ...prev.activeMsg2Config,
         tasks: (prev.activeMsg2Config.tasks ?? []).filter(t => !t.dateLeave),
       },
-    } : {});
+    } : {}), '[DateLeave] 任务清单记账失败');
   });
 };
 

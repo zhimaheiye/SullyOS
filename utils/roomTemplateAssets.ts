@@ -142,3 +142,7 @@ export function normalizeCharacterRoomAssetsInPlace(character: any): void {
         }
     }
 }
+
+/** 墙和地板的值是图片地址还是 CSS 渐变串。传解析后的地址：blob:（用户上传）和 / 开头（随应用发布的图）都是图片。 */
+export const isRoomImageUrl = (value: string): boolean => /^(https?:|data:|blob:|\/)/i.test(value);
+

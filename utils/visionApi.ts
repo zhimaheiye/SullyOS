@@ -355,3 +355,11 @@ async function writeStickerVisionDescription(message: Message, description: stri
   }
   return { ...message, metadata };
 }
+
+export const resolveVisionApiEndpoint = (config?: VisionApiConfig | null) => {
+  if (!config || config.enabled !== true) return null;
+  const resolved = resolveEffectiveSlot(config);
+  if (!resolved || !resolved.baseUrl.trim() || !resolved.model.trim()) return null;
+  if (!resolved.apiKey.trim() && !isLocalVisionEndpoint(resolved.baseUrl)) return null;
+  return resolved;
+};

@@ -77,6 +77,8 @@ import { isAmsgServerVersionAtLeast } from '../../../utils/amsgWorkerVersion';
 import { AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
 import { TOOL_LOOP_FINAL_ROUND_PROMPT } from '../../../utils/toolLoopFinalRound';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_PART_BYTES, externalizeChatBlobs } from '../../../utils/amsgChatBlobs';
+import { INSTANT_INPUT_NAMESPACE } from './instantInput';
 
 const CHAR_ID = 'preset-nyah';
 const TASK_UUID = '3637dae1-1461-4444-a747-34e406f67acc';
@@ -191,6 +193,125 @@ const makeCtx = (opts: {
     writeState,
   };
 };
+
+describe('即时对话到点填回聊天图片', () => {
+  const IMAGE_A = `data:image/png;base64,${'Z'.repeat(20_000)}`;
+  const IMAGE_B = `data:image/jpeg;base64,${'Y'.repeat(20_000)}`;
+  const original = [
+    { role: 'system', content: '设定' },
+    { role: 'user', content: [{ type: 'text', text: '老图' }, { type: 'image_url', image_url: { url: IMAGE_A } }] },
+    { role: 'assistant', content: '收到' },
+    { role: 'user', content: [{ type: 'text', text: '新图' }, { type: 'image_url', image_url: { url: IMAGE_B } }] },
+    { role: 'user', content: [{ type: 'text', text: '又是老图' }, { type: 'image_url', image_url: { url: IMAGE_A } }] },
+  ];
+  const INPUT_KEY = '9b2d3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+
+  /** 新客户端那种：本轮输入在 instant-input 里，共享 fire_pack 是更早的一份。 */
+  const setup = async (stored: 'all' | 'missing-one', messages: Array<{ role: string; content: unknown }> = original) => {
+    const { messages: tokenized, blobs } = await externalizeChatBlobs(messages);
+    const boundPack = firePackValue(null, { builtAt: PACK_BUILT_AT + 1, chat: { messages: tokenized, builtAt: PACK_BUILT_AT + 1 } });
+    const { ctx, scratch, writeState } = makeCtx({ metadata: { amsgInstantChat: true } });
+    ctx.task.taskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: INPUT_KEY }, firePackUpdatedAt: PACK_BUILT_AT + 1 };
+    const blobRows = [...blobs].map(([key, value]) => ({ key, value }));
+    if (stored === 'missing-one') blobRows.pop();
+    const readState = vi.fn(async (namespace: string, options?: { key?: string; keys?: string[] }) => {
+      if (namespace === CHAT_BLOB_NAMESPACE) return blobRows.filter((row) => options?.keys?.includes(row.key));
+      if (namespace === INSTANT_INPUT_NAMESPACE) {
+        return [{ key: INPUT_KEY, value: JSON.stringify({ v: 1, charId: CHAR_ID, packedFirePack: boundPack }) }];
+      }
+      return namespace.startsWith('amsg:char:')
+        ? [{ key: AMSG_FIRE_PACK_KEY, value: firePackValue() }, { key: AMSG_TOOL_PACK_KEY, value: toolPackValue }]
+        : [{ key: AMSG_TOOL_CONFIG_KEY, value: toolConfigValue }];
+    });
+    ctx.readState = readState;
+    return { ctx, scratch, writeState, readState, blobs };
+  };
+
+  const blobReadsOf = (readState: { mock: { calls: Array<[string, { keys?: string[] }?]> } }) =>
+    readState.mock.calls.filter(([namespace]) => namespace === CHAT_BLOB_NAMESPACE);
+
+  it('几张小图一次 readState 读回，发给模型的消息与图片内联时逐字节一致', async () => {
+    const { ctx, readState, blobs } = await setup('all');
+    const result = fired(await amsgHooks.onBeforeFire(ctx));
+    const blobReads = blobReadsOf(readState as any);
+    expect(blobReads).toHaveLength(1);
+    expect(blobReads[0][1]).toEqual({ keys: [...blobs.keys()] });
+    for (const message of original) {
+      expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(message))).toBe(true);
+    }
+  });
+
+  it('切成几段的大图：分批读回、按顺序拼好，与原图逐字节一致', async () => {
+    let seed = 0;
+    const fill = (length: number) => {
+      const out: string[] = [];
+      while (out.length * 8 < length) out.push((seed++).toString(36).padStart(8, '0'));
+      return out.join('').slice(0, length);
+    };
+    const huge = { role: 'user', content: [{ type: 'text', text: '原图' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${fill(CHAT_BLOB_PART_BYTES * 5 + 7)}` } }] };
+    const messages = [...original, huge];
+    const { ctx, readState, blobs } = await setup('all', messages);
+    expect(blobs.size).toBe(2 + 6);
+    const result = fired(await amsgHooks.onBeforeFire(ctx));
+    // 8 段 → 一批 4 段、读两次
+    expect(blobReadsOf(readState as any).map(([, options]) => options?.keys?.length)).toEqual([4, 4]);
+    expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(huge))).toBe(true);
+  });
+
+  // 回归守卫：一次读全部的话，整轮十几 MiB 图片挤进一次 D1 查询会撞单次结果 50 MB 的上限；
+  // 逐段 { key } 读的话每段两次 D1 查询，几十段就撞上免费套餐每次调用 50 次的上限。
+  it.each([
+    [3, [3]],
+    [9, [4, 4, 1]],
+    [40, [5, 5, 5, 5, 5, 5, 5, 5]],
+    [200, [25, 25, 25, 25, 25, 25, 25, 25]],
+  ])('%i 段分批读：一批 max(4, ceil(n/8)) 段，最多 8 次', async (count, batches) => {
+    const images = Array.from({ length: count }, (_, i) => ({
+      role: 'user',
+      content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${String(i).padStart(9_000, 'Q')}` } }],
+    }));
+    const { ctx, readState, blobs } = await setup('all', [...images, { role: 'user', content: '看看' }]);
+    expect(blobs.size).toBe(count);
+    await amsgHooks.onBeforeFire(ctx);
+    const blobReads = blobReadsOf(readState as any);
+    expect(blobReads.map(([, options]) => options?.keys?.length)).toEqual(batches);
+    expect(blobReads.flatMap(([, options]) => options?.keys ?? [])).toEqual([...blobs.keys()]);
+  });
+
+  it('大图少了一段 → 整张按缺图失败', async () => {
+    const huge = { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${'P'.repeat(CHAT_BLOB_PART_BYTES)}${'R'.repeat(CHAT_BLOB_PART_BYTES)}` } }] };
+    const { ctx } = await setup('missing-one', [huge]);
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已不存在/);
+  });
+
+  it('填回的图不进任何会落库的地方：回写的共享 fire_pack、挂进 stash 的 pack 都还是令牌', async () => {
+    const { ctx, scratch, writeState } = await setup('all');
+    await amsgHooks.onBeforeFire(ctx);
+    const written = JSON.stringify(writeState.mock.calls);
+    expect(writeState.mock.calls.some(([namespace, entries]) => namespace.startsWith('amsg:char:')
+      && entries.some((e) => e.key === AMSG_FIRE_PACK_KEY))).toBe(true);
+    expect(written).not.toContain('ZZZZ');
+    expect(written).not.toContain('YYYY');
+    const stashed = JSON.stringify(scratch);
+    expect(stashed).toContain('amsgblob:');
+    expect(stashed).not.toContain('ZZZZ');
+    expect(stashed).not.toContain('YYYY');
+  });
+
+  it('有一张读不到 → 走确定性失败（写 chat_fail），不把令牌发给模型', async () => {
+    const { ctx, writeState } = await setup('missing-one');
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已不存在/);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const call = writeState.mock.calls.find(([, entries]) => entries.some((e) => e.key === AMSG_CHAT_FAIL_KEY));
+    expect(call, '应该写过 chat_fail').toBeTruthy();
+  });
+
+  it('不是即时对话不读图片', async () => {
+    const { ctx, readState } = makeCtx({});
+    await amsgHooks.onBeforeFire(ctx);
+    expect(readState.mock.calls.some(([namespace]) => namespace === CHAT_BLOB_NAMESPACE)).toBe(false);
+  });
+});
 
 describe('取消中的 instant hook', () => {
   it.each([false, true])('自主月度查阅关闭后不进入工具循环，仍发送正常正文（instant=%s）', async instant => {
@@ -329,6 +450,38 @@ describe('Worker 入口的具名导出', () => {
       .filter(([, value]) => typeof value !== 'function' && (typeof value !== 'object' || value === null))
       .map(([name, value]) => `${name}: ${typeof value}`);
     expect(offenders).toEqual([]);
+  });
+
+  /**
+   * 回归守卫：起跳器的类必须一直按 wrangler.toml 里的 class_name（InstantTickDO）导出。
+   *
+   * 自动更新第一次跑的是旧代码，它带着已有的 `INSTANT_TICK → InstantTickDO` 绑定上传新
+   * bundle。这个导出名一改，上传就因为找不到类而失败，所有人的自动更新卡在原地。
+   * 类本身是上游的起跳器：叫醒走 fetch（body 是任务 uuid），记下 uuid、挂一个立刻到期的 alarm。
+   */
+  it('起跳器按 wrangler.toml 的 class_name 导出，叫醒走上游的 fetch', async () => {
+    const toml = await readFile(new URL('../wrangler.toml', import.meta.url), 'utf-8');
+    const className = /class_name\s*=\s*"([^"]+)"/.exec(toml)?.[1];
+    expect(className).toBe('InstantTickDO');
+    const Tick = (workerEntry as Record<string, any>)[className!];
+    expect(typeof Tick).toBe('function');
+
+    const stored = new Map<string, unknown>();
+    let alarmAt: number | null = null;
+    const state = { storage: {
+      get: async (key: string) => stored.get(key),
+      put: async (key: string, value: unknown) => { stored.set(key, value); },
+      delete: async (key: string) => stored.delete(key),
+      deleteAll: async () => { stored.clear(); },
+      getAlarm: async () => alarmAt,
+      setAlarm: async (at: number) => { alarmAt = at; },
+    } };
+    const response = await new Tick(state, {}).fetch(
+      new Request('https://amsg-instant-tick/kick', { method: 'POST', body: 'task-uuid-1' }),
+    );
+    expect(response.status).toBe(204);
+    expect(stored.get('uuid')).toBe('task-uuid-1');
+    expect(alarmAt).not.toBeNull();
   });
 });
 
@@ -756,7 +909,7 @@ describe('离开后消息（到点）', () => {
   it('对方在等待时长内说过话 → 推迟到「最后开口 + 90 分钟」，不消费、不留痕', async () => {
     const lastUser = NOW.getTime() - 30 * 60_000;
     const { ctx, writeState } = makeCtx({ metadata: awayMeta, charRows: rows(lastUser) });
-    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 60 * 60_000 } });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 60 * 60_000, reschedule: true } });
     expect(writeState).not.toHaveBeenCalled();
   });
 
@@ -801,7 +954,7 @@ describe('离开后消息（到点）', () => {
         limitsRow({ minSendGapMinutes: 0 }),
       ],
     });
-    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 70 * 60_000 } });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 70 * 60_000, reschedule: true } });
   });
 
   it('人正停在见面界面里（presence.scene === date）撞上到点 → 推迟到离开后，不当面弹消息', async () => {
@@ -813,7 +966,43 @@ describe('离开后消息（到点）', () => {
         { key: AMSG_CHAT_PRESENCE_KEY, value: presenceValue(activeAt, { lastUserMessageAt: null, scene: 'date' }) },
       ]),
     });
-    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 90 * 60_000 - 5_000 } });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 90 * 60_000 - 5_000, reschedule: true } });
+  });
+
+  it('到点落在勿扰时段里（用户时区 20:00，勿扰 19:00–07:00）→ 推迟到次日 07:00，不消费', async () => {
+    const { ctx, writeState } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 19 * 60, end: 7 * 60 } },
+      charRows: rows(NOW.getTime() - 91 * 60_000),
+    });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 11 * 60 * 60_000, reschedule: true } });
+    expect(writeState).not.toHaveBeenCalled();
+  });
+
+  it('勿扰选了按角色时区 → 用 fire_pack.tzId 判（用户 20:00 不在里面，角色那边在里面）', async () => {
+    // NOW = 12:00Z：上海 20:00，纽约（夏令时）08:00
+    const { ctx } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 23 * 60, end: 9 * 60, zone: 'char' } },
+      charRows: [
+        {
+          key: AMSG_FIRE_PACK_KEY,
+          value: firePackValue(NOW.getTime() - 91 * 60_000, {
+            tzId: 'America/New_York',
+            template: `${BEFORE_SPEAK_LINES.join('\n')}\n${AMSG_SLOT_TASK_INSTRUCTION}`,
+          }),
+        },
+        { key: AMSG_TOOL_PACK_KEY, value: toolPackValue },
+        limitsRow({ minSendGapMinutes: 0 }),
+      ],
+    });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 60 * 60_000, reschedule: true } });
+  });
+
+  it('勿扰时段没罩住到点时刻 → 照发', async () => {
+    const { ctx } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 23 * 60, end: 7 * 60 } },
+      charRows: rows(NOW.getTime() - 91 * 60_000),
+    });
+    fired(await amsgHooks.onBeforeFire(ctx));
   });
 });
 
@@ -1134,13 +1323,13 @@ describe('频率与额度（到点兜底闸）', () => {
 
   it('见面离开提醒：人还在见面里 → 推迟到「最后一次见到人 + 5 分钟」，不留痕', async () => {
     const { ctx, writeState } = makeCtx({ metadata: dateLeaveMeta, charRows: rows({ presence: dateLease(NOW.getTime() - 10_000) }) });
-    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 5 * 60_000 - 10_000 } });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 5 * 60_000 - 10_000, reschedule: true } });
     expect(writeState).not.toHaveBeenCalled();
   });
 
   it('见面离开提醒：走开 2 分钟（租约已过期）→ 再推 3 分钟；走开满 5 分钟 → 照发', async () => {
     const early = makeCtx({ metadata: dateLeaveMeta, charRows: rows({ presence: dateLease(NOW.getTime() - 2 * 60_000) }) });
-    await expect(amsgHooks.onBeforeFire(early.ctx)).resolves.toEqual({ defer: { afterMs: 3 * 60_000 } });
+    await expect(amsgHooks.onBeforeFire(early.ctx)).resolves.toEqual({ defer: { afterMs: 3 * 60_000, reschedule: true } });
 
     const due = makeCtx({ metadata: dateLeaveMeta, charRows: rows({ presence: dateLease(NOW.getTime() - 5 * 60_000) }) });
     fired(await amsgHooks.onBeforeFire(due.ctx));
@@ -3844,6 +4033,62 @@ describe('没发出去时写 last_skip', () => {
 
 // 推送横幅上的名字：任务行里那份是排程当天冻进去的，用户改名之后不会跟着变（上游
 // update-message 的可写字段里也没有它）。tool_pack 每轮聊天都重新上云，所以以它为准。
+describe('云端生成撞上输出上限', () => {
+  const lastSkipOf = (store: ReturnType<typeof makeFireStore>) => JSON.parse(store.rows.get(AMSG_LAST_SKIP_KEY)!);
+  const respond = (finish_reason: string, message: Record<string, unknown>) => ({ choices: [{ finish_reason, message }] });
+
+  it('定时消息空正文 + 达到上限 → last_skip 仍是 empty-generation，另带 outputLimit', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-limit', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('length', { role: 'assistant', content: '', reasoning_content: '想了很久' }),
+    });
+    expect(decision).toMatchObject({ decision: 'skip-push' });
+    expect(lastSkipOf(store)).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+  });
+
+  it('定时消息空正文但正常结束 → last_skip 和改动前一样，没有 outputLimit', async () => {
+    const store = makeFireStore();
+    await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-stop', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('stop', { role: 'assistant', content: '' }),
+    });
+    expect(Object.keys(lastSkipOf(store)).sort()).toEqual(['occurrenceMs', 'reason', 'skippedAt', 'taskUuid', 'v']);
+  });
+
+  it('有正文但被截断 → 照常送达，只在最后一条 push 上标 amsgOutputLimitTruncated', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-trunc', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('length', { role: 'assistant', content: '先说一句\n话说到一半' }),
+    }) as any;
+    expect(decision.decision).toBe('finish');
+    expect(decision.pushPayloads).toHaveLength(2);
+    expect(decision.pushPayloads[0].metadata).not.toHaveProperty('amsgOutputLimitTruncated');
+    expect(decision.pushPayloads[1].metadata.amsgOutputLimitTruncated).toBe(true);
+    expect(store.rows.has(AMSG_LAST_SKIP_KEY)).toBe(false);
+  });
+
+  it('正常结束的回复不标截断', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-ok', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('stop', { role: 'assistant', content: '在干嘛呢' }),
+    }) as any;
+    expect(decision.pushPayloads.at(-1).metadata).not.toHaveProperty('amsgOutputLimitTruncated');
+  });
+
+  it('工具轮被截断不算：继续走工具，不留跳过记录', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-tool', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('length', { role: 'assistant', content: '我翻翻看 [[RECALL: 2026-07]]' }),
+    }) as any;
+    expect(decision.decision).toBe('tool-request');
+    expect(store.rows.has(AMSG_LAST_SKIP_KEY)).toBe(false);
+  });
+});
+
 describe('推送标题跟着当前角色名', () => {
   it('tool_pack 的 charName 盖过任务行冻结的 contactName', async () => {
     const { ctx, scratch, readState, writeState } = makeCtx({
@@ -5112,7 +5357,7 @@ describe('即时对话的云端情绪评估', () => {
 
   it('评估模型没吐东西 → 原因说清是「没输出」，不是网络问题', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { content: '' }, finish_reason: 'length' }],
+      choices: [{ message: { content: '' }, finish_reason: 'stop' }],
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
 
     const store = makeStore();
@@ -5121,7 +5366,20 @@ describe('即时对话的云端情绪评估', () => {
     expect(lastMeta.amsgEmotionDone).toBe(true);
     expect(lastMeta.amsgEmotionUpdate).toBeUndefined();
     expect(lastMeta.amsgEmotionError).toContain('评估模型没有输出内容');
-    expect(lastMeta.amsgEmotionError).toContain('length');
+    expect(lastMeta.amsgEmotionError).toContain('stop');
+  });
+
+  it('评估撞上输出上限、只有思考 → 不拿思考当结果，原因说清是输出上限', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '', reasoning_content: '{"changed": true, "buffs": [' }, finish_reason: 'length' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+
+    const store = makeStore();
+    const { decision } = await evalFire(store, { amsgEmotionEval: EVAL_SPEC });
+    const lastMeta = (decision.pushPayloads as Array<Record<string, any>>).slice(-1)[0].metadata;
+    expect(lastMeta.amsgEmotionDone).toBe(true);
+    expect(lastMeta.amsgEmotionUpdate).toBeUndefined();
+    expect(lastMeta.amsgEmotionError).toContain('输出上限（max_tokens）太小');
   });
 
   // 上游判「这次 hook 不接手」的依据就是 onBeforeFire 返回 null/undefined，那之后走的
@@ -5349,7 +5607,7 @@ describe('即时对话的接线', () => {
   });
 
   it('/config-check 绑定在就是 true', async () => {
-    const withTick = { ...fullEnv, INSTANT_TICK: { idFromName: () => ({}), get: () => ({ kick: async () => {} }) } };
+    const withTick = { ...fullEnv, INSTANT_TICK: { idFromName: () => ({}), get: () => ({ fetch: async () => new Response(null, { status: 204 }) }) } };
     const body = await (await call('https://w.example/config-check', {}, withTick)).json();
     expect(body.data.instantTick).toBe(true);
   });
@@ -5570,7 +5828,7 @@ describe('即时对话终态失败的直发 error push', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].body.metadata.reason).toBe('empty-generation');
-    expect(sent[0].body.notification.body).toContain('没有生成内容');
+    expect(sent[0].body.notification.body).toContain('未生成内容');
   });
 
   it('stale 跳过（一锤定音）→ 直发', async () => {
@@ -5590,6 +5848,40 @@ describe('即时对话终态失败的直发 error push', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].body.metadata.reason).toBe('stale');
+  });
+
+  // 回归守卫：带思考的模型把输出上限用在思考上、正文一个字没有时，即时对话要说清原因。
+  // reason 仍是 empty-generation（旧客户端按白名单认 reason），原因放在可选字段 outputLimit 上。
+  describe('空正文是因为达到输出上限', () => {
+    const LIMIT_RESPONSE = {
+      choices: [{ finish_reason: 'length', message: { role: 'assistant', content: '', reasoning_content: '想了很久' } }],
+    };
+    const STOP_RESPONSE = {
+      choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: '' } }],
+    };
+    const chatFailOf = (store: ReturnType<typeof makeFireStore>) => JSON.parse(store.rows.get(AMSG_CHAT_FAIL_KEY)!);
+
+    it('chat_fail 与失败推送都带 outputLimit，横幅说明是输出上限', async () => {
+      const { deps, sent } = makeErrorPushDeps();
+      configureInstantErrorPush(deps as any);
+      const store = makeFireStore(CHAT_MESSAGES);
+      const { decision } = await runFire(store, { metadata: INSTANT_META, llmOutput: '', llmResponse: LIMIT_RESPONSE });
+      expect(decision).toMatchObject({ decision: 'skip-push' });
+      expect(chatFailOf(store)).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].body.metadata).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+      expect(sent[0].body.notification.body).toContain('输出上限（max_tokens）太小');
+    });
+
+    it('正常结束的空正文（模型选择不说 / 拒答）不带 outputLimit，文案照旧', async () => {
+      const { deps, sent } = makeErrorPushDeps();
+      configureInstantErrorPush(deps as any);
+      const store = makeFireStore(CHAT_MESSAGES);
+      await runFire(store, { metadata: INSTANT_META, llmOutput: '', llmResponse: STOP_RESPONSE });
+      expect(chatFailOf(store)).not.toHaveProperty('outputLimit');
+      expect(sent[0].body.metadata).not.toHaveProperty('outputLimit');
+      expect(sent[0].body.notification.body).toBe('模型本轮未生成内容，可重新发送。');
+    });
   });
 
   it('直发通道没配（deps 为 null）时静默跳过，收尾不炸', async () => {

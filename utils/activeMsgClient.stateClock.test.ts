@@ -16,11 +16,14 @@ const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
     deleteLlmCredentials: vi.fn(),
-    _encrypt: vi.fn(),
+    encryptPayload: vi.fn(),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
   },
 }));
 vi.mock('@rei-standard/amsg-client', async (importOriginal) => ({
@@ -98,8 +101,8 @@ beforeEach(() => {
   reiClient.putLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { upserted: 1 } });
   reiClient.deleteLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { deleted: 0 } });
   reiClient.getCapabilities.mockReset().mockResolvedValue({ serverVersion: '2.6.0-next.23', features: [] });
-  reiClient._encrypt.mockReset().mockImplementation(async (json: string) => {
-    capturedPayloads.push(JSON.parse(json));
+  reiClient.encryptPayload.mockReset().mockImplementation(async (payload: unknown) => {
+    capturedPayloads.push(JSON.parse(JSON.stringify(payload)));
     return { iv: 'iv', authTag: 'tag', encryptedData: 'enc' };
   });
   vi.spyOn(DB, 'getRecentMessagesByCharId').mockResolvedValue([] as any);
@@ -187,7 +190,7 @@ describe('即时对话撞上「云端拒收这轮状态」', () => {
       data: { entries: [{ namespace: NAMESPACE, key: 'fire_pack', value: 'gz1:...', updatedAt: 1 }] },
     });
 
-    await expect(send()).rejects.toThrow('即时对话没发出去');
+    await expect(send()).rejects.toThrow('即时对话发送失败');
     expect(instantChatPosts()).toHaveLength(1);
   });
 
@@ -195,7 +198,7 @@ describe('即时对话撞上「云端拒收这轮状态」', () => {
     postResponses = [STATE_STALE, ACCEPTED];
     reiClient.getClientState.mockRejectedValue(new Error('网络断了'));
 
-    await expect(send()).rejects.toThrow('即时对话没发出去');
+    await expect(send()).rejects.toThrow('即时对话发送失败');
     expect(instantChatPosts()).toHaveLength(1);
   });
 

@@ -1,101 +1,66 @@
-import type { ZipFileWriter } from './backupFormat';
+import { openBackupArchiveWriter, type BackupArchiveEntryOptions, type BackupArchiveFile } from './backupArchiveWriter';
 
-type FileOptions = Parameters<ZipFileWriter['file']>[2];
-const OUTPUT_PART_BYTES = 1024 * 1024;
+// 导出的临时文件从生成起一直持锁，直到用完释放。交出去的 Blob 还有人拿着（分享到一半、正在上传、又导出了一次）就不删；
+// 没人记得释放的，等 Blob 被回收时删。
+const exportedFiles = typeof FinalizationRegistry === 'function'
+    ? new FinalizationRegistry<() => Promise<void>>(dispose => discard(dispose))
+    : undefined;
+const releaseFiles = new WeakMap<Blob, { dispose: () => Promise<void>; shelf: Array<() => Promise<void>> }>();
+/** 交给浏览器下载的最近两份各自的删除动作，旧的在前。备份和表情包各留各的：导出几个表情包不能挤掉正在下载的大备份。 */
+const keptBackups: Array<() => Promise<void>> = [], keptPacks: Array<() => Promise<void>> = [];
+const discard = (dispose: () => Promise<void>) => { void dispose().catch(error => console.warn('[backup] 临时文件清理失败', error)); };
 
-/** Stage inputs as browser-owned Blobs, then read/compress one entry at a time.
- * The final archive is composed of Blob parts, never concatenated into one huge
- * Uint8Array. Blob storage still costs memory/disk; this bounds JS byte buffers,
- * not total browser memory. The ZIP contents remain readable by old importers. */
+/**
+ * 浏览器的 <a download> 没有完成信号，离开页面后下载也可能还没结束，手动下载链接也可能稍后才点。
+ * 留着最近两份：刚导出的，和可能还在写盘的上一份；再来一份才删最早的。
+ * 这两份不再等回收：靠变量引用着 Blob 不够，只写不读的变量会被压缩器删掉。
+ * 由公共的网页保存流程调用（shareExport.ts）；只管背后是临时文件的，普通 Blob 不受影响，也不会把它们顶掉。
+ */
+export function retainBrowserDownload(blob: Blob) {
+    const file = releaseFiles.get(blob);
+    if (!file || file.shelf.includes(file.dispose)) return;
+    exportedFiles?.unregister(blob);
+    file.shelf.push(file.dispose);
+    if (file.shelf.length > 2) discard(file.shelf.shift()!);
+}
+
+/** 把写好的归档交给调用方。写在内存里的没有文件要删，不登记。WebKit 319985：落在磁盘上的文件直接上传会发出 0 字节，切片是绕法（不复制数据）。 */
+export function exportedBlob(file: BackupArchiveFile, onDisk: boolean, shelf = keptBackups): Blob {
+    const blob = file.blob.slice(0, file.size, 'application/zip');
+    if (!onDisk) return blob;
+    exportedFiles?.register(blob, file.dispose, blob);
+    releaseFiles.set(blob, { dispose: file.dispose, shelf });
+    return blob;
+}
+
+/** 系统分享和上传知道自己什么时候用完，用完就删，不等回收。 */
+export async function releaseBackupBlob(blob: Blob) {
+    const file = releaseFiles.get(blob);
+    if (!file) return;
+    if (file.shelf.includes(file.dispose)) file.shelf.splice(file.shelf.indexOf(file.dispose), 1);
+    exportedFiles?.unregister(blob);
+    releaseFiles.delete(blob);
+    await file.dispose();
+}
+
+/** 小体积归档（表情包导出）：先收齐条目，再按加入的顺序写成一个 ZIP。 */
 export function createBackupArchive() {
-    const entries = new Map<string, { blob: Blob; options?: FileOptions }>();
-    let started = false;
-
-    const fileBlob = (name: string, blob: Blob, options?: FileOptions) => {
-        if (started) throw new Error('备份已开始压缩，不能继续添加文件');
+    const entries = new Map<string, { blob: Blob; options?: BackupArchiveEntryOptions }>();
+    const fileBlob = (name: string, blob: Blob, options?: BackupArchiveEntryOptions) => {
         if (entries.has(name)) throw new Error(`备份文件重复：${name}`);
         entries.set(name, { blob, options });
     };
-    const file: ZipFileWriter['file'] = (name, data, options) => {
-        if (options?.base64 && typeof data === 'string') {
-            // Decode in aligned 64 KiB pieces instead of materializing a complete
-            // image as a binary string and a second Uint8Array at the same time.
-            const pieces: Blob[] = [];
-            for (let offset = 0; offset < data.length; offset += 65536) {
-                const decoded = atob(data.slice(offset, offset + 65536));
-                const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
-                pieces.push(new Blob([bytes]));
-            }
-            fileBlob(name, new Blob(pieces), options);
-        } else {
-            fileBlob(name, new Blob([data as BlobPart]), options);
-        }
-    };
-
     return {
-        file,
         fileBlob,
-        folder: (prefix: string) => ({
-            file: (name: string, data: string | Uint8Array, options?: FileOptions) => file(`${prefix}/${name}`, data, options),
-        }),
-        async generateBlob(onProgress?: (metadata: { percent: number }) => void): Promise<Blob> {
-            if (started) throw new Error('这份备份已生成，不能重复压缩');
-            started = true;
-            const parts: Blob[] = [];
-            let pending: Uint8Array[] = [];
-            let pendingBytes = 0;
-            const flush = () => {
-                if (pendingBytes) parts.push(new Blob(pending as BlobPart[]));
-                pending = [];
-                pendingBytes = 0;
-            };
+        file: (name: string, data: string | Uint8Array, options?: BackupArchiveEntryOptions) => fileBlob(name, new Blob([data as BlobPart]), options),
+        async generateBlob(): Promise<Blob> {
+            const writer = await openBackupArchiveWriter({ limitMemoryFallback: true });
             try {
-                const { ZipWriter, BlobReader, configure } = await import('@zip.js/zip.js');
-                // Explicit bundled URL also supports browsers without native raw
-                // DEFLATE. No CDN, worker script, or relative runtime fetch needed.
-                const { default: wasmURI } = await import('@zip.js/zip.js/dist/zip-module.wasm?url');
-                configure({ wasmURI });
-                const output = new WritableStream<Uint8Array>({
-                    write(chunk) {
-                        for (let offset = 0; offset < chunk.byteLength;) {
-                            const length = Math.min(OUTPUT_PART_BYTES - pendingBytes, chunk.byteLength - offset);
-                            // Own the bytes: compression libraries may reuse their output buffers.
-                            pending.push(chunk.slice(offset, offset + length));
-                            pendingBytes += length;
-                            offset += length;
-                            if (pendingBytes === OUTPUT_PART_BYTES) flush();
-                        }
-                    },
-                });
-                const writer = new ZipWriter(output, { useWebWorkers: false, bufferedWrite: false, level: 6 });
-                const total = [...entries.values()].reduce((sum, entry) => sum + Math.max(1, entry.blob.size), 0);
-                let done = 0;
-                try {
-                    for (const [name, entry] of entries) {
-                        entries.delete(name);
-                        const size = Math.max(1, entry.blob.size);
-                        await writer.add(name, new BlobReader(entry.blob), {
-                            level: entry.options?.compression === 'STORE' ? 0 : 6,
-                            onprogress: (loaded, maximum) => {
-                                onProgress?.({ percent: total ? 100 * (done + size * (maximum ? loaded / maximum : 1)) / total : 100 });
-                            },
-                        });
-                        done += size;
-                        // Give UI/GC a chance between files without parallel compression buffers.
-                        await new Promise(resolve => setTimeout(resolve, 0));
-                    }
-                    await writer.close();
-                } catch (error) {
-                    await writer.close().catch(() => {});
-                    throw error;
-                }
-                flush();
-                onProgress?.({ percent: 100 });
-                return new Blob(parts, { type: 'application/zip' });
-            } finally {
-                entries.clear();
-                parts.length = 0;
-                pending = [];
+                for (const [name, { blob, options }] of entries) await writer.add(name, blob, options);
+                return exportedBlob(await writer.close(), writer.onDisk, keptPacks);
+            } catch (error) {
+                await writer.abort();
+                throw error;
             }
         },
     };

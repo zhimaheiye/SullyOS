@@ -1,3 +1,5 @@
+import { LLM_RETRY_LIMIT } from './llmRetry';
+import type { RequestFailure } from './requestFailure';
 import { mergeSystemMessages } from './systemMessageMerge';
 
 type ChatRequestBody = Record<string, any> & {
@@ -50,3 +52,28 @@ export const buildClaudeProxyCompatibilityBody = (body: ChatRequestBody): ChatRe
   }
   return next;
 };
+
+export const isClaudeProxyCompatibilityCandidate = (body: ChatRequestBody): boolean =>
+  isClaudeModel(body.model) && Array.isArray(body.tools) && body.tools.length > 0 && hasThinkingDialect(body);
+
+/**
+ * Some OpenAI-compatible Claude relays turn upstream request-shape rejection
+ * into an opaque 502 `bad_response_status_code`. Only retry this very narrow
+ * combination: Claude + tools + thinking dialects + a 502 that came back fast and
+ * before any output (a slow or mid-stream 502 may already be billed).
+ *
+ * 返回兼容请求还能自动重试几次（传给 __sullyAutoRetries），不该换兼容请求体时返回 null。
+ * 换请求体的这一发也算一次重试，首发总共不超过 1 + LLM_RETRY_LIMIT 次。
+ */
+export const claudeProxyCompatibilityRetries = (error: unknown, body: ChatRequestBody): number | null => {
+  const { httpStatus, notStarted, sends = 1 } = (error ?? {}) as RequestFailure;
+  if (httpStatus !== 502 || !notStarted || !isClaudeProxyCompatibilityCandidate(body)) return null;
+  return sends > LLM_RETRY_LIMIT ? null : LLM_RETRY_LIMIT - sends;
+};
+
+/**
+ * Compatibility retry body for strict Claude relays:
+ * - consolidate late system messages at the front;
+ * - remove the three competing thinking dialects;
+ * - keep tools and all user content intact.
+ */

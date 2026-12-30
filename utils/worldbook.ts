@@ -503,3 +503,43 @@ export const parseWorldbookEntries = (entries: unknown, category: string, now: n
     if (books.length === 0) throw new Error('世界书里没有可导入的有效条目');
     return books;
 };
+
+export function worldbookSwitchesDiffer(entry: MountedWorldbook, book?: WorldbookLike): boolean {
+    return !!book && (!!book.bookDisabled !== !!entry.bookDisabled || !!book.disable !== !!entry.disable);
+}
+
+
+export const resolveWorldbookCategoryMeta = (
+    worldbooks: WorldbookLike[],
+    category: string,
+): { group?: string; bookDisabled?: boolean } => {
+    const target = category.trim() || WORLDBOOK_DEFAULT_CATEGORY;
+    const matches = worldbooks.filter(book => (book.category || WORLDBOOK_DEFAULT_CATEGORY) === target);
+    if (matches.length === 0) return {};
+    const group = matches.map(book => normalizeWorldbookGroup(book.group)).find(Boolean);
+    const bookDisabled = matches.every(book => book.bookDisabled === true);
+    return {
+        ...(group ? { group } : {}),
+        ...(bookDisabled ? { bookDisabled: true } : {}),
+    };
+};
+
+import type { AmsgProactiveKind } from './amsgFireSkipResult';
+export const AMSG_PROACTIVE_KIND_SCENES = {
+    scheduled: 'proactive.scheduled',
+    self: 'proactive.self',
+    away: 'proactive.away',
+    dateLeave: 'proactive.dateLeave',
+} as const satisfies Record<AmsgProactiveKind, WorldbookSceneId>;
+
+const PROACTIVE_KINDS = Object.keys(AMSG_PROACTIVE_KIND_SCENES) as AmsgProactiveKind[];
+
+/** 这条世界书在哪几类主动消息里生效。 */
+export const worldbookProactiveKinds = (book: Pick<WorldbookLike, 'scenes'>): AmsgProactiveKind[] =>
+    PROACTIVE_KINDS.filter(kind => isWorldbookSceneAllowed(book, AMSG_PROACTIVE_KIND_SCENES[kind]));
+
+/** 打包用：kind 给定只留这一类生效的条目，否则去掉四类都不生效的条目。 */
+export const filterWorldbooksForProactive = <T extends WorldbookLike>(books: T[] = [], kind?: AmsgProactiveKind): T[] =>
+    books.filter(book => (kind
+        ? isWorldbookSceneAllowed(book, AMSG_PROACTIVE_KIND_SCENES[kind])
+        : worldbookProactiveKinds(book).length > 0));

@@ -10,8 +10,10 @@
 
 import type { CharacterProfile, FullBackupData, MemoryFragment, Message, UserProfile, Worldbook } from '../types';
 import { AMSG2_INSTANT_STUB_TEMPLATE, AMSG_SLOT_SELF_LOG, TEMPLATE_IMAGE_PLACEHOLDER, renderSentNotices } from './amsgFirePack';
+import { expandFirePackTemplate } from './amsgTemplateParts';
 import { withoutThinkingModelSuffix } from './dialogueLlmParams';
 import { CONTEXT_RANGE_POLICY_VERSION, DEFAULT_MANUAL_CONTEXT_LIMIT } from './chatContextRange';
+import { parseNoticeTarget } from './noticeTarget';
 import { generateAvatar } from './defaultAvatar';
 import { isAnthropicEndpoint } from './llmEndpoint';
 import { wallClockToTimestamp } from './timezone';
@@ -261,6 +263,8 @@ const collectSources = (file: AnyRecord): Map<string, CharSources> => {
             if (namespace === 'amsg:instant-input' && entries) {
                 for (const value of Object.values<AnyRecord>(entries)) {
                     if (value?.charId && value.packedFirePack && typeof value.packedFirePack === 'object') {
+                        // 导出时已经拼回；Worker 退回旧版后导出的那份还是片段。
+                        expandFirePackTemplate(value.packedFirePack);
                         get(String(value.charId)).instantPacks.push(value.packedFirePack);
                     }
                 }
@@ -275,7 +279,8 @@ const collectSources = (file: AnyRecord): Map<string, CharSources> => {
         for (const row of tables.message_outbox ?? []) {
             const value = decodedValue(row, 'payload');
             const charId = value?.metadata?.charId;
-            if (!charId) continue;
+            // 云端生成的结果在这一格放的可能是通知去处，不是角色编号，也不带聊天正文
+            if (!charId || parseNoticeTarget(String(charId))) continue;
             const sources = get(String(charId));
             if (isHttpUrl(value.avatarUrl)) sources.avatarUrl = value.avatarUrl;
             if (value.contactName) sources.labels.push(String(value.contactName));
@@ -340,7 +345,7 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
         const promptText = usableTemplate(templatePack) ?? usableTemplate(instant) ?? instantSystem ?? '';
         const parsed = promptText ? parseRescuePrompt(promptText) : null;
 
-        const name = src.toolPack?.charName || parsed?.name || src.labels[0] || '救回的角色';
+        const name = src.toolPack?.charName || parsed?.name || src.labels[0] || '恢复的角色';
         if (!parsed) withoutPrompt.push(name);
         if (parsed?.userName && !userName) userName = parsed.userName;
         if (parsed?.userBio && !userBio) userBio = parsed.userBio;
@@ -372,7 +377,7 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
         if (parsed?.worldbookText) {
             const book: Worldbook = {
                 id: `rescue-wb-${charId}`,
-                title: `${name} · 救回的世界书`,
+                title: `${name} · 恢复的世界书`,
                 content: parsed.worldbookText,
                 category: '救援恢复',
                 constant: true,
@@ -395,7 +400,6 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
         // chat 那一行的模型名是请求终值（开思考时带 -thinking），写回角色设置前去掉。
         const rawChatApi = credToApi(src.creds.chat);
         const chatApi = rawChatApi ? { ...rawChatApi, model: withoutThinkingModelSuffix(rawChatApi.model, rawChatApi.baseUrl) } : null;
-        const emotionApi = credToApi(src.creds.emotion);
         const userTzId = src.firePack?.userTzId ?? instant?.userTzId;
 
         characters.push({
@@ -414,7 +418,8 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
             ...(tzId && userTzId && tzId !== userTzId ? { customTimezoneEnabled: true, customTimezone: tzId } : {}),
             ...(mountedWorldbooks.length ? { mountedWorldbooks } : {}),
             ...(chatApi ? { dialogueApi: chatApi } : {}),
-            emotionConfig: emotionApi ? { enabled: true, api: emotionApi } : { enabled: true },
+            // 情绪 API 是全局设置，迁入为新用户不写全局设置，云端的 emotion 凭据不导。
+            emotionConfig: { enabled: true },
             contextLimit: DEFAULT_MANUAL_CONTEXT_LIMIT,
             contextRangeMode: 'manual',
             contextRangePolicyVersion: CONTEXT_RANGE_POLICY_VERSION,

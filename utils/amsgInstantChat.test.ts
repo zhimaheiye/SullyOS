@@ -10,14 +10,17 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 const TEST_USER_ID = '3f2b1c8a-9d4e-4a1b-8c2d-000000000009';
 
-// _encrypt 换成「原样返回明文」，测里才读得到两个信封里到底装了什么。
+// encryptPayload 换成「原样返回明文」，测里才读得到两个信封里到底装了什么。
 const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn().mockResolvedValue(undefined),
-    _encrypt: vi.fn(async (plaintext: string) => ({
-      iv: 'iv', authTag: 'tag', encryptedData: plaintext,
+    encryptPayload: vi.fn(async (payload: unknown) => ({
+      iv: 'iv', authTag: 'tag', encryptedData: JSON.stringify(payload),
     })),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
   },
 }));
@@ -97,6 +100,11 @@ import {
 } from './amsgInstantChat';
 import { FIRE_PACK_VERSION, unpackStateValue } from './amsgFirePack';
 import { AMSG_BUNDLE_VERSION } from './amsgBundleVersion';
+import { CHAT_ASSEMBLED_BUDGET_BYTES, CHAT_BLOB_PART_BYTES } from './amsgChatBlobs';
+import { randomBytes } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
 import { ActiveMsgStore } from './activeMsgStore';
 import type { AmsgSarModuleSnapshot } from './vrWorld/sarEnvelopeCore';
 import { ChatPrompts } from './chatPrompts';
@@ -187,10 +195,10 @@ describe('POST /instant-chat 的形状', () => {
     expect(headers.get('X-Encryption-Version')).toBeNull();
   });
 
-  it('任务行型是 auto + none，身份标着 instant', async () => {
+  it('任务行型是 instant + none，身份标着 instant', async () => {
     const { task } = await postOnce([{ role: 'user', content: '在吗' }]);
-    // 'instant' 在上游是「当场跑完」的行型，走不到 fire hooks，chat 段就白传了。
-    expect(task.messageType).toBe('auto');
+    // instant：上游落库即回 202、叫醒起跳器，生成在后台走 fire hooks 那条链。
+    expect(task.messageType).toBe('instant');
     expect(task.recurrenceType).toBe('none');
     // 标着 instant-chat 而不是 chat：面板对账靠这个标签把「用户正等着的这一轮」
     // 跟定时任务的行分开，不然它会被当成排程补进任务清单。
@@ -203,9 +211,10 @@ describe('POST /instant-chat 的形状', () => {
     expect(task.metadata.amsgExpirePolicy).toBeUndefined();
   });
 
-  it('immediate: true 且不带 firstSendTime（落库即到期，慢机吃提前量的 400 无从发生）', async () => {
+  // 回归守卫：上游拒收 instant 再带 immediate（400），firstSendTime 也不该带——慢机吃提前量的 400 无从发生。
+  it('不带 immediate，也不带 firstSendTime（instant 落库即到期）', async () => {
     const { task } = await postOnce([{ role: 'user', content: '在吗' }]);
-    expect(task.immediate).toBe(true);
+    expect(task).not.toHaveProperty('immediate');
     expect(task.firstSendTime).toBeUndefined();
   });
 
@@ -411,20 +420,20 @@ describe('POST /instant-chat 的形状', () => {
   it('只剩最新那条还是超预算 → 抛错，不悄悄把当前这轮截断', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(postOnce([imageMessage('user', 4096, '一张巨图')]))
-      .rejects.toThrow(/图片太大/);
+      .rejects.toThrow(/图片过大/);
     warn.mockRestore();
   });
 
   // ── 超预算的报错要说真话 ──
   // 拍平循环只压得动图片；纯文本本身就超限（长角色卡 + 世界书 + 近史）时它一条也压
   // 不掉。以前这条路也报「图片太大…删掉图片再发」——用户没有图可删，照着做永远修不好。
-  it('纯文本就超预算 → 报「上下文太大」，一个字不提图片', async () => {
+  it('纯文本就超预算 → 报「上下文过大」，一个字不提图片', async () => {
     const err = await postOnce([
       { role: 'system', content: 'A'.repeat(3 * 1024 * 1024) },
       { role: 'user', content: '在吗' },
     ]).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain('上下文太大');
+    expect(err.message).toContain('上下文过大');
     // 回归守卫：旧文案叫用户删图，纯文本轮里没有图可删
     expect(err.message).not.toContain('图片');
   });
@@ -435,10 +444,302 @@ describe('POST /instant-chat 的形状', () => {
       imageMessage('user', 16, '顺手带的小图'),
     ]).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain('上下文太大');
+    expect(err.message).toContain('上下文过大');
     expect(err.message).not.toContain('图片');
   });
 
+});
+
+// 图片外置（docs/amsg2-chat-blobs.md）：Worker 认这一版时，图片换成令牌、云端缺哪张补哪张。
+describe('即时对话的图片按哈希外置', () => {
+  const BLOB_KB = 16;
+  const imageMessage = (role: string, kb: number, text: string, fill = 'A') => ({
+    role,
+    content: [
+      { type: 'text', text },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${fill.repeat(kb * 1024)}` } },
+    ],
+  });
+  const MB = 1024 * 1024;
+
+  type Reply = { status: number; body?: unknown; html?: string };
+  /** 补传那一跳（PUT /client-state）怎么回；默认成功。 */
+  let blobReply: (key: string, nth: number) => Reply = () => ({ status: 200, body: { success: true, data: { upserted: 1, skipped: 0 } } });
+  let uploads: Array<{ namespace: string; key: string; value: string }> = [];
+  const toResponse = (reply: Reply) => ({
+    status: reply.status, ok: reply.status >= 200 && reply.status < 300,
+    json: async () => { if (reply.html) throw new SyntaxError('Unexpected token \'<\''); return reply.body; },
+    text: async () => reply.html ?? JSON.stringify(reply.body),
+    headers: { get: () => (reply.html ? 'text/html' : 'application/json') },
+  } as any);
+  const readBody = (body: unknown) => (typeof body === 'string'
+    ? body : gunzipSync(Buffer.from(body as ArrayBuffer)).toString('utf8'));
+
+  /** /instant-chat 按顺序回 responses（最后一个重复用）；PUT /client-state 交给 blobReply；其余 404。 */
+  const mockSequence = (responses: Reply[]) => {
+    const posts: Array<{ state: any }> = [];
+    uploads = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (String(url).includes('/instant-chat')) {
+        const body = JSON.parse(String(init.body));
+        posts.push({ state: JSON.parse(body.statePayload.encryptedData) });
+        return toResponse(responses[Math.min(posts.length - 1, responses.length - 1)]);
+      }
+      if (String(url).endsWith('/client-state') && init.method === 'PUT') {
+        const headers = new Headers(init.headers);
+        expect(headers.get('X-Payload-Encrypted')).toBe('true');
+        const [entry] = JSON.parse(JSON.parse(readBody(init.body)).encryptedData).entries;
+        uploads.push(entry);
+        return toResponse(blobReply(entry.key, uploads.filter((u) => u.key === entry.key).length));
+      }
+      return toResponse({ status: 404, body: { success: false } });
+    }));
+    return posts;
+  };
+  const accepted = { status: 202, body: { status: 'accepted', uuid: 'uuid-blob' } };
+  const missing = (keys: string[]) => ({
+    status: 409,
+    body: { success: false, error: { code: 'CHAT_BLOBS_MISSING', message: '缺图', details: { missing: keys } } },
+  });
+  const busyHtml = { status: 503, html: '<!DOCTYPE html><html><head><title>Worker exceeded resource limits</title></head><body>1102</body></html>' };
+  const chatOf = async (state: any) => {
+    const entry = state.entries.find((e: any) => e.key === 'fire_pack');
+    return JSON.parse(await unpackStateValue(entry.value)).chat;
+  };
+  const send = (chatMessages: Array<{ role: string; content: unknown }>, signal?: AbortSignal) => ActiveMsgClient.sendInstantChat({
+    char: CHAR, chatMessages, api: API, userProfile: USER, groups: [], realtimeConfig: {} as any,
+    ...(signal ? { signal } : {}),
+  });
+  /** 先发一轮拿到这几张图的哈希（云端说缺的就是它们）。 */
+  const keysOf = async (messages: Array<{ role: string; content: unknown }>) => {
+    const posts = mockSequence([accepted]);
+    await send(messages);
+    return posts[0].state.chatBlobKeys as string[];
+  };
+
+  beforeEach(() => {
+    stubFirePackDeps();
+    storeState.config = { ...storeState.config, workerBundleVersion: AMSG_BUNDLE_VERSION };
+    blobReply = () => ({ status: 200, body: { success: true, data: { upserted: 1, skipped: 0 } } });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('fire_pack 的 chat 段只带令牌，state 带上本轮引用的哈希（同图只算一份）', async () => {
+    const posts = mockSequence([accepted]);
+    await send([
+      imageMessage('user', BLOB_KB, '老图'),
+      imageMessage('assistant', BLOB_KB, '同一张又发了一次'),
+      imageMessage('user', BLOB_KB, '新图', 'B'),
+    ]);
+    const { state } = posts[0];
+    const chat = await chatOf(state);
+    expect(JSON.stringify(chat.messages)).not.toContain('AAAA');
+    expect(chat.messages[0].content[1].image_url.url).toMatch(/^amsgblob:[0-9a-f]{64}$/);
+    expect(state.chatBlobKeys).toHaveLength(2);
+    expect(state.chatBlobKeys).toContain(chat.messages[2].content[1].image_url.url.slice('amsgblob:'.length));
+    // 云端没说缺，就一张都不传
+    expect(uploads).toHaveLength(0);
+  });
+
+  it('没有图就不带 chatBlobKeys', async () => {
+    const posts = mockSequence([accepted]);
+    await send([{ role: 'user', content: '在吗' }]);
+    expect(posts[0].state.chatBlobKeys).toBeUndefined();
+  });
+
+  it('409 缺图 → 逐张补传（一张一个请求）→ 重发成功', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'C'), imageMessage('user', BLOB_KB, '二', 'D')];
+    const keys = await keysOf(messages);
+    const posts = mockSequence([missing(keys), accepted]);
+    const result = await send(messages);
+    expect(result.uuid).toBe('uuid-blob');
+    expect(posts).toHaveLength(2);
+    expect(uploads.map((e) => e.key)).toEqual(keys);
+    expect(uploads.every((e) => e.namespace === 'amsg:chat-blob')).toBe(true);
+    expect(uploads[0].value).toBe(messages[0].content[1]!.image_url!.url);
+    // 图片的信封里不压（Worker 解压要花 CPU，省不下多少），其余信封照 SDK 自动判断。
+    const gzipOf = (match: (payload: any) => boolean) => reiClient.encryptPayload.mock.calls
+      .filter(([payload]) => match(payload)).map((call) => (call as unknown[])[1] as { gzip?: boolean });
+    const isBlob = (payload: any) => payload.entries?.[0]?.namespace === 'amsg:chat-blob';
+    expect(gzipOf(isBlob).every((options) => options?.gzip === false)).toBe(true);
+    expect(gzipOf((payload) => !isBlob(payload)).every((options) => options?.gzip !== false)).toBe(true);
+  });
+
+  it('被条件写跳过（云端已有同一份）算成功；被点名拒掉的把原因念出来', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'E')];
+    const keys = await keysOf(messages);
+
+    mockSequence([missing(keys), accepted]);
+    blobReply = (key) => ({ status: 200, body: { success: true, data: { upserted: 0, skipped: 1, skippedEntries: [{ namespace: 'amsg:chat-blob', key }] } } });
+    await expect(send(messages)).resolves.toMatchObject({ uuid: 'uuid-blob' });
+
+    mockSequence([missing(keys), accepted]);
+    blobReply = (key) => ({
+      status: 200,
+      body: { success: true, data: { upserted: 0, skipped: 0, rejected: [{ index: 0, key, code: 'STATE_VALUE_TOO_LARGE', message: '超过单条总上限' }] } },
+    });
+    await expect(send(messages)).rejects.toThrow(/超过单条总上限/);
+  });
+
+  it('补传之后重发仍然 409 → 按失败报错，不再来回补', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'F')];
+    const keys = await keysOf(messages);
+    const posts = mockSequence([missing(keys)]);
+    await expect(send(messages)).rejects.toThrow(/仍提示缺少图片/);
+    expect(posts).toHaveLength(2);
+    expect(uploads).toHaveLength(1);
+  });
+
+  it('补传途中中止：后面的图不再传，也不重发', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'G'), imageMessage('user', BLOB_KB, '二', 'H')];
+    const keys = await keysOf(messages);
+    const controller = new AbortController();
+    const posts = mockSequence([missing(keys), accepted]);
+    blobReply = () => {
+      controller.abort();
+      return { status: 200, body: { success: true, data: { upserted: 1, skipped: 0 } } };
+    };
+    await expect(send(messages, controller.signal)).rejects.toThrow();
+    expect(uploads).toHaveLength(1);
+    expect(posts).toHaveLength(1);
+  });
+
+  // ── 补传撞上 503（免费套餐计算额度用尽，平台回 HTML 错误页）──
+
+  // 哈希、加解密走真实的异步，要多久看机器忙不忙：等结果时一轮一轮让出去，直到条件成立，不数次数。
+  const nextTurn = globalThis.setImmediate;
+  const turnUntil = async (ready: () => boolean) => { while (!ready()) await new Promise((resolve) => nextTurn(resolve)); };
+
+  /** 跑一轮会补传的发送；停在退避上才拨假定时器，拨到这次退避结束。 */
+  const sendWithClock = async (messages: Array<{ role: string; content: unknown }>) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let outcome: { value?: unknown; error?: any } | undefined;
+    void send(messages).then((value) => { outcome = { value }; }, (error) => { outcome = { error }; });
+    for (;;) {
+      await turnUntil(() => !!outcome || vi.getTimerCount() > 0);
+      if (outcome) return outcome;
+      await vi.advanceTimersToNextTimerAsync();
+    }
+  };
+
+  it('503 一次后等 10 秒重传这一张，成功就照常重发', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'I')];
+    const keys = await keysOf(messages);
+    mockSequence([missing(keys), accepted]);
+    blobReply = (_key, nth) => (nth === 1 ? busyHtml : { status: 200, body: { success: true, data: { upserted: 1, skipped: 0 } } });
+    const outcome = await sendWithClock(messages);
+    expect(outcome.error).toBeUndefined();
+    expect(uploads).toHaveLength(2);
+  });
+
+  it('连着 503 用完三次退避 → 说人话报错，不漏出 HTML 或解析错误', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'J')];
+    const keys = await keysOf(messages);
+    const posts = mockSequence([missing(keys), accepted]);
+    blobReply = () => busyHtml;
+    const outcome = await sendWithClock(messages);
+    expect(outcome.error?.message).toContain('云端暂时无法处理');
+    expect(outcome.error?.message).not.toMatch(/HTML|Unexpected token|503|网页/);
+    // 首传 + 三次退避，内层不再叠加快速重试
+    expect(uploads).toHaveLength(4);
+    expect(posts).toHaveLength(1);
+  });
+
+  it('退避等待中被中止 → 立刻停下，不再传', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'K')];
+    const keys = await keysOf(messages);
+    mockSequence([missing(keys), accepted]);
+    blobReply = () => busyHtml;
+    const controller = new AbortController();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const outcome = send(messages, controller.signal).then(() => null, (error) => error);
+    await turnUntil(() => vi.getTimerCount() > 0); // 已经收到 503、停在退避上
+    expect(uploads).toHaveLength(1);
+    controller.abort();
+    const error = await outcome;
+    expect(error?.name).toBe('AbortError');
+    expect(uploads).toHaveLength(1);
+  });
+
+  it('多张里只有中间那张 503：前后两张各只传一次', async () => {
+    const messages = [imageMessage('user', BLOB_KB, '一', 'L'), imageMessage('user', BLOB_KB, '二', 'M'), imageMessage('user', BLOB_KB, '三', 'N')];
+    const keys = await keysOf(messages);
+    mockSequence([missing(keys), accepted]);
+    blobReply = (key, nth) => (key === keys[1] && nth === 1 ? busyHtml : { status: 200, body: { success: true, data: { upserted: 1, skipped: 0 } } });
+    const outcome = await sendWithClock(messages);
+    expect(outcome.error).toBeUndefined();
+    expect(uploads.map((e) => e.key)).toEqual([keys[0], keys[1], keys[1], keys[2]]);
+  });
+
+  it('Worker 版本不够 → 整条走老路：图片内联、不带 chatBlobKeys、仍按 2 MiB 拍平', async () => {
+    storeState.config = { ...storeState.config, workerBundleVersion: '2026-12-01' };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const posts = mockSequence([accepted]);
+    await send([
+      imageMessage('user', 1024, '第一张'),
+      imageMessage('assistant', 1024, '第二张'),
+      imageMessage('user', BLOB_KB, '刚发的'),
+    ]);
+    const { state } = posts[0];
+    expect(state.chatBlobKeys).toBeUndefined();
+    const chat = await chatOf(state);
+    expect(chat.messages[0].content).toBe('第一张');
+    expect(chat.messages[2].content[1].image_url.url).toContain('base64,AAAA');
+    warn.mockRestore();
+  });
+
+  it('外置后 2 MiB 不再卡带图的整串：3 MB 的图照常上云', async () => {
+    const posts = mockSequence([accepted]);
+    await send([imageMessage('user', 1024, '老图', 'O'), imageMessage('assistant', 1024, '又一张', 'P'), imageMessage('user', 1024, '新图', 'Q')]);
+    const chat = await chatOf(posts[0].state);
+    expect(chat.messages.every((m: any) => Array.isArray(m.content))).toBe(true);
+    expect(posts[0].state.chatBlobKeys).toHaveLength(3);
+  });
+
+  it('拼装后总量超上限 → 从最老的开始拍平，最新用户消息的图不动', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const posts = mockSequence([accepted]);
+    // 四张合起来超过拼装后总量
+    const kb = Math.floor((CHAT_ASSEMBLED_BUDGET_BYTES / 1024) * 0.3);
+    expect(4 * kb * 1024).toBeGreaterThan(CHAT_ASSEMBLED_BUDGET_BYTES);
+    await send([
+      imageMessage('user', kb, '很早那张', 'R'),
+      imageMessage('assistant', kb, '角色那张', 'S'),
+      imageMessage('user', kb, '再一张', 'T'),
+      imageMessage('assistant', kb, '又一张', 'Y'),
+      imageMessage('user', 1024, '刚发的', 'U'),
+    ]);
+    const chat = await chatOf(posts[0].state);
+    expect(chat.messages[0].content).toBe('很早那张');
+    expect(chat.messages[4].content[1].image_url.url).toMatch(/^amsgblob:/);
+    expect(utf8Bytes(JSON.stringify(chat.messages))).toBeLessThan(2 * MB);
+    warn.mockRestore();
+  });
+
+  it('8 MB 的原图照常上云：切成几段、逐段补传，拼回与原图逐字节一致', async () => {
+    const url = `data:image/jpeg;base64,${randomBytes(8_000_000).toString('base64')}`;
+    const messages = [{ role: 'user', content: [{ type: 'text', text: '原图' }, { type: 'image_url', image_url: { url } }] }];
+    const keys = await keysOf(messages);
+    expect(keys.length).toBe(Math.ceil(url.length / CHAT_BLOB_PART_BYTES));
+    const posts = mockSequence([missing(keys), accepted]);
+    await expect(send(messages)).resolves.toMatchObject({ uuid: 'uuid-blob' });
+    const chat = await chatOf(posts[1].state);
+    expect(chat.messages[0].content[1].image_url.url).toBe(`amsgblob:${keys.join(',')}`);
+    expect(uploads.map((e) => e.key)).toEqual(keys);
+    for (const entry of uploads) expect(utf8Bytes(entry.value)).toBeLessThanOrEqual(CHAT_BLOB_PART_BYTES);
+    expect(uploads.map((e) => e.value).join('')).toBe(url);
+  });
+
+  it('换成令牌之后 chat 段仍超 2 MiB（纯文字太多）→ 报上下文过大', async () => {
+    mockSequence([accepted]);
+    const err = await send([
+      { role: 'system', content: 'A'.repeat(3 * MB) },
+      imageMessage('user', BLOB_KB, '小图', 'Y'),
+    ]).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toContain('上下文过大');
+    expect(err.message).toContain('上限 2.0 MB');
+  });
 });
 
 describe('只有 202 才算发出去', () => {
@@ -457,7 +758,7 @@ describe('只有 202 才算发出去', () => {
     expect(getInstantChatPending(CHAR.id)?.uuid).toBe('uuid-ok');
   });
 
-  it('200 但没有 uuid → 算没发出去（别把「可能发了」当成发了）', async () => {
+  it('200 但没有 uuid → 算发送失败（别把「可能发了」当成发了）', async () => {
     const result = await send(200, { success: true });
     expect(result.ok).toBe(false);
     expect(getInstantChatPending(CHAR.id)).toBeNull();
@@ -470,11 +771,11 @@ describe('只有 202 才算发出去', () => {
     expect(getInstantChatPending(CHAR.id)).toBeNull();
   });
 
-  it('上游那一步挂了 → 原因带出来，仍然算没发出去', async () => {
+  it('上游那一步挂了 → 原因带出来，仍然算发送失败', async () => {
     const result = await send(500, {
       success: false,
       error: {
-        code: 'INSTANT_CHAT_STATE_FAILED', message: '云端状态没传上去，这条没发出去',
+        code: 'INSTANT_CHAT_STATE_FAILED', message: '云端状态上传失败，消息未发送',
         step: 'client-state', upstream: { error: { message: 'D1 timeout' } },
       },
     });
@@ -491,7 +792,7 @@ describe('只有 202 才算发出去', () => {
     const result = await send(400, {
       success: false,
       error: {
-        code: 'INSTANT_CHAT_TASK_FAILED', message: '任务没建起来，这条没发出去',
+        code: 'INSTANT_CHAT_TASK_FAILED', message: '任务创建失败，消息未发送',
         step: 'schedule-message',
         upstream: {
           success: false,
@@ -1189,7 +1490,7 @@ describe('推送丢了的补收（服务端账本）', () => {
 
     await drainOutbox();
 
-    expect(storeState.saved[0].receivedAt, '第一次落到这台设备的时刻不该被抹掉').toBe(swReceivedAt);
+    expect(storeState.saved[0].receivedAt, '第一次落到此设备的时刻不该被抹掉').toBe(swReceivedAt);
   });
 
   it('本地压根没有过的那条，到达时刻才记成现在', async () => {

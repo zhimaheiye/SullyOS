@@ -6,32 +6,37 @@
  * os_api_config），而角色、聊天记录（IndexedDB）完好。部分移动端浏览器/系统清理工具
  * 会只清 WebView 的 localStorage 而留下 IndexedDB，重新导入云备份后一切恢复也与此吻合。
  *
- * 方案：把「备份体系里也会带走的那批小体积配置键」定期快照进 IndexedDB assets 表；
- * 启动时若发现某键在 localStorage 里缺失而镜像里有，就回填。真值仍是 localStorage，
- * 镜像只在"丢了"的时候兜底——localStorage 里已有的值永远优先，不会被镜像覆盖。
+ * 小开关仍从原生 localStorage 定期快照到 assets。主题、专辑等已迁入本机文档库，
+ * 只在库内没有记录（含删除标记）时用旧镜像补缺。新快照不重复写文档和可重建缓存。
  *
- * 注意 removeItem 语义：个别键（如 study_api_config）以"删除 = 恢复默认"为语义，
+ * 注意 removeItem 语义：仍在原生存储的小开关可能以"删除 = 恢复默认"为语义，
  * 所以镜像必须靠频繁快照（启动后 / 页面隐藏 / pagehide / 定时）及时把删除同步进去，
  * 避免启动回填把用户已删除的配置复活。实际的复活窗口 ≈ "删完立刻杀进程且没触发过
  * 一次 pagehide"，可以接受。
  */
 
 import { DB } from './db';
-import { subscribeSpaceStorageChanges } from './userSpaces';
+import { SESSION_SPACE_ID, subscribeSpaceStorageChanges } from './userSpaces';
+import { hasLocalDocument, localDocumentsReady, flushLocalDocuments } from './localDocuments';
+import { isLocalDocumentKey, isDisposableLocalKey } from './localDocumentKeys';
+import { initializeMarketStore, usesMarketDatabase } from './vrWorld/marketStore';
 import { HOME3D_LOCAL_KEYS } from './home3DBackup';
 import { healAllMemoryPalaceHighWaterMarks } from './memoryPalace/highWaterMark';
 
 /**
  * 参与镜像的键。收录标准：用户手动配置或长期积累、丢了没法凭空再生、体积是小段
  * JSON/字符串（严禁 data URI 等大体积——那些本来就该走 assets/blob 存储）。
- * 这份名单与「设置 → 导出备份」带走的 localStorage 键保持同一批（见 OSContext
- * exportFullData / importFullData），新增备份键时记得两边同步。
+ * 备份不靠这份名单：所有本地设置默认进备份（utils/userSpaceBackup.ts 的 privateLocalExcluded 登记例外）。
  */
 export const MIRRORED_KEYS: readonly string[] = [
     ...HOME3D_LOCAL_KEYS,
     'sullyos_feedback_invitation_v1',     // 邀请资格/已显示状态；避免局部清理后重复提醒
     'os_theme',                          // 外观主题（丢了 = 回初始主题）
     'os_api_config',                     // 全局 API（丢了 = 一切生成静默失效）
+
+    'os_available_models',               // 已拉取的模型列表
+    'sullyos_endpoint_models_v1',        // 按端点分桶的模型列表缓存
+
     'os_api_presets',
     'os_available_models',
     'world_custom_styles',
@@ -132,8 +137,7 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sully_navigation_ball_enabled_v1',
     'sully_navigation_ball_slots_v1',
     'sully_navigation_ball_position_v1',
-    // SAR 活动室存档与偏好（钓鱼/恐龙箱庭/NPC好感剧情/收藏册/芯片抽卡/模块商店/推演）
-    'vr_fishing_market_v1',
+    // SAR 的偏好、推演和旧版商店等。钓鱼、交易、箱庭和个人线已由 IndexedDB 保管。
     'vr_sar_club_v1',
     'vr_sar_gacha_v1',
     'vr_sar_module_shop_v1',
@@ -209,6 +213,11 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sullyos_update_user_spaces_v1_seen',
     'sullyos_update_20261115_amsg2_seen',
     'sullyos_update_20261115_support_seen',
+    'sullyos_update_20261201_receipts_seen',
+    'sullyos_update_20261216_desktop_pet_seen',
+    'sullyos_update_20261221_christmas_seen',
+    'sullyos_update_20261224_christmas_moment_seen',
+    'sullyos_update_20261227_winter_seen',
     'sullyos_update_20261119_help_stickers_seen',
     'sullyos_update_2026_10_home3d_beta_seen',
     'sullyos_update_2026_09_small_updates_seen',
@@ -230,6 +239,23 @@ let pendingDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 type MirrorPayload = { savedAt: number; data: Record<string, string> };
 
 /**
+ * 镜像里有、这个用户的设置里没有的键，也就是被浏览器清掉、等着补回来的设置。启动回填和导出共用这一条规则。
+ * 文档库里有记录的不算缺，删除也是一条记录；可重新获取的缓存不补。
+ */
+export function missingButMirrored(values: unknown, spaceId: string, storage: Pick<Storage, 'getItem'>): Record<string, string> {
+    const missing: Record<string, string> = {};
+    if (!values || typeof values !== 'object') return missing;
+    for (const key of MIRRORED_KEYS) {
+        const value = (values as Record<string, unknown>)[key];
+        if (typeof value !== 'string') continue;
+        if (hasLocalDocument(spaceId, key) || localDocumentsReady() && isDisposableLocalKey(key)) continue;
+        try { if (storage.getItem(key) === null) missing[key] = value; }
+        catch { /* 存储读不了就当它还在，不拿旧值去补 */ }
+    }
+    return missing;
+}
+
+/**
  * 启动回填：镜像里有、localStorage 里没有的键写回 localStorage。
  * 返回被回填的键名（空数组 = localStorage 完好或没有镜像）。
  * 必须在任何读 localStorage 的初始化逻辑（OSContext.loadSettings 等）之前 await。
@@ -243,21 +269,18 @@ export async function healLocalStorageMirror(): Promise<string[]> {
         mirrorReadFailed = true;
         return [];
     }
-    const data = payload?.data;
-    if (!data || typeof data !== 'object') return [];
-
     const restored: string[] = [];
-    for (const key of MIRRORED_KEYS) {
-        const v = data[key];
-        if (typeof v !== 'string') continue;
+    for (const [key, value] of Object.entries(missingButMirrored(payload?.data, SESSION_SPACE_ID, localStorage))) {
         try {
-            if (localStorage.getItem(key) === null) {
-                localStorage.setItem(key, v);
-                restored.push(key);
-            }
+            localStorage.setItem(key, value);
+            restored.push(key);
         } catch {
             // quota 满 / 私有模式写不进：兜底失败就算了，不能让启动流程挂掉
         }
+    }
+    if (restored.length && localDocumentsReady()) {
+        try { await flushLocalDocuments(); }
+        catch { mirrorReadFailed = true; return []; }
     }
     if (restored.length > 0 && typeof window !== 'undefined') {
         try {
@@ -269,12 +292,19 @@ export async function healLocalStorageMirror(): Promise<string[]> {
 
 /** 把当前 localStorage 里的镜像键快照进 IndexedDB。全部缺失时不写（避免拿空快照覆盖有效镜像）。 */
 export async function snapshotLocalStorageMirror(): Promise<void> {
+    // 旧市场可能只剩镜像。迁移失败时绝不能用不含它的新快照盖掉最后一份。
+    if (usesMarketDatabase(localStorage)) {
+        try { await initializeMarketStore(); }
+        catch (error) { console.warn('[lsMirror] 活动室存档没有载入，本次不更新镜像', error); return; }
+    }
     if (mirrorReadFailed) {
         await healLocalStorageMirror();
         if (mirrorReadFailed) return;
     }
     const data: Record<string, string> = {};
     for (const key of MIRRORED_KEYS) {
+        // 已在新库持久化的条目不再保留第二份，也不把旧缓存随镜像带入备份。
+        if (localDocumentsReady() && (isLocalDocumentKey(key) || isDisposableLocalKey(key))) continue;
         try {
             const v = localStorage.getItem(key);
             if (v !== null) data[key] = v;
@@ -286,13 +316,36 @@ export async function snapshotLocalStorageMirror(): Promise<void> {
     } catch { /* 镜像写失败不影响主流程 */ }
 }
 
+/**
+ * 从一个用户空间的镜像里去掉指定的键。恢复备份时用：恢复清掉、改写过的设置如果还留在旧镜像里，
+ * 下次打开这个用户，启动回填会把恢复前的值当成被浏览器清掉的设置补回来。
+ * 读和写在同一个事务里，不会盖掉页面同时拍的新快照。
+ */
+export function forgetMirroredKeys(db: IDBDatabase, forget: (key: string) => boolean): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('assets', 'readwrite');
+        const store = tx.objectStore('assets');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? new Error('本机设置镜像没有更新'));
+        const request = store.get(MIRROR_ASSET_ID);
+        request.onsuccess = () => {
+            const values = request.result?.data?.data;
+            if (!values || typeof values !== 'object') return;
+            const stale = Object.keys(values).filter(forget);
+            for (const key of stale) delete values[key];
+            if (stale.length) store.put(request.result);
+        };
+    });
+}
+
 let listenersAttached = false;
 
 function scheduleDebouncedSnapshot(): void {
     if (pendingDebounceTimer !== null) clearTimeout(pendingDebounceTimer);
     pendingDebounceTimer = setTimeout(() => {
         pendingDebounceTimer = null;
-        void snapshotLocalStorageMirror();
+        // 定时触发、没有调用方接着：失败记下原因，不让它变成未处理的拒绝
+        snapshotLocalStorageMirror().catch(error => console.warn('[lsMirror] 定时镜像没有写入', error));
     }, WRITE_DEBOUNCE_MS);
 }
 
@@ -301,6 +354,8 @@ function scheduleDebouncedSnapshot(): void {
  * 返回回填的键名，调用方可据此提示用户"本地设置曾丢失，已自动恢复"。
  */
 export async function initLocalStorageMirror(): Promise<string[]> {
+    // 先取出旧镜像中的活动室存档，不再把这份大数据回填到 localStorage。
+    await initializeMarketStore().catch(error => console.warn('[SAR] 活动室存档暂未载入，保留旧档', error));
     const [restored, restoredHwms] = await Promise.all([
         healLocalStorageMirror(),
         healAllMemoryPalaceHighWaterMarks(),
@@ -309,7 +364,9 @@ export async function initLocalStorageMirror(): Promise<string[]> {
 
     if (!listenersAttached && typeof window !== 'undefined' && typeof document !== 'undefined') {
         listenersAttached = true;
-        subscribeSpaceStorageChanges(key => { if (key === '*' || MIRRORED_KEYS_SET.has(key)) scheduleDebouncedSnapshot(); });
+        subscribeSpaceStorageChanges(key => {
+            if (key === '*' || MIRRORED_KEYS_SET.has(key) && !isLocalDocumentKey(key)) scheduleDebouncedSnapshot();
+        });
         const snap = () => {
             if (pendingDebounceTimer !== null) {
                 clearTimeout(pendingDebounceTimer);

@@ -26,7 +26,7 @@
 .sully-support .star{display:inline-block;background:var(--blue);width:21px;height:21px;clip-path:polygon(50% 0,65% 32%,100% 38%,75% 64%,80% 100%,50% 83%,18% 100%,24% 64%,0 38%,35% 32%)}
 .sully-support .small-star{width:16px;height:16px;transform:rotate(14deg)}
 .sully-support .entry-star{position:absolute;width:20px;height:20px;right:127px;bottom:13px;transform:rotate(-10deg)}
-.sully-support .settings-thanks{display:flex;align-items:center;gap:7px;margin:37px -6px 0;white-space:nowrap;font-size:10px;letter-spacing:.3px;color:#8b8582}
+.sully-support .settings-thanks{display:flex;align-items:center;gap:7px;margin:37px -6px 0;white-space:nowrap;font-size:12px;letter-spacing:.3px;color:#6f6966}
 .sully-support .settings-thanks>span{height:1px;flex:1;background:#c9beb5}
 
 .sully-support .support-content{padding:0 21px}
@@ -54,7 +54,7 @@
 .sully-support .ticket-main{padding:9px 20px 11px}
 .sully-support .qr-crop{position:relative;overflow:hidden;width:236px;max-width:100%;aspect-ratio:1;margin:auto;background:#fff}
 .sully-support .qr-crop img{position:absolute;max-width:none;height:auto;display:block}
-.sully-support .code-caption{font-size:10px;color:#827c79;text-align:center;line-height:1.6;letter-spacing:.2px;margin:0}
+.sully-support .code-caption{font-size:12px;color:#6d6563;text-align:center;line-height:1.6;letter-spacing:.2px;margin:0}
 .sully-support .code-caption strong{font-size:11px;font-weight:500;color:#6d6563}
 .sully-support .ticket-footer{height:50px;border-top:2px dotted #cfcdd2;margin:0 10px;display:flex;align-items:center;position:relative;padding-left:9px}
 .sully-support .ticket-footer:before,.sully-support .ticket-footer:after{content:"";width:15px;height:15px;background:var(--cream);border-radius:50%;position:absolute;top:-9px}
@@ -79,12 +79,12 @@
 .sully-support .team-signature{display:flex;align-items:center;gap:8px;justify-content:flex-end;font-family:KaiTi,STKaiti,serif;font-size:15px;color:#7f7065}
 .sully-support .team-signature .icon{width:13px;height:13px;stroke-width:1.2;transform:rotate(12deg);color:#aa9386}
 .sully-support .gentle-footer{text-align:center;padding-top:14px}
-.sully-support .gentle-footer>p:first-child{font-size:10px;color:#917e6f;margin:0 0 9px;letter-spacing:.3px}
-.sully-support .pet-button{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:6px 14px;border:1px solid #dcd5d6;background:transparent;border-radius:30px;font-size:10px;color:#857b7d;transition:background .2s,transform .2s}
+.sully-support .gentle-footer>p:first-child{font-size:12px;color:#746862;margin:0 0 9px;letter-spacing:.3px}
+.sully-support .pet-button{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:6px 14px;border:1px solid #dcd5d6;background:transparent;border-radius:30px;font-size:12px;color:#6f6567;transition:background .2s,transform .2s}
 .sully-support .pet-button:hover{background:#f0e8ef}
 .sully-support .pet-button:active{transform:scale(.97)}
 .sully-support .pet-button .icon{width:14px;height:14px;stroke-width:1.3}
-.sully-support .pet-response{min-height:16px;font-size:10px;color:#90788a;margin:6px 0 0}
+.sully-support .pet-response{min-height:16px;font-size:12px;color:#75606f;margin:6px 0 0}
 
 .sully-support .team-note h3{font-size:13px;letter-spacing:.2px;color:#71645d;margin:0 0 8px;font-weight:650}
 .sully-support .team-note p+p{margin-top:7px}
@@ -106,7 +106,7 @@ to{opacity:1;transform:rotate(7deg) translateY(0)}
 .sully-support .support-hero{height:226px}
 }
 
-@containersully-support (max-width:360px){.sully-support .support-content{padding-left:15px;padding-right:15px}
+@container sully-support (max-width:360px){.sully-support .support-content{padding-left:15px;padding-right:15px}
 .sully-support .hero-art{width:145px;right:0}
 .sully-support .blue-disc{width:145px;height:145px}
 .sully-support .charm{width:125px;right:5px;top:20px}
@@ -121,7 +121,7 @@ to{opacity:1;transform:rotate(7deg) translateY(0)}
 
 .sully-support .support-hero h2{font-size:26px}
 .sully-support .hero-quote{max-width:185px;font-size:12px;white-space:nowrap}
-.sully-support .funding-note{margin:0 0 20px;padding:18px 0 0;border-top:1px dashed #d4c9c3;font-size:12px;color:#6f6560;line-height:1.9}
+.sully-support .funding-note{margin:0 0 20px;padding:18px 0 0;border-top:1px dashed #d4c9c3;font-size:.8125rem;color:#6f6560;line-height:1.9}
 .sully-support .funding-note h3{font-size:17px;margin-top:8px;color:#50443f;letter-spacing:.2px}
 .sully-support .funding-note p+p{margin-top:10px}
 .sully-support .funding-note .team-signature{font-size:15px;margin-top:5px}
@@ -130,50 +130,46 @@ to{opacity:1;transform:rotate(7deg) translateY(0)}
 .sully-support .snack-menu summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:16px 15px;min-height:70px}
 .sully-support .snack-menu summary::-webkit-details-marker{display:none}
 .sully-support .snack-menu summary strong{font-size:14px;font-weight:700;display:block}
-.sully-support .snack-menu summary small{display:block;font-size:10px;color:#92816e;letter-spacing:.3px;margin-top:5px}
+.sully-support .snack-menu summary small{display:block;font-size:12px;color:#75685f;letter-spacing:.3px;margin-top:5px}
 .sully-support .menu-toggle{font-size:20px;font-weight:300;transition:transform .2s;color:#827d78}
 .sully-support .snack-menu[open] .menu-toggle{transform:rotate(45deg)}
 .sully-support .menu-items{list-style:none;padding:0 14px;margin:0}
 .sully-support .menu-items li{display:grid;grid-template-columns:26px 1fr auto;gap:9px;align-items:center;padding:13px 0;border-top:1px dashed #d9d2c7}
 .sully-support .menu-emoji{font-size:19px;filter:saturate(.6)}
 .sully-support .menu-items strong{font-size:12px;font-weight:650;color:#574b44}
-.sully-support .menu-items p{font-size:10px;line-height:1.7;margin:4px 0 0;color:#897c70}
+.sully-support .menu-items p{font-size:.75rem;line-height:1.7;margin:4px 0 0;color:#75685f}
 .sully-support .menu-price{font-family:Georgia,serif;font-size:19px;font-variant-numeric:tabular-nums;color:#6d7985;white-space:nowrap;align-self:start;padding-top:2px}
 .sully-support .menu-price small{font-size:10px;margin-right:3px}
-.sully-support .menu-footnote{font-size:10px;line-height:1.8;color:#8d8073;margin:2px 15px 16px;padding-top:10px;border-top:1px solid #dfd9ce}
+.sully-support .menu-footnote{font-size:.75rem;line-height:1.8;color:#75685f;margin:2px 15px 16px;padding-top:10px;border-top:1px solid #dfd9ce}
 .sully-support .signature-note{display:flex;gap:9px;margin:0 1px 24px;line-height:1.9;color:#8a7a70}
 .sully-support .signature-pin{font-size:24px;line-height:1.2;flex:none;color:#a6bac9}
 .sully-support .signature-note h3{font-size:12px;font-weight:600;line-height:1.6;color:#746251;margin:0 0 6px}
-.sully-support .signature-note p{font-size:11px;margin:0}
+.sully-support .signature-note p{font-size:.8125rem;margin:0}
 .sully-support .signature-note strong{font-weight:600;color:#6c5d51}
-.sully-support .signature-note .mystery-name{font-size:10px;margin-top:6px;color:#a09082}
+.sully-support .signature-note .mystery-name{font-size:.75rem;margin-top:6px;color:#75685f}
 .sully-support .qr-crop{width:254px}
-.sully-support .save-help{font-size:10px;letter-spacing:-.2px}
+.sully-support .save-help{font-size:.75rem;color:#746862}
 
-@containersully-support (max-width:360px){.sully-support .menu-price{font-size:17px}
+@container sully-support (max-width:360px){.sully-support .menu-price{font-size:17px}
 .sully-support .menu-items{padding:0 10px}
 .sully-support .menu-items li{gap:7px;grid-template-columns:23px 1fr auto}
-.sully-support .menu-items p{font-size:9px}
-.sully-support .funding-note{font-size:11px}
-.sully-support .signature-note p{font-size:10px}
 .sully-support .support-hero h2{font-size:23px}
-.sully-support .hero-quote{font-size:9px}
 }
 
 
 .sully-support.support-entry-wrap{width:100%;max-width:390px;margin:32px auto 0}
 .sully-support.support-page{position:absolute;inset:0;z-index:30;background:var(--cream);overflow:hidden}
 .sully-support .support-page-body,.sully-support .original-page{height:100%;min-height:0;display:flex;flex-direction:column}
-.sully-support .support-header{flex:none;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:calc(var(--safe-top,0px) + 6px) 12px 6px;background:var(--cream)}
+.sully-support .support-header{flex:none;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:calc(var(--chrome-top,var(--safe-top,0px)) + 6px) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px));background:var(--cream)}
 .sully-support .support-header h1{font-size:16px;letter-spacing:.4px;font-weight:650;text-align:center;margin:0}
-.sully-support .support-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--safe-bottom,0px) + 28px)}
+.sully-support .support-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:calc(var(--safe-bottom,0px) + 28px)}
 .sully-support .support-content{max-width:390px;margin:0 auto}
 .sully-support .qr-crop img{width:100%;left:0;top:0}
 .sully-support .save-button{width:100%;border:0;color:white}
-.sully-support .original-link{border:0;background:none;min-height:44px;text-decoration:underline;padding:8px 0}
+.sully-support .original-link{border:0;background:none;min-height:44px;text-decoration:underline;padding:8px 0;font-size:.75rem;color:#746862}
 .sully-support .pet-button{min-height:44px}
 .sully-support .original-page{position:absolute;inset:0;background:var(--cream)}
-.sully-support .original-content{padding:18px 20px calc(var(--safe-bottom,0px) + 28px);text-align:center}
+.sully-support .original-content{padding:18px max(20px,env(safe-area-inset-right,0px)) calc(var(--safe-bottom,0px) + 28px) max(20px,env(safe-area-inset-left,0px));text-align:center}
 .sully-support .original-content>img{display:block;width:100%;max-width:500px;height:auto;margin:0 auto;-webkit-touch-callout:default;user-select:auto}
 .sully-support .original-content>p{font-size:12px;line-height:1.8;color:#817977}
 .sully-support .original-content>.save-button{max-width:350px;margin:20px auto 0}

@@ -27,6 +27,15 @@ it('保留相隔十四分钟的头像和时间边界，同批短消息仍合组'
     expect(startsNewMessageGroup(null, first)).toBe(true);
 });
 
+it('群聊按发言人切组：不传 compareSender 时不看 charId，传了才把不同成员拆开', () => {
+    const a = { role: 'assistant' as const, timestamp: 1_000_000, charId: 'a' };
+    const b = { ...a, charId: 'b', timestamp: a.timestamp + 30_000 };
+    expect(startsNewMessageGroup(a, b)).toBe(false);
+    expect(startsNewMessageGroup(a, b, { compareSender: false })).toBe(false);
+    expect(startsNewMessageGroup(a, b, { compareSender: true })).toBe(true);
+    expect(startsNewMessageGroup(a, { ...a, timestamp: b.timestamp }, { compareSender: true })).toBe(false);
+});
+
 describe('chatMessageGrouping & timestamp position', () => {
     it('starts a date label at local midnight even for messages a minute apart', () => {
         const midnight = new Date(2026, 10, 19).getTime();
@@ -164,6 +173,24 @@ describe('chatMessageGrouping & timestamp position', () => {
         // Send progress stays in the below-bubble slot without duplicating timestamp text there
         expect(html).toContain('sully-chat-timestamp-slot');
         expect((html.match(/14:32/g) || [])).toHaveLength(1);
+    });
+
+    it.each([
+        ['below', true],
+        ['below_avatar', true],
+        ['top_center', false],
+    ] as const)('私聊每天第一条对话默认带日期分隔（%s）', (timestampPosition, expected) => {
+        const msg: Message = { id: 2, charId: 'char-1', role: 'assistant', type: 'text', content: '早', timestamp: new Date(2026, 10, 17, 8, 0).getTime() };
+        const html = renderToStaticMarkup(React.createElement(MessageItem, {
+            msg, isFirstInGroup: true, isLastInGroup: true, activeTheme: PRESET_THEMES.default,
+            charAvatar: '', charName: '角色', userAvatar: '', onLongPress: noop, onReply: noop,
+            selectionMode: false, isSelected: false, onToggleSelect: noop,
+            showTimestamp: 'always', timestampPosition, startsTimeSegment: true, startsDay: true,
+            timestampNow: new Date(2026, 10, 17, 9, 0),
+        }));
+        // 白框仍可通过 --sully-chat-day-divider-display 隐藏它
+        expect(html.includes('var(--sully-chat-day-divider-display, grid)')).toBe(expected);
+        if (expected) expect(html).toContain('今日 · 11月17日');
     });
 
     it('accepts timestamp hooks in scoped whitebox CSS validation', () => {

@@ -1,5 +1,5 @@
 /* Bulletin-board paper surfaces; waterside keeps its own palette. */
-.fishing-board-shell { --board-ink:#303d36;--board-muted:#70796f;--board-line:#dfe3d8;--board-accent:#426450; background:#f5f5ed;color:var(--board-ink);color-scheme:light;font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif; }
+.fishing-board-shell { --board-ink:#303d36;--board-muted:#676f66;--board-line:#dfe3d8;--board-accent:#426450; background:#f5f5ed;color:var(--board-ink);color-scheme:light;font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif; }
 .fish-page-underlay[hidden] { display:none; }
 .board-header { display:flex;align-items:center;gap:10px;flex-shrink:0;padding:calc(var(--chrome-top, 0px) + 12px) 18px 18px; }
 .board-header h1 { flex:1;min-width:0;margin:0;font:500 22px/1.4 'Noto Serif SC',serif;letter-spacing:.08em;outline:none; }
@@ -66,3 +66,5 @@
 .board-refresh-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.board-refresh-row .board-dateline{margin:0}.board-refresh-row button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:66px;min-height:44px;border:1px solid var(--board-line);border-radius:6px;color:var(--board-accent);font-size:12px}.board-refresh-row button:disabled{opacity:.5}.board-refresh-notice{margin:0 0 16px;color:var(--board-muted);font-size:12px;line-height:1.8}
 
 .board-refresh-row{flex-wrap:wrap}.board-refresh-row .board-dateline{flex:1 1 120px}.board-refresh-actions{display:flex;gap:8px;margin-left:auto}.board-refresh-actions button{padding:0 10px}
+/* 横屏键盘弹出时收起页头，把高度让给输入框。 */
+html[data-sully-short] body.ios-keyboard-open .board-page>.board-header{display:none}

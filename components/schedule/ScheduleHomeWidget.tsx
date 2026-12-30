@@ -100,7 +100,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
             {/* Top row: NOW badge + time */}
             <div className="sully-schedule-header absolute top-0 left-0 right-0 flex items-center justify-between pl-3 pr-11 pt-3 z-10">
                 <span
-                    className="text-[9px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
+                    className="text-[8.5px] font-bold tracking-[0.22em] uppercase px-1.5 py-0.5 rounded-full"
                     style={{
                         background: currentSlot ? accentSoft : 'rgba(255,255,255,0.14)',
                         color: currentSlot ? accentHsl : contentColor,
@@ -155,7 +155,11 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
     );
 };
 
+/** 还没有今天的日程时，卡片下方说一句怎么才会有（开了「日程与情绪」的角色进私聊时自动生成） */
+const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进入私聊即可生成';
+
 interface ScheduleHomeWidgetProps {
+    board?: boolean;
     schedule: DailySchedule | null;
     character: CharacterProfile | null;
     contentColor?: string;
@@ -166,6 +170,7 @@ interface ScheduleHomeWidgetProps {
 
 export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     schedule,
+    board=false,
     character,
     contentColor: inheritedContentColor = '#ffffff',
     onOpen,
@@ -177,9 +182,8 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     const avatarUrl = useBlobRefUrl(character?.avatar);
     const currentIdx = schedule ? getCurrentScheduleSlotIndex(schedule.slots, character) : -1;
     const currentSlot = currentIdx >= 0 ? schedule!.slots[currentIdx] : null;
-    const nextSlot = schedule && currentIdx < schedule.slots.length - 1
-        ? schedule.slots[currentIdx + 1]
-        : null;
+    // 卡片上列出接下来的两项；currentIdx 为 -1 表示还没到第一项，从第一项开始列
+    const upcoming = schedule ? schedule.slots.slice(currentIdx + 1, currentIdx + 3) : [];
 
     const palette = resolveScheduleDesktopPalette(
         theme.scheduleCardAppearance,
@@ -189,16 +193,17 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     const reducedBlur = useReducedBlur();
     const effectivePaper = paper && palette.isOriginal;
     const effectiveAcnh = acnh && palette.isOriginal;
-    const contentColor = palette.text;
-    const accentHsl = effectivePaper ? '#788369' : palette.accent;
-    const accentSoft = effectivePaper ? 'rgba(120,131,105,0.14)' : palette.accentSoft;
+    const originalBoard = board && palette.isOriginal;
+    const contentColor = originalBoard ? 'var(--board-ink)' : palette.text;
+    const accentHsl = originalBoard ? 'var(--board-accent)' : effectivePaper ? '#788369' : palette.accent;
+    const accentSoft = originalBoard ? 'var(--board-tint)' : effectivePaper ? 'rgba(120,131,105,0.14)' : palette.accentSoft;
     const scheduleVars = {
         '--schedule-bg': effectiveAcnh
             ? 'rgb(247,243,223)'
             : effectivePaper
                 ? 'rgba(224,221,215,0.40)'
                 : palette.background,
-        '--schedule-text': effectiveAcnh ? '#725d42' : palette.text,
+        '--schedule-text': effectiveAcnh ? '#725d42' : contentColor,
         '--schedule-accent': effectiveAcnh ? '#5a9e1e' : accentHsl,
         '--schedule-accent-soft': effectiveAcnh ? '#dff0c8' : accentSoft,
         '--schedule-base': effectiveAcnh ? '#f7f3df' : effectivePaper ? '#e0ddd7' : palette.base,
@@ -223,13 +228,13 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 }}
                 role="button"
                 tabIndex={0}
-                className="sully-schedule-root sully-schedule-widget w-full shrink-0 text-left rounded-3xl overflow-hidden active:scale-[0.98] transition-transform relative"
+                className="sully-schedule-root sully-schedule-widget w-full h-full text-left rounded-3xl overflow-hidden active:scale-[0.98] transition-transform relative"
                 style={{ ...scheduleVars, background: 'rgb(247,243,223)', border: '2px solid #e8e2d6', boxShadow: '0 6px 18px rgba(61,52,40,0.12)', color: '#725d42' }}>
                 <ScheduleCustomCssStyle />
                 <div className="absolute right-3 top-3 z-20" style={{ '--schedule-text': '#725d42', '--schedule-line': 'rgba(91,72,51,.16)' } as React.CSSProperties}>
                     <ScheduleAppearanceButton compact />
                 </div>
-                <div className="flex flex-col p-4 gap-3">
+                <div className="flex flex-col justify-center h-full p-4 gap-3">
                     <div className="sully-schedule-header flex items-center gap-2 pr-8">
                         <span className="text-[12px] font-extrabold" style={{ color: '#725d42' }}>🍃 今日日程</span>
                         <div className="h-[2px] flex-1 rounded-full" style={{ background: '#e8e2d6' }} />
@@ -257,13 +262,14 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                     {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
                                 </span>
                             </div>
-                            {nextSlot && (
-                                <div className="sully-schedule-description text-[10.5px] mt-0.5 truncate" style={{ color: '#a89878' }}>
-                                    → {nextSlot.startTime} {nextSlot.emoji ? `${nextSlot.emoji} ` : ''}{nextSlot.activity}
+                            {upcoming.map((slot, i) => (
+                                <div key={i} className="sully-schedule-description text-[10.5px] mt-0.5 truncate" style={{ color: '#a89878' }}>
+                                    → {slot.startTime} {slot.emoji ? `${slot.emoji} ` : ''}{slot.activity}
                                 </div>
-                            )}
+                            ))}
                         </div>
                     </div>
+                    {!schedule && <div className="sully-schedule-description text-[10.5px] font-bold truncate" style={{ color: '#a89878' }}>{NO_SCHEDULE_HINT}</div>}
                     {timelineSlots.length > 0 && (
                         <div className="sully-schedule-timeline flex items-end gap-1.5 pt-0.5">
                             {timelineSlots.slice(0, 10).map((slot, i) => {
@@ -294,8 +300,11 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
             }}
             role="button"
             tabIndex={0}
-            className="sully-schedule-root sully-schedule-widget w-full shrink-0 group text-left rounded-3xl overflow-hidden transition-transform duration-200 active:scale-[0.98] relative"
-            style={effectivePaper ? {
+            className="sully-schedule-root sully-schedule-widget w-full h-full group text-left rounded-3xl overflow-hidden transition-transform duration-200 active:scale-[0.98] relative"
+            style={originalBoard ? {
+                ...scheduleVars, background:'var(--board-control)', border:'1px solid var(--board-line)',
+                boxShadow:'var(--board-shadow)', color:contentColor,
+            } : effectivePaper ? {
                 ...scheduleVars,
                 background: 'rgba(224,221,215,0.40)',
                 border: '1px solid rgba(91,72,51,0.07)',
@@ -326,7 +335,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 <ScheduleAppearanceButton compact />
             </div>
             {/* Blurred avatar glow（动森与无实时模糊模式下省略） */}
-            {!effectivePaper && !reducedBlur && palette.isOriginal && avatarUrl && (
+            {!originalBoard && !effectivePaper && !reducedBlur && palette.isOriginal && avatarUrl && (
                 <div
                     className="absolute inset-0 opacity-25 pointer-events-none"
                     style={{
@@ -341,25 +350,20 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
             {/* Accent corner glow */}
             <div
                 className={`absolute -top-12 -right-12 w-32 h-32 rounded-full pointer-events-none ${effectivePaper ? 'opacity-10' : 'opacity-40'}`}
-                style={{ background: `radial-gradient(circle, ${accentHsl}, transparent 70%)` }}
-            />
-            {/* Accent vertical stripe */}
-            <div
-                className="absolute left-0 top-0 bottom-0 w-[3px]"
-                style={{ background: effectivePaper ? 'linear-gradient(to bottom, #788369, rgba(120,131,105,0.12))' : `linear-gradient(to bottom, ${accentHsl}, transparent)` }}
+                style={{ background: originalBoard ? 'none' : `radial-gradient(circle, ${accentHsl}, transparent 70%)` }}
             />
 
-            <div className="relative flex flex-col p-4 gap-3">
+            <div className="relative flex flex-col justify-center h-full p-4 gap-3">
                 {/* Header row: label + character name + time */}
                 <div className="sully-schedule-header flex items-center gap-2 pr-8 text-[9px] tracking-[0.22em] uppercase opacity-60">
-                    <span className="font-bold">Daily Schedule</span>
+                    <span className="font-bold">{originalBoard?'今日日程':'Daily Schedule'}</span>
                     <div className="h-px flex-1" style={{ background: contentColor, opacity: 0.25 }}></div>
                     <span className="sully-schedule-time font-mono tracking-wider opacity-80">{timeLabel}</span>
                 </div>
 
                 {/* Main row: avatar | activity */}
                 <div className="flex items-center gap-4">
-                    <div
+                    {!originalBoard && <div
                         className={`w-[72px] h-[72px] shrink-0 rounded-2xl overflow-hidden relative ${effectivePaper ? 'bg-[#ded2c1]' : 'bg-slate-800/60'}`}
                         style={{
                             border: effectivePaper ? '1px solid rgba(91,72,51,0.14)' : `1.5px solid ${palette.line}`,
@@ -379,7 +383,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 {character?.name?.[0] || '·'}
                             </div>
                         )}
-                    </div>
+                    </div>}
 
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1">
@@ -408,18 +412,15 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
                             </span>
                         </div>
-                        {(currentSlot?.description || nextSlot) && (
-                            <div className="sully-schedule-description text-[10.5px] opacity-55 truncate mt-0.5 leading-snug">
-                                {currentSlot?.description ? (
-                                    currentSlot.description
-                                ) : nextSlot ? (
-                                    <>
-                                        <span className="opacity-70 mr-1">→ {nextSlot.startTime}</span>
-                                        {nextSlot.emoji ? `${nextSlot.emoji} ` : ''}{nextSlot.activity}
-                                    </>
-                                ) : null}
+                        {/* 接下来两项优先；后面没有安排了才显示当前这项的说明 */}
+                        {upcoming.length > 0 ? upcoming.map((slot, i) => (
+                            <div key={i} className="sully-schedule-description text-[10.5px] opacity-55 truncate mt-0.5 leading-snug">
+                                <span className="opacity-70 mr-1">→ {slot.startTime}</span>
+                                {slot.emoji ? `${slot.emoji} ` : ''}{slot.activity}
                             </div>
-                        )}
+                        )) : currentSlot?.description ? (
+                            <div className="sully-schedule-description text-[10.5px] opacity-55 truncate mt-0.5 leading-snug">{currentSlot.description}</div>
+                        ) : null}
                     </div>
 
                     {/* Open indicator */}
@@ -433,6 +434,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                     </div>
                 </div>
 
+                {!schedule && <div className="sully-schedule-description text-[11px] opacity-55 truncate">{NO_SCHEDULE_HINT}</div>}
                 {/* Timeline footer */}
                 {timelineSlots.length > 0 && (
                     <div className="sully-schedule-timeline flex items-center gap-1.5 pt-1">
@@ -448,7 +450,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                         className="w-full h-[3px] rounded-full transition-all"
                                         style={{
                                             background: isCurrent ? accentHsl : isPast ? (effectivePaper ? 'rgba(91,72,51,0.22)' : 'color-mix(in srgb, var(--schedule-text) 32%, transparent)') : (effectivePaper ? 'rgba(91,72,51,0.10)' : 'color-mix(in srgb, var(--schedule-text) 14%, transparent)'),
-                                            boxShadow: isCurrent && !effectivePaper ? `0 0 8px ${accentHsl}` : 'none',
+                                            boxShadow: isCurrent && !effectivePaper && !originalBoard ? `0 0 8px ${accentHsl}` : 'none',
                                         }}
                                     ></div>
                                     <span
@@ -520,7 +522,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
 
     return (
         <div
-            className="fixed inset-0 z-[200] flex flex-col animate-fade-in"
+            className="sully-side-inset fixed inset-0 z-[200] flex flex-col animate-fade-in"
             style={{
                 background: reducedBlur ? 'rgba(6, 8, 16, 0.92)' : 'rgba(6, 8, 16, 0.72)',
                 backdropFilter: reducedBlur ? undefined : 'blur(22px) saturate(1.2)',
@@ -542,7 +544,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                 </div>
                 <button
                     onClick={onClose}
-                    className="w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
+                    className="relative before:absolute before:-inset-1 before:content-[''] w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
                     style={{
                         background: 'rgba(255,255,255,0.12)',
                         border: '1px solid rgba(255,255,255,0.18)',
@@ -591,7 +593,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                                         )}
                                     </div>
                                     <span
-                                        className={`text-[10px] truncate max-w-full font-semibold tracking-wide ${isActive ? 'opacity-100' : 'opacity-45'}`}
+                                        className={`text-[10px] truncate max-w-full font-semibold tracking-wide ${isActive ? 'opacity-100' : 'opacity-70'}`}
                                     >
                                         {c.name}
                                     </span>
@@ -614,8 +616,8 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                     compact={true}
                     onPlayTheater={onPlayTheater}
                 />
-                <div className="text-xs text-center opacity-40 mt-4 tracking-widest">
-                    TAP OUTSIDE TO CLOSE · 点空白处关闭
+                <div className="text-xs text-center opacity-70 mt-4 tracking-widest">
+                    TAP OUTSIDE TO CLOSE · 点击空白处关闭
                 </div>
             </div>
         </div>

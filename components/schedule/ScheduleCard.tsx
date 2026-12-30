@@ -5,7 +5,7 @@ import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/s
 import { useTickingNow } from '../../hooks/useTickingNow';
 import { resolveCharTimeZone, tzShortLabel } from '../../utils/timezone';
 import { useOS } from '../../context/OSContext';
-import { resolveScheduleCardPalette } from '../../utils/scheduleAppearance';
+import { resolveScheduleCardPalette, type ScheduleCardPalette } from '../../utils/scheduleAppearance';
 import ScheduleAppearanceButton, { ScheduleCustomCssStyle } from './ScheduleAppearanceButton';
 import TokenImg from '../os/TokenImg';
 import ScheduleTheaterButton from './ScheduleTheaterButton';
@@ -14,7 +14,10 @@ import { schedulePlaceUrl } from '../../utils/scheduleRealPlaces';
 import LifeScheduleLink from '../../apps/personalSpace/LifeScheduleLink';
 
 import { putImageBlob } from '../../utils/blobRef';
+import { imageFailure } from '../../hooks/useImagePicker';
+import { processImageToBlob } from '../../utils/file';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { tapArea } from '../chat/tapArea';
 
 interface ScheduleCardProps {
     schedule: DailySchedule | null;
@@ -27,7 +30,21 @@ interface ScheduleCardProps {
     onCoverImageChange?: (imageRef: string) => void | Promise<void>;
     onPlayTheater?: (index: number) => void; // 点某个「已过去/正在进行」时段的播放按钮 → 小剧场
     isGenerating?: boolean;
+    /** 嵌在浅色面板里（小小窝「生活碎片」抽屉）：深色配色换成同色相的浅色，头像以圆形完整显示。别处不传，保持原样。 */
+    lightSurface?: boolean;
 }
+
+// 嵌入浅色面板时用的浅色配色：沿用系统主题色相，只把底换浅、字换深
+const lightSurfacePalette = (hue: number): ScheduleCardPalette => ({
+    preset: 'original',
+    background: `linear-gradient(145deg, hsl(${hue}, 45%, 98%), hsl(${hue}, 35%, 94%))`,
+    base: `hsl(${hue}, 35%, 94%)`,
+    text: '#334155',
+    accent: `hsl(${hue}, 55%, 45%)`,
+    accentSoft: `hsla(${hue}, 60%, 55%, 0.14)`,
+    line: 'rgba(51,65,85,0.12)',
+    isOriginal: true,
+});
 
 const formatDate = (now: Date): string => {
     const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -50,6 +67,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     onCoverImageChange,
     onPlayTheater,
     isGenerating = false,
+    lightSurface = false,
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -59,6 +77,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     const [editEmoji, setEditEmoji] = useState('');
     const [editLocation, setEditLocation] = useState('');
     const [editHomePosition, setEditHomePosition] = useState('');
+
     const coverInputRef = useRef<HTMLInputElement>(null);
     const [coverUploadError, setCoverUploadError] = useState('');
 
@@ -102,7 +121,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         setEditTime(slot.startTime);
         setEditActivity(slot.activity);
         setEditDesc(slot.description || '');
-        setEditHomePosition(slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.kind === 'home' ? slot.homePosition.roomId : '');
+        setEditHomePosition(null);
         setEditEmoji(slot.emoji || '');
         setEditLocation(slot.location || '');
     };
@@ -125,6 +144,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                     && editActivity === prior.activity && editDesc === (prior.description || '')
                     && editHomePosition === (prior.homePosition?.kind === 'away' ? '__away' : '')
                     ? { realPlace: prior.realPlace } : {}),
+
             });
         }
         setEditingIdx(null);
@@ -137,27 +157,33 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         setCoverUploadError('');
         try {
             // Store original pixels once; each day's schedule keeps a durable token.
-            await onCoverImageChange(await putImageBlob(file));
-        } catch { setCoverUploadError('头图保存失败，请重试'); }
+            await onCoverImageChange(await putImageBlob(await processImageToBlob(file, { skipCompression: true })));
+        } catch (error) {
+            setCoverUploadError(imageFailure('日程头图', error, file));
+        }
     };
 
-    const palette = resolveScheduleCardPalette(
+    const chosenPalette = resolveScheduleCardPalette(
         theme.scheduleCardAppearance,
         theme.hue || 260,
         inheritedContentColor,
     );
-    const contentColor = palette.text;
-    const accentHsl = palette.accent;
-    const accentBg = palette.accentSoft;
-    const cardBg = palette.base;
-    const isDarkScheduleSurface = (() => {
-        if (palette.preset === 'cream' || palette.preset === 'sakura' || palette.preset === 'mint') return false;
-        if (palette.preset === 'original' || palette.preset === 'twilight' || palette.preset === 'midnight') return true;
-        const m = /^#([0-9a-f]{6})$/i.exec(palette.text.trim());
+    const isDarkChosenPalette = (() => {
+        if (chosenPalette.preset === 'cream' || chosenPalette.preset === 'sakura' || chosenPalette.preset === 'mint') return false;
+        if (chosenPalette.preset === 'original' || chosenPalette.preset === 'twilight' || chosenPalette.preset === 'midnight') return true;
+        const m = /^#([0-9a-f]{6})$/i.exec(chosenPalette.text.trim());
         if (!m) return true;
         const v = Number.parseInt(m[1], 16);
         return (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) > 140;
     })();
+    // 用户本来就选了浅色配色时照用；深色配色嵌进浅色面板太突兀，换成浅色版
+    const useLightSurface = lightSurface && isDarkChosenPalette;
+    const palette = useLightSurface ? lightSurfacePalette(theme.hue || 260) : chosenPalette;
+    const isDarkScheduleSurface = !useLightSurface && isDarkChosenPalette;
+    const contentColor = palette.text;
+    const accentHsl = palette.accent;
+    const accentBg = palette.accentSoft;
+    const cardBg = palette.base;
     const scheduleVars = {
         '--schedule-bg': palette.background,
         '--schedule-text': palette.text,
@@ -167,6 +193,9 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         '--schedule-line': palette.line,
     } as React.CSSProperties;
 
+    // 只有时光契约的固定约定、或时段删光了的，也算还没有今天的日程
+    const generated = !!schedule?.generatedAt && schedule.slots.length > 0;
+
     return (
         <div
             className="sully-schedule-root sully-schedule-card relative rounded-3xl overflow-hidden shadow-2xl"
@@ -175,6 +204,8 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                 background: palette.background,
                 color: contentColor,
                 border: `1px solid ${palette.line}`,
+                // 圆角照样裁切，但不算滚动容器，长按菜单才能吸附到外层滚动区；不支持的旧系统沿用 overflow-hidden
+                overflow: 'clip',
             }}
         >
 
@@ -193,7 +224,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {formatClock(wallClock)}
                         </span>
                         <span className="text-[10px] font-bold opacity-40">
-                            {charTzName ? `${charName}那边` : '现在'}
+                            {charTzName ? `${charName}当地` : '现在'}
                         </span>
                     </div>
                 </div>
@@ -205,14 +236,15 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         >
                             {formatDate(wallClock)}
                         </span>
-                        {!previewNow&&<ScheduleAppearanceButton compact />}
+                        {/* 浅色嵌入时卡片不跟随所选配色，在这里换配色看不到效果；入口留在聊天和桌面的日程卡上 */}
+                        {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton compact />}
                     </div>
                     {charTzName && (
                         <span className="text-[9px] font-bold opacity-40 tracking-wide">
                             {charTzName}
                         </span>
                     )}
-                    {!compact && onReroll && (
+                    {!compact && onReroll && generated && (
                         <button
                             onClick={async () => {
                                 if (schedule?.slots?.length) {
@@ -230,7 +262,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 disabled:opacity-30"
                             style={{ background: accentBg, borderColor: palette.line }}
                         >
-                            {isGenerating ? '生成中...' : '↻ 重新生成'}
+                            {tapArea('-ml-[17px] -mr-[69px] w-[86px] min-w-[86px]', 'h-[37px] -mt-[15px] -mb-[22px]')}{isGenerating ? '生成中...' : '↻ 重新生成'}
                         </button>
                     )}
                 </div>
@@ -241,7 +273,12 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
             <div className="flex flex-col">
                 {/* Character Image Banner */}
                 <div className="sully-schedule-cover relative w-full h-32 overflow-hidden flex-shrink-0">
-                    {(coverImage || charAvatar) ? (
+                    {lightSurface && !coverImage && charAvatar ? (
+                        // 没设看板图、拿头像顶上时，横幅会把头像裁得只剩一角；嵌入时改成完整的圆形头像
+                        <div className="absolute inset-0 z-[15] flex items-center justify-center">
+                            <TokenImg value={charAvatar} alt="" className="w-20 h-20 rounded-full object-cover border-2 shadow-sm" style={{ borderColor: palette.line }} />
+                        </div>
+                    ) : (coverImage || charAvatar) ? (
                         <TokenImg
                             value={coverImage || charAvatar}
                             alt=""
@@ -263,13 +300,13 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                     </div>
 
                     {/* Cover image upload (non-compact) */}
-                    {!compact && onCoverImageChange && (
+                    {!compact && !!schedule?.generatedAt && onCoverImageChange && (
                         <button
                             onClick={() => coverInputRef.current?.click()}
                             className="absolute top-2 right-2 z-20 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center text-white/60 hover:text-white/90 transition-colors text-[10px]"
                             title="更换看板图"
                         >
-                            ✎
+                            ✎{tapArea('-ml-6 -mr-4 w-10 min-w-10')}
                         </button>
                     )}
                     <input ref={coverInputRef} type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
@@ -287,7 +324,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             const isCurrent = idx === currentIdx;
                             const isPast = currentIdx >= 0 && idx < currentIdx;
                             const isFuture = !isPast && !isCurrent; // 还没到的时段：按钮灰着，点了给提示
-                            const isEditing = editingIdx === idx;
+                            const isEditing = editingIdx === idx && !slot.contractSourceId;
 
                             if (isEditing && !compact) {
                                 return (
@@ -330,16 +367,18 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             className="w-full bg-white/10 rounded-lg px-2 py-1 text-xs border border-white/10 focus:outline-none mt-2"
                                         />
                                         {!!character?.home3D?.rooms.length && <select aria-label="日程所在房间" value={editHomePosition} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{character.home3D.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
+
                                         <div className="flex gap-2 mt-2">
-                                            <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">保存</button>
-                                            <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">取消</button>
+                                            <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}保存</button>
+                                            <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}取消</button>
                                         </div>
                                     </div>
                                 );
                             }
 
-                            const editable = !compact && !!onEdit;
+                            const editable = !compact && !!onEdit && !slot.contractSourceId;
                             const opensTheater = compact && !!onPlayTheater;
+
                             const pressHandlers = editable ? {
                                 onPointerDown: (e: React.PointerEvent) => {
                                     // 只对主指针（鼠标左键 / 触屏首指）起反应，忽略右键
@@ -416,6 +455,9 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             {slot.emoji && <span className="text-sm flex-shrink-0">{slot.emoji}</span>}
                                             <span className="sully-schedule-activity text-sm font-bold">{slot.activity}</span>
                                         </div>
+                                        {slot.contractSourceId && <p className="text-[11px] opacity-70 mt-1">固定约定 · 在时光契约中编辑</p>}
+                                        {slot.homePosition && <p className="text-[11px] opacity-60 mt-1">{homePositionLabel(slot, character)}</p>}
+
                                         {(slot.homePosition || slot.location) && <p className="text-[11px] opacity-60 mt-1 break-words">{slot.homePosition ? homePositionLabel(slot, character) : slot.location}</p>}
                                         {!previewNow && character && (slot.personalSpace || slot.location || slot.homePosition?.kind === 'home') && <LifeScheduleLink slot={slot} charId={character.id} />}
                                         {slot.realPlace && schedulePlaceUrl(slot.realPlace) && <a
@@ -424,6 +466,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             className="inline-flex mt-1 rounded-full bg-white/10 px-2 py-1 text-[10px] leading-none"
                                             onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}
                                         >⌖ {slot.realPlace.source === 'geoapify' ? 'Geoapify · © OpenStreetMap' : '高德地点'}</a>}
+
                                         {slot.description && (
                                             <p className="sully-schedule-description text-[11px] opacity-50 mt-0.5 leading-tight">{slot.description}</p>
                                         )}
@@ -431,7 +474,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 
                                     {/* 小剧场播放按钮：全程都在，已过去/正在进行的可点（▶ 生成 / ↻ 重看）；
                                         还没到的时段灰着，点了冒个「还没到这个时间哦」的小提示。 */}
-                                    {onPlayTheater && (
+                                    {!compact && !slot.contractSourceId && onPlayTheater && (
                                         <div className="relative flex-shrink-0 mt-0.5">
                                             <button
                                                 type="button"
@@ -462,18 +505,24 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                                 </div>
                                             )}
                                         </div>
+
                                     )}
                                 </div>
                             );
                         })
                     ) : (
-                        <div className="py-12 text-center">
-                            <p className="text-xs opacity-30">暂无日程</p>
-                            {onReroll && (
-                                <button onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
-                                    生成今日日程
-                                </button>
-                            )}
+                        <p className="pt-10 pb-3 text-center text-xs opacity-60">暂无日程</p>
+                    )}
+                    {!compact && onReroll && !isGenerating && !generated && (
+                        <div className="py-3 text-center">
+                            <button
+                                type="button"
+                                onClick={onReroll}
+                                className="min-h-[44px] px-5 rounded-full border text-[13px] font-bold transition-transform active:scale-95"
+                                style={{ background: accentBg, borderColor: palette.line }}
+                            >
+                                生成今日日程
+                            </button>
                         </div>
                     )}
 
@@ -488,24 +537,24 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 
             </div>
 
-            {/* 长按菜单：修改 / 删除 */}
+            {/* 长按菜单：修改 / 删除。日程卡可能比弹窗高，菜单吸附在看得见的那一段里 */}
             {actionIdx !== null && schedule && schedule.slots[actionIdx] && (
                 <div
-                    className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+                    data-chat-dialog="schedule-item" className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm sully-chat-dialog-backdrop"
                     onClick={() => setActionIdx(null)}
                 >
                     <div
-                        className="w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+                        data-chat-dialog="schedule-item" className="sticky top-2 bottom-8 w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl rounded-b-2xl sm:rounded-2xl shadow-2xl overflow-hidden sully-chat-dialog"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="px-4 py-3 border-b border-slate-100">
-                            <p className="text-xs text-slate-400">日程项</p>
-                            <p className="text-sm font-bold text-slate-700 truncate">
+                        <div className="px-4 py-3 border-b border-slate-100 sully-chat-dialog-header">
+                            <p className="text-xs text-slate-500 sully-chat-dialog-label">日程项</p>
+                            <p className="text-sm font-bold text-slate-700 truncate sully-chat-dialog-title">
                                 {schedule.slots[actionIdx].startTime} · {schedule.slots[actionIdx].activity}
                             </p>
                         </div>
                         <button
-                            className="w-full py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+                            data-chat-dialog-item="edit" className="w-full py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors sully-chat-dialog-item"
                             onClick={() => {
                                 const i = actionIdx;
                                 setActionIdx(null);
@@ -515,17 +564,17 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             修改
                         </button>
                         <button
-                            className="w-full py-3 text-sm font-bold text-red-500 border-t border-slate-100 hover:bg-red-50 transition-colors"
+                            data-chat-dialog-item="delete" className="w-full py-3 text-sm font-bold text-red-500 border-t border-slate-100 hover:bg-red-50 transition-colors sully-chat-dialog-item"
                             onClick={async () => {
                                 const i = actionIdx;
                                 setActionIdx(null);
                                 if (i !== null && onDelete) {
                                     const targetSlot = schedule.slots[i];
                                     const confirmed = await requestConfirm({
-                                        title: '删除这条日程？',
+                                        title: '删除此日程？',
                                         message: targetSlot
                                             ? `确定删除「${targetSlot.startTime} · ${targetSlot.activity}」吗？`
-                                            : '确定删除这条日程安排吗？',
+                                            : '确定删除此日程安排吗？',
                                         confirmText: '删除',
                                         variant: 'danger',
                                     });
@@ -536,7 +585,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             删除
                         </button>
                         <button
-                            className="w-full py-3 text-sm text-slate-400 border-t border-slate-100 hover:bg-slate-50 transition-colors"
+                            className="w-full py-3 text-sm text-slate-500 border-t border-slate-100 hover:bg-slate-50 transition-colors sully-chat-dialog-secondary"
                             onClick={() => setActionIdx(null)}
                         >
                             取消

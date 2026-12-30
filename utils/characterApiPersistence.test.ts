@@ -4,22 +4,15 @@ import JSZip from 'jszip';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DB, openDB } from './db';
-import { writeV2Backup, assembleV2Backup, createV2ArrayFieldWriter } from './backupFormat';
 import { stripBackupImages } from './backupExport';
 import { normalizeCharacterDefaults, normalizeCharacterImpression } from './impression';
 import { migrateCharacterContextRange } from './chatContextRange';
 import { normalizeApiPreset } from './apiConfigNormalize';
 import { useChatAI } from '../hooks/useChatAI';
 import { safeFetchJson } from './safeApi';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
-// useChatAI 走二改的模块级播放快照（loadMusicPlaybackSnapshot / loadMusicCfgStandalone）
-// 而不是 useMusic()，所以 mock 要把这条出口一起补上；快照为空 = 按「没在听歌」兜底。
-vi.mock('../context/MusicContext', () => ({
-    useMusic: () => ({}),
-    loadMusicHooks: () => null,
-    loadMusicPlaybackSnapshot: () => null,
-    loadMusicCfgStandalone: () => ({ workerUrl: '', cookie: '', quality: 'standard' }),
-}));
+vi.mock('../context/MusicContext', () => ({ loadMusicPlaybackSnapshot: () => null, loadMusicHooks: () => null }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { start: vi.fn(), stop: vi.fn() } }));
 vi.mock('./safeApi', async importOriginal => ({ ...await importOriginal<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,16 +40,9 @@ it.each(['full', 'text_only'] as const)('%s ZIP restores role credentials and pr
     await DB.saveCharacter(character);
     const zip = new JSZip();
     const data: any = { apiConfig: globalApi, apiPresets: [preset] };
-    const prewrittenStores: any = {};
-    if (mode === 'text_only') {
-        // Same cursor + streaming writer path used by exportSystem(text_only).
-        const writer = createV2ArrayFieldWriter(zip, 'characters');
-        await DB.streamRawStoreData('characters', item => { writer.appendSync([stripBackupImages(item)]); });
-        prewrittenStores.characters = await writer.finish();
-    } else {
-        data.characters = await DB.getRawStoreData('characters');
-    }
-    await writeV2Backup(zip, data, { prewrittenStores });
+    const characters = await DB.getRawStoreData('characters');
+    data.characters = mode === 'text_only' ? characters.map(item => stripBackupImages(item)) : characters;
+    await writeV2Backup(zip, data, { mode });
     const loaded = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
     const restored: any = await assembleV2Backup(loaded, JSON.parse(await loaded.file('manifest.json')!.async('string')));
     expect(restored.apiPresets.map(normalizeApiPreset)).toEqual([preset]);
@@ -74,7 +60,7 @@ it.each(['full', 'text_only'] as const)('%s ZIP restores role credentials and pr
 
     let current!: ReturnType<typeof useChatAI>;
     function Probe({ value }: { value: any }) {
-        current = useChatAI({ char: value, apiConfig: globalApi, userProfile: { name: '用户' } as any,
+        current = useChatAI({ worldbookScene: 'chat.private', char: value, apiConfig: globalApi, userProfile: { name: '用户' } as any,
             groups: [], emojis: [], categories: [], realtimeConfig: {} as any,
             addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn() });
         return null;

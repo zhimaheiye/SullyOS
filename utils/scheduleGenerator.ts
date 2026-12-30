@@ -1,3 +1,9 @@
+import { throwIfAborted } from './abortSignal';
+import { getScheduleDateKey as _getScheduleDateKey } from './scheduleTime';
+import { buildHomeSchedulePrompt as _buildHomeSchedulePrompt, parseHomePosition as _parseHomePosition } from './homeSchedule';
+import type { LlmApiType } from './llmEndpoint';
+import type { CloudGenJobRecord } from './cloudGen/types';
+import { scheduleRevision } from './dailySchedule';
 
 import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, Message, Emoji } from '../types';
 import { ContextBuilder } from './context';
@@ -493,4 +499,53 @@ ${chatSummary}
         console.error('[Schedule/Evolve] Failed:', e);
         return null;
     }
+}
+
+export const SCHEDULE_LANDED_EVENT = 'daily-schedule-landed';
+export interface ScheduleLandedEventDetail { charId: string; schedule: DailySchedule }
+export interface ScheduleCloudContext {
+    fixed?: Pick<ScheduleSlot, 'startTime' | 'activity'>[];
+    date: string;
+    force: boolean;
+    base: string;
+    homePrompt?: string;
+}
+export const scheduleSubject = (date: string, char: Pick<CharacterProfile, 'scheduleStyle'>): string => `${date}#${char.scheduleStyle || 'lifestyle'}`;
+export class ScheduleChangedError extends Error {
+    constructor() { super('等待期间日程已被修改，本次结果未采用。请重新生成。'); }
+}
+export const markScheduleGenerationFailed = (_charId: string, _date: string, _at: number = Date.now()): void => {};
+export async function landDailyScheduleResponse(
+    data: unknown,
+    char: CharacterProfile,
+    opts: { date: string; homePrompt?: string; generatedAt: number; base: string; fixed?: Pick<ScheduleSlot, 'startTime' | 'activity'>[]; beforeSave: () => void },
+): Promise<DailySchedule | null> {
+    const content = extractContent(data as any);
+    const parsed = extractJson(content);
+    if (!parsed) return null;
+    const slots: ScheduleSlot[] = (parsed.slots || []).map((s: any) => {
+        const homePosition = _parseHomePosition(s.homePosition, char);
+        return {
+            startTime: s.startTime || '00:00',
+            activity: s.activity || '',
+            description: s.description,
+            emoji: s.emoji,
+            location: homePosition?.kind === 'home' ? char.home3D?.rooms.find(room => room.id === homePosition.roomId)?.name : typeof s.location === 'string' ? s.location : homePosition?.kind === 'away' ? '外出' : undefined,
+            homePosition,
+            innerThought: s.innerThought,
+        };
+    }).filter((s: ScheduleSlot) => s.activity);
+    if (!slots.length) return null;
+    const schedule: DailySchedule = {
+        id: `${char.id}_${opts.date}`,
+        charId: char.id,
+        date: opts.date,
+        slots,
+        flowNarrative: typeof parsed.flowNarrative === 'string' ? parsed.flowNarrative : '',
+        generatedAt: opts.generatedAt,
+    };
+    if (scheduleRevision(await getDailyScheduleForChar(char)) !== opts.base) throw new ScheduleChangedError();
+    opts.beforeSave();
+    await DB.saveDailySchedule(schedule);
+    return schedule;
 }

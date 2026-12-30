@@ -7,6 +7,11 @@ export interface PhoneGeneration {
     baseContacts?: PhoneContact[];
 }
 
+export interface PhoneStateStep {
+    charId: string;
+    change: (current: CharacterProfile['phoneState']) => NonNullable<CharacterProfile['phoneState']> | null;
+}
+
 /** Merge only this generation's delta, keeping edits and other generations made while awaiting the model. */
 export function mergePhoneGeneration(current: CharacterProfile['phoneState'], generation: PhoneGeneration): NonNullable<CharacterProfile['phoneState']> {
     let contacts = [...(current?.contacts || [])];
@@ -33,6 +38,7 @@ export function mergePhoneGeneration(current: CharacterProfile['phoneState'], ge
         }
         // A handwritten note is never replaced by generated text.
         if (latest.note) merged.note = latest.note;
+        if (latest.identityManual) merged.identity = latest.identity;
         contacts[index] = merged;
     }
     const ids = new Set((current?.records || []).map(record => record.id));

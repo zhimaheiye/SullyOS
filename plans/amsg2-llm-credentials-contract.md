@@ -179,8 +179,9 @@ purpose」的组合，会产出既无引用可解析、又无内联凭据的空�
 - 凭据行分用途：`char:<id>/chat`（定时类任务：定时主动消息、离开后消息、见面离开提醒；取角色默认对话 API，没设时用聊天主 API；真的发思考参数时模型名带 `-thinking` 后缀，即 `utils/dialogueLlmParams.ts` 的 `withThinkingModelSuffix`，原生 Anthropic 端点保留真实模型 ID；走内联凭据的老任务，`primaryModel` 按同一规则带后缀）、
   `char:<id>/instant`（即时对话，当轮请求终值，含思考模式的 `-thinking` 模型名）、
   `char:<id>/emotion`（情绪评估，`emotionConfig.api` 缺省时回落主 API）、
-  `char:<id>/memory`（门牌整理这类记忆宫殿后台活儿，用记忆宫殿副 API
-  `memoryPalaceConfig.lightLLM`；没配副 API 就不建这一行、这类活儿不上云，不回落主 API）。
+  `char:<id>/gen-<用途>`（云端生成，每个用途一行，提交时每次覆盖，用这个入口本机请求实际用的那套 API；
+  记忆整理的几种用记忆宫殿副 API `memoryPalaceConfig.lightLLM`，没设时用全局主对话 API）。
+  `char:<id>/memory` 只有旧格式的门牌任务引用，没有代码写入，留在清单里供删角色时一起清掉。
   chat / instant 仍分行，避免配置同步覆盖正在生成的即时回复。
   **2026-10-02：主动消息单独 API 已下线**，旧角色 / 旧备份的副 API 字段不再生效。
   页面内定时主动消息（1.0）同时移除独立 API 开关，使用实时的聊天主 API。
@@ -215,6 +216,10 @@ purpose」的组合，会产出既无引用可解析、又无内联凭据的空�
   「没有 MCP、原生 tools」处理。
 - 这些值和凭据一起刷新：用户亲手保存 API，角色的默认对话 API、思考开关、情绪开关或情绪 API 变了，
   以及启动补传凭据时，补刷函数把还会响的定时类任务行一并改掉，下一次到点就用新值。
+- 启动补传时，用凭据引用的任务行没变过就不重写。任务清单不带模型参数，所以每次写成功后在本机记下
+  云端回的 `updatedAt` 和写入内容（`utils/amsgTaskRefreshMarks.ts`）；云端对任务行的任何改动都会换掉
+  `updatedAt`，两样都对得上才跳过，没记过、对不上、Worker 不报更新时刻都照写。内联凭据的旧任务写入
+  内容含 API Key，不留底、每次照写。用户亲手保存时逐条照写，不看这份留底。
 - 情绪评估：角色开着情绪评估时，排程和补刷都给定时类任务挂上 `credRefs.emotion`（任务排下之后
   才打开评估的，补刷时补上），worker 到点按 `fire_pack.emotionEval` 评估。打包只在这台 Worker
   支持凭据存表时才带 `emotionEval`；到点取不到副 API 凭据时安静跳过，客户端不弹失败。

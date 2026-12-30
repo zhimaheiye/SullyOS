@@ -12,3 +12,17 @@ export function rememberBeautyAuthor(authorCode:string,password:string){localSto
 export function forgetBeautyAuthor(){localStorage.removeItem(KEY);}
 export function exportBeautyAuthorBackup(){return readRememberedBeautyAuthor()||undefined;}
 export function importBeautyAuthorBackup(value:unknown){if(value===undefined)return;const identity=checked(value);localStorage.setItem(KEY,JSON.stringify(identity));localStorage.removeItem('sully-beauty-author-session-v1');}
+
+export const BEAUTY_AUTHOR_KEY = 'sully-beauty-author-identity-v1';
+const _baIdentityOf = (value: unknown): { authorCode: string; password: string; service?: string } | null => {
+    let v = value as any;
+    if (typeof v === 'string') try { v = JSON.parse(v); } catch { return null; }
+    return typeof v?.authorCode === 'string' && typeof v.password === 'string' ? v : null;
+};
+export interface BeautyAuthorConflict { local: string; backup: string }
+export function beautyAuthorConflict(theirs: unknown, mine: unknown): BeautyAuthorConflict | null {
+    const local = _baIdentityOf(mine), backup = _baIdentityOf(theirs);
+    return local && backup && (local.authorCode !== backup.authorCode || local.password !== backup.password || local.service !== backup.service)
+        ? { local: local.authorCode, backup: backup.authorCode }
+        : null;
+}

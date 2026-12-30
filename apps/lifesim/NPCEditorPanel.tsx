@@ -44,14 +44,15 @@ const NPCEditorPanel: React.FC<{
 
     return (
         <div
-            className="absolute inset-0 z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.34)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
+            {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
             <div
-                className="retro-window w-full mx-2 mb-2"
+                className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)] short-kb:!block short-kb:!overflow-y-auto"
                 style={{
-                    maxHeight: '78vh',
+                    maxHeight: 'min(82vh, calc(100% - 3rem))', // 弹出键盘时外层会缩短，vh 不会
                     display: 'flex',
                     flexDirection: 'column',
                     boxShadow: '4px 4px 0 rgba(0,0,0,0.2), inset 0 0 0 1px rgba(255,255,255,0.5)',
@@ -59,7 +60,7 @@ const NPCEditorPanel: React.FC<{
             >
                 <div className="retro-titlebar">
                     <span>npc-editor.cfg</span>
-                    <button
+                    <button className="relative before:absolute before:-top-[3px] before:-bottom-[21px] before:-right-2 before:-left-4 before:content-['']"
                         onClick={onClose}
                         style={{
                             display: 'inline-flex',
@@ -82,7 +83,7 @@ const NPCEditorPanel: React.FC<{
                         <NPCAvatar name={name || npc.name} size={42} className="rounded-lg" />
                         <div>
                             <div style={{ fontSize: 12, fontWeight: 700, color: '#544f63' }}>{name || npc.name}</div>
-                            <div style={{ fontSize: 9, color: '#8d859d', marginTop: 2 }}>
+                            <div style={{ fontSize: 12, color: '#666170', marginTop: 2 }}>
                                 长按居民卡可改设定
                             </div>
                         </div>
@@ -95,7 +96,7 @@ const NPCEditorPanel: React.FC<{
                         style={{
                             width: '100%',
                             padding: '6px 8px',
-                            fontSize: 10,
+                            fontSize: 12,
                             background: 'white',
                             border: '2px solid rgba(0,0,0,0.15)',
                             borderRadius: 4,
@@ -114,7 +115,7 @@ const NPCEditorPanel: React.FC<{
                                 className="retro-btn"
                                 style={{
                                     padding: '3px 10px',
-                                    fontSize: 10,
+                                    fontSize: 12,
                                     ...(gender === option.value ? {
                                         background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                         color: 'white',
@@ -138,7 +139,7 @@ const NPCEditorPanel: React.FC<{
                                     className="retro-btn"
                                     style={{
                                         padding: '2px 8px',
-                                        fontSize: 9,
+                                        fontSize: 12,
                                         ...(active ? {
                                             background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                             color: 'white',
@@ -160,7 +161,7 @@ const NPCEditorPanel: React.FC<{
                         style={{
                             width: '100%',
                             padding: '6px 8px',
-                            fontSize: 10,
+                            fontSize: 12,
                             background: 'white',
                             border: '2px solid rgba(0,0,0,0.15)',
                             borderRadius: 4,
@@ -179,7 +180,7 @@ const NPCEditorPanel: React.FC<{
                         style={{
                             width: '100%',
                             padding: '6px 8px',
-                            fontSize: 10,
+                            fontSize: 12,
                             background: 'white',
                             border: '2px solid rgba(0,0,0,0.15)',
                             borderRadius: 4,
@@ -191,7 +192,7 @@ const NPCEditorPanel: React.FC<{
                     />
                 </div>
 
-                <div style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+                <div className="shrink-0" style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
                     <button
                         onClick={handleSave}
                         className="retro-btn retro-btn-primary w-full flex items-center justify-center gap-1"

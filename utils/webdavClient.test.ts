@@ -350,7 +350,7 @@ describe('downloadBackup 网页端', () => {
         void downloadBackup(config, file(4));
         await vi.waitFor(() => expect(traceNow(DOWNLOAD_TRACE.key)?.done).toBe(2));
         const report = consumeTaskTrace(DOWNLOAD_TRACE)!;
-        expect(report.title).toBe('上次云端备份下载没有完成');
+        expect(report.title).toBe('上次云端备份下载未完成');
         expect(report.detail).toContain('停在：整包下载\n进度：2 B / 4 B\n云端：WebDAV\n备份大小：4 B\n写到：内存');
     });
 
@@ -571,5 +571,16 @@ describe('cleanupOldBackups', () => {
 
         expect(deleted).toBe(2);
         expect(deletedNames(calls)).toEqual(['Sully_Backup_full_1763200000002.zip', 'Sully_Backup_full_1763200000001.zip']);
+    });
+
+    it('listBackups 对 404 返回空列表，但对 401 鉴权失败或 502 网关故障显式抛错而非伪装成暂无备份', async () => {
+        stubWorkerFetch([], () => ({ status: 404, body: 'Not Found' }));
+        await expect(listBackups(config)).resolves.toEqual([]);
+
+        stubWorkerFetch([], () => ({ status: 401, body: 'Unauthorized' }));
+        await expect(listBackups(config)).rejects.toThrow(/401|鉴权/);
+
+        stubWorkerFetch([], () => ({ status: 502, body: '<html><title>502 Bad Gateway</title></html>' }));
+        await expect(listBackups(config)).rejects.toThrow(/502/);
     });
 });

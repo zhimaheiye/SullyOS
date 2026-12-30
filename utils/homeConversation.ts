@@ -14,13 +14,15 @@ import {homeSegmentMessage} from './homeContextSegments';
 import {homeRecords} from './homeRecords';
 import {hasUnansweredUserTurn,withChatContinuation} from './chatContinuation';
 import type {Message} from '../types';
-import {extractContent,safeResponseJson} from './safeApi';
+import {extractContent,safeFetchJson} from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 import {parseHomeReply} from './homeReplyParser';
 import {homeSocialRelationPrompt} from './homeSocialRelations';
 import {consumeHomeVisitReply} from './homeVisitReply';
 import {prepareFriendFeedMainTask, consumeFriendFeedMainReply} from './friendFeedMain';
 import {releaseFriendFeedEmotionTask,acknowledgeFriendFeedNotices} from './friendFeedEmotion';
 import type {HomeReply} from './homeReplyParser';
+import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
 export {parseHomeReply} from './homeReplyParser';
 export type {HomeReply} from './homeReplyParser';
 export function buildHomeScenePrompt(user:UserProfile,scene:HomeScene){
@@ -37,7 +39,7 @@ export function buildHomeScenePrompt(user:UserProfile,scene:HomeScene){
  +'\n回复包含说话和实际行为。结合'+name+'的话与当前状态选择合适动作；对方明确要求且你答应执行的动作，必须填写对应 actionIds 编号序列；例如答应躺下，应选上床休息的编号，不能只在 text 里说躺下却返回空数组。不用文字描写代替执行，不向对方复述后台动作表。已有活动应继续时可不切换，普通说话自带轻量聊天手势。简短自然，不替'+name+'说话，用户动作只限完成所选互动的必要前置姿势，不编造已完成的动作。只有在场时可选本轮编号，客户端校验后执行；不可创造家具、传送或修改布局。本轮仅执行 actions 中的家园动作；主动消息排程只作背景，此入口不新建、取消或续期排程。无合适动作则只说话。可连续选择多个动作，按顺序执行；起身、坐下、躺下等自身姿势前置由执行器自动补齐，不必因为自己当前坐着就放弃动作。双人互动需要对方起身或坐下时，也由执行器自动完成前置姿势，再开始互动。返回 JSON：{"text":"说的话","actionIds":[1,2]}；actionIds 为本轮整数编号数组，最多8项，不行动时为[]。';
 }
 export async function buildHomeConversationPrompt(char:CharacterProfile,user:UserProfile,scene:HomeScene,history:Message[]=[],regenerating=false){
- const parts=await ChatPrompts.buildSystemPromptParts(char,user,[],[],[],history,undefined,regenerating?'':undefined,null,false,undefined,undefined,{appRules:''});
+ const parts=await ChatPrompts.buildSystemPromptParts(char,user,[],[],[],history,undefined,regenerating?'':undefined,null,false,undefined,undefined,{ scene: 'offline.home3d',appRules:''});
  return parts.stable+parts.volatileState+buildHomeScenePrompt(user,scene)+parts.recencyTail;
 }
 export type HomeConversationContext = Pick<BuildChatPayloadInput,'realtimeConfig'|'musicSnapshot'> & Partial<Pick<BuildChatPayloadInput,'groups'|'emojis'|'categories'>>;
@@ -50,7 +52,7 @@ async function buildHomeConversationRequest({char,user,api,scene,records,signal,
   try{return await awaitHomeStage(signal,work);}finally{timingLog.info(name+'：结束',{ms:Math.round(performance.now()-start),aborted:signal.aborted});}
  };
  const input=records.at(-1);
- if(!input)throw Error('没有可回复的家园记录');
+ if(!input)throw Error('暂无可回复的家园记录');
  await stage('接收已到消息',async()=>{
   const {prepareInboxBeforeChat}=await import('./activeMsgRuntime');
   await prepareInboxBeforeChat(char.id);
@@ -61,9 +63,9 @@ async function buildHomeConversationRequest({char,user,api,scene,records,signal,
  // Only a genuinely new, not-yet-persisted input may be overlaid. A retry cannot
  // give an archived/excluded record a fabricated new ID to evade shared bounds.
  if(!existing){
-  if(regenerating)throw Error('这条家园记录已不在当前上下文范围内，请发送一条新消息');
+  if(regenerating)throw Error('该家园记录已不在当前上下文范围内，请发送一条新消息');
   const stored=await stage('核对家园记录范围',()=>DB.getCharacter(char.id));
-  if(homeRecords(stored?.home3D).some(record=>record.id===input.id)||(liveSceneEvents?.length&&(await DB.getMessagesByCharId(char.id,true)).some(m=>m.metadata?.homeRecordIds?.includes(input.id))))throw Error('这条家园记录已不在当前上下文范围内，请发送一条新消息');
+  if(homeRecords(stored?.home3D).some(record=>record.id===input.id)||(liveSceneEvents?.length&&(await DB.getMessagesByCharId(char.id,true)).some(m=>m.metadata?.homeRecordIds?.includes(input.id))))throw Error('该家园记录已不在当前上下文范围内，请发送一条新消息');
  }
  const current=homeRecords(char.home3D);
  const inputAt=current.findIndex(record=>record.id===input.id);
@@ -105,6 +107,7 @@ async function buildHomeConversationRequest({char,user,api,scene,records,signal,
   ?'\n多人同场：'+JSON.stringify(scene.participants)+'\n你本轮只扮演 '+char.name+'，不能替其他角色或用户说话、行动。其他人的发言是共享现场事实，不是你的私聊。可以接前一位的话，不必重复回答用户；不猜别人的内心或私密经历。你的单向关系（不代表对方态度）：'+JSON.stringify(homeSocialRelationPrompt(char,scene.participants))+'。不想说话可以输出 {"silent":true,"text":"","actionIds":[]}。'
   :'';
  const payload=await stage('组装聊天上下文',()=>buildChatRequestPayload({
+  scene: 'offline.home3d',
   char:requestChar,userProfile:user,groups,emojis,categories,signal,
   historyMsgs:rows,contextLimit:Math.max(1,rows.length),contextHighWaterMark:range.hwm,
   recallEntryPoint:'home_3d',realtimeConfig:context?.realtimeConfig,musicSnapshot:context?.musicSnapshot,
@@ -131,7 +134,7 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  args={...args,scene:{...args.scene,actions:args.scene.actions.map(action=>({...action}))}};
  const {char,scene,signal}=args;
  const api=resolveDialogueApi(args.api,char);
- if(!api.baseUrl||!api.model)throw Error('先在系统设置中配置聊天 API');
+ if(!api.baseUrl||!api.model)throw Error('请先在系统设置中配置聊天 API');
  const started=performance.now();
  const payload=await buildHomeConversationRequest(args);
  const messages=[...payload.fullMessages];
@@ -146,15 +149,13 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  timingLog.info('上下文准备完成，启动主回复与情绪评估',{ms:Math.round(performance.now()-started)});
  if(signal.aborted)throw new DOMException('已取消','AbortError');
  args.onStage?.('等待角色回复');
- const request=fetch(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
+ const request=safeFetchJson(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${api.apiKey||'sk-none'}`},signal,
-  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:2500,stream:false}),
-  __sullyMeta:{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'},
- } as RequestInit);
+  body:JSON.stringify(withReasoningEffort({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}, api)),
+  __sullyFixedOutputLimit:true,__sullyShownInPlace:true,
+ },0,0,{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'});
  void evaluateHomeReplyEmotion(args,payload.fullMessages);
- const response=await awaitHomeStage(signal,()=>request);
- if(!response.ok)throw Error(`暂时没有收到回复（${response.status}），可以重试`);
- const raw=extractContent(await safeResponseJson(response));
+ const raw=extractContent(await awaitHomeStage(signal,()=>request));
  signal.throwIfAborted();
  const cleaned=await consumeHomeVisitReply(char.id,await consumeFriendFeedMainReply(char.id,raw,[],friendTask?.id));
  const result=parseHomeReply(cleaned,scene,selection=>timingLog.info('模型动作字段',selection));

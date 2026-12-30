@@ -41,6 +41,10 @@ export const defaultFriendFeedSettings = (): FriendFeedSettings => ({
     replyMode: 'immediate', npcEnabled: true, realContentEnabled: false, hideRealPosts: false, shareImagesEnabled: false,
     characterWeights: {}, contentWeights: {self: 60, related: 30, stranger: 10}, identities: {},
 });
+export function connectedWeiboProfile(settings: FriendFeedSettings, uid: string | undefined) {
+    const profile = settings.weiboProfile;
+    return profile && profile.uid === uid ? profile : undefined;
+}
 const weight = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : fallback;
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const tags = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string').map(s => s.trim().slice(0, 30)).filter(Boolean))].slice(0, 8) : [];
@@ -79,7 +83,7 @@ export function resolveFriendFeedSettings(value?: Partial<FriendFeedSettings> | 
         weiboProfile:value?.weiboProfile && /^\d{4,25}$/.test(value.weiboProfile.uid) && typeof value.weiboProfile.name==='string' && value.weiboProfile.name.trim()
             ? {uid:value.weiboProfile.uid,name:value.weiboProfile.name.trim().slice(0,150),
                 avatar:typeof value.weiboProfile.avatar==='string' && /^https:\/\/[a-z\d.-]+\.sinaimg\.cn\/[^\s]{1,1900}$/i.test(value.weiboProfile.avatar)?value.weiboProfile.avatar:undefined}:undefined,
-        coverImages:record(value?.coverImages)?Object.fromEntries(Object.entries(value.coverImages).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&/^blobref:[a-zA-Z0-9_-]+$/.test(entry[1]))):{},
+        coverImages:record(value?.coverImages)?Object.fromEntries(Object.entries(value.coverImages).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&(entry[1]===''||/^blobref:[a-zA-Z0-9_-]+$/.test(entry[1])))):{},
         interactionPrompt: typeof value?.interactionPrompt === 'string' ? value.interactionPrompt.slice(0, 3000) : defaults.interactionPrompt,
         npcPrompt: typeof value?.npcPrompt === 'string' ? value.npcPrompt.slice(0, 3000) : defaults.npcPrompt,
         theme: ['island', 'moments', 'insta', 'journal', 'weibo', 'twitter'].includes(value?.theme || '') ? value!.theme! : defaults.theme,

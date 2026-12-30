@@ -63,7 +63,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
             </span>
             <span
                 className="text-xs tracking-widest font-bold"
-                style={{ ...CUTE_STACK, color: excluded ? PAPER_TONES.inkSoft : accent }}
+                style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
             >
                 {excluded ? '已 排 除' : '入 册 ♡'}
             </span>
@@ -72,7 +72,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
 
     return (
         <div
-            className="absolute inset-0 z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
             onClick={onCancel}
         >
@@ -101,7 +101,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                 <div className="px-5 pt-2 pb-3 text-center">
                     <WashiTape color="rose" pattern="heart" rotate={-1.5}>生 成 今 日 ♡</WashiTape>
                     <div
-                        className="text-[11px] mt-3"
+                        className="text-xs mt-3"
                         style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                     >
                         默认全部入册 · 想跳过的勾掉就好
@@ -177,16 +177,16 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                                         className="flex-1 py-1.5 px-2 rounded-lg active:scale-95 transition"
                                         style={{
                                             background: active ? PAPER_TONES.accentLavender : '#fff',
-                                            color: active ? '#fff' : PAPER_TONES.ink,
+                                            color: PAPER_TONES.ink,
                                             border: `1.5px solid ${active ? PAPER_TONES.accentLavender : PAPER_TONES.spine}`,
                                         }}
                                     >
                                         <div className="text-[12px] font-bold" style={CUTE_STACK}>{opt.label}</div>
                                         <div
-                                            className="text-[9px] mt-0.5"
+                                            className="text-xs mt-0.5"
                                             style={{
                                                 ...CUTE_STACK,
-                                                color: active ? 'rgba(255,255,255,0.85)' : PAPER_TONES.inkFaint,
+                                                color: PAPER_TONES.inkSoft,
                                             }}
                                         >
                                             {opt.hint}
@@ -215,7 +215,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
 
                 {/* 底部操作 */}
                 <div
-                    className="sticky bottom-0 px-5 py-3 flex gap-2"
+                    className="sticky short-kb:static bottom-0 px-5 py-3 flex gap-2"
                     style={{
                         background: PAPER_TONES.paper,
                         borderTop: `1.5px solid ${PAPER_TONES.accentRose}`,
@@ -240,7 +240,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
                         style={{
                             ...CUTE_STACK,
                             background: `linear-gradient(135deg, ${PAPER_TONES.accentBlush} 0%, ${PAPER_TONES.accentRose} 100%)`,
-                            color: '#fff',
+                            color: PAPER_TONES.ink,
                             boxShadow: '0 2px 6px rgba(242,157,176,0.4)',
                         }}
                     >

@@ -142,7 +142,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
       const dataUri = await processImage(file, { maxWidth: 256, quality: 0.92 });
       setConfig(prev => ({ ...prev, customSprite: dataUri }));
     } catch (e: any) {
-      setUploadError(e?.message || '图片处理失败，请换一张试试');
+      setUploadError(e?.message || '图片处理失败，请更换图片后重试');
     }
   }, []);
 
@@ -189,11 +189,11 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
             <span className="text-xs text-emerald-400 font-medium">已导入自定义像素小人</span>
             <div className="flex gap-2">
               <button onClick={() => uploadRef.current?.click()}
-                className="text-[10px] text-slate-400 hover:text-slate-200 underline">
+                className="relative before:absolute before:-inset-y-2.5 before:-left-2 before:-right-1 before:content-[''] text-xs text-slate-400 hover:text-slate-200 underline">
                 重新上传
               </button>
               <button onClick={clearCustomSprite}
-                className="text-[10px] text-slate-400 hover:text-red-400 underline">
+                className="relative before:absolute before:-inset-y-3 before:-left-1 before:-right-2 before:content-[''] text-xs text-slate-400 hover:text-red-400 underline">
                 清除，恢复捏人
               </button>
             </div>
@@ -228,7 +228,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
                   className="absolute inset-0 opacity-0 cursor-pointer" />
               </label>
               <button onClick={clearCustomPixels}
-                className="px-2 py-1 rounded text-[10px] font-bold bg-slate-700 text-slate-300">
+                className="relative before:absolute before:-inset-x-1 before:-top-2 before:-bottom-1 before:content-[''] px-2 py-1 rounded text-xs font-bold bg-slate-700 text-slate-300">
                 清除手绘
               </button>
             </div>
@@ -242,7 +242,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
               }}>
               {previewUri
                 ? <img src={previewUri} alt="preview" className="w-full h-full object-contain" style={{ imageRendering: 'pixelated' }} draggable={false} />
-                : <span className="text-[11px] text-slate-500">加载中…</span>}
+                : <span className="text-[11px] text-slate-400">加载中…</span>}
               {generating && previewUri && (
                 <span className="absolute top-1 right-1 text-[9px] text-slate-500">…</span>
               )}
@@ -253,12 +253,12 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
         {!config.customSprite && (
           <div className="flex items-center gap-3">
             <button onClick={() => setDrawMode(!drawMode)}
-              className="text-[10px] text-slate-400 hover:text-slate-200 underline">
+              className="relative before:absolute before:-inset-x-1.5 before:-top-1 before:-bottom-4 before:content-[''] text-xs text-slate-400 hover:text-slate-200 underline">
               {drawMode ? '返回参数调整' : '打开画布手绘'}
             </button>
             {!drawMode && (
               <button onClick={() => uploadRef.current?.click()}
-                className="text-[10px] text-emerald-400 hover:text-emerald-300 underline">
+                className="relative before:absolute before:-inset-x-1.5 before:-top-1 before:-bottom-4 before:content-[''] text-xs text-emerald-400 hover:text-emerald-300 underline">
                 直接上传像素小人
               </button>
             )}
@@ -356,10 +356,10 @@ const ColorPicker: React.FC<{
 }> = ({ colors, selected, onSelect }) => {
   const inPalette = colors.some(c => c.toLowerCase() === selected.toLowerCase());
   return (
-    <div className="flex gap-1.5 flex-wrap items-center">
+    <div className="flex gap-3 flex-wrap items-center">
       {colors.map(c => (
         <button key={c} onClick={() => onSelect(c)}
-          className={`w-6 h-6 rounded-lg border-2 transition-all active:scale-90 ${
+          className={`relative before:absolute before:-inset-2 before:content-[''] w-6 h-6 rounded-lg border-2 transition-all active:scale-90 ${
             selected.toLowerCase() === c.toLowerCase() ? 'border-white scale-110' : 'border-transparent'
           }`}
           style={{ backgroundColor: c }}

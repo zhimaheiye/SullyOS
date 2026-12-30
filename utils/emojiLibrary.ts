@@ -7,7 +7,7 @@ import { cachedEmojiOriginal, isRemoteEmoji, probeEmojiBlob, stickerLink } from 
 import { createLocalId } from './localId';
 import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { emojiExtension, packManifest } from './emojiExport';
-import { processImageToBlob } from './file';
+import { isAnimatedPng, processImageToBlob } from './file';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 export type ImportSticker = { name: string; group: string } & (
@@ -104,18 +104,6 @@ export async function openStickerFiles(files: File[]): Promise<StickerFiles> {
     }
 }
 
-/** APNG declares acTL before its first IDAT; skip animations and unfamiliar containers. */
-async function isStaticPng(blob: Blob) {
-    const header = new DataView(await blob.slice(0, 256 * 1024).arrayBuffer());
-    for (let offset = 8; offset + 8 <= header.byteLength;) {
-        const type = header.getUint32(offset + 4);
-        if (type === 0x6163544c) return false; // acTL
-        if (type === 0x49444154) return true;  // IDAT
-        offset += 12 + header.getUint32(offset);
-    }
-    return false;
-}
-
 export async function prepareStickerImport(item: ImportSticker) {
     if (item.url !== undefined) return { hash: item.url, size: 0, compact: undefined };
     const blob = await item.read();
@@ -123,7 +111,7 @@ export async function prepareStickerImport(item: ImportSticker) {
     const original = { hash, size: blob.size, compact: undefined };
     if (item.fromPack || blob.size <= 96 * 1024) return original;
     const ext = await emojiExtension(blob);
-    if (ext !== 'jpg' && ext !== 'bmp' && !(ext === 'png' && await isStaticPng(blob))) return original;
+    if (ext !== 'jpg' && ext !== 'bmp' && !(ext === 'png' && await isAnimatedPng(blob) === false)) return original;
     const compact = await processImageToBlob(blob, { maxWidth: 768, quality: 0.82, outputType: 'image/webp' }).catch(() => null);
     if (!compact || compact.type !== 'image/webp' || !compact.size || compact.size >= blob.size) return original;
     return { hash, size: blob.size, compact: { blob: compact, hash: await hashBlob(compact) } };
@@ -131,6 +119,10 @@ export async function prepareStickerImport(item: ImportSticker) {
 
 export function newPersonalGroup(name: string): EmojiCategory {
     return { id: 'stickers_' + createLocalId(), name: name.trim() || '本地表情', personalOnly: true };
+}
+
+export function isPrivateStickerGroup(group: EmojiCategory) {
+    return group.personalOnly === true && !group.isSystem && !group.allowedCharacterIds?.length;
 }
 
 export async function localStickerBlob(url: string): Promise<Blob | undefined> {
@@ -166,8 +158,15 @@ export async function importSticker(
     item: ImportSticker,
     group: EmojiCategory,
     newGroup: boolean,
-    known: ReadonlyMap<string, { url: string; hash: string }>
+    known: ReadonlyMap<string, { url: string; hash: string }>,
+    exclusiveCharacterId?: string,
+    workshop?: { project: Blob; pose: string; sully: boolean }
 ) {
+    // Workshop saves without a recipient are for the user's own pet. Re-check
+    // the folder inside the write transaction in case another tab shared it.
+    const personalWorkshop = !!workshop && !exclusiveCharacterId;
+    const privateError = '表情分组已更改，请重新加入我的表情';
+    if (personalWorkshop && !isPrivateStickerGroup(group)) throw new Error(privateError);
     let image: Blob | undefined;
     if (item.url === undefined) {
         const blob = await item.read();
@@ -179,6 +178,9 @@ export async function importSticker(
     const hash = image ? await hashBlob(image) : item.url!;
     return withSharedAssetLock('shared', async () => {
         const token = image ? (await putImageBlobDeduped(image)).token : item.url!;
+        const source = workshop && image ? {
+            chibiSource: {version: 1 as const, projectRef: (await putImageBlobDeduped(workshop.project)).token, pose: workshop.pose, sully: workshop.sully}
+        } : {};
         const db = await openDB();
         return new Promise<{ name: string; duplicate: boolean }>((resolve, reject) => {
             const tx = db.transaction(['emojis', 'emoji_categories'], 'readwrite');
@@ -193,6 +195,10 @@ export async function importSticker(
                 request.onsuccess = () => {
                     const old = request.result as Emoji | undefined;
                     if (old) {
+                        if ((exclusiveCharacterId || personalWorkshop) && old.categoryId !== group.id) {
+                            findName(suffix + 1);
+                            return;
+                        }
                         const previous = known.get(name);
                         if (
                             old.url === token ||
@@ -200,10 +206,10 @@ export async function importSticker(
                             (previous?.url === old.url && previous.hash === hash)
                         ) {
                             if (
-                                !old.url ||
+                                (!old.chibiSource && source.chibiSource) || !old.url ||
                                 (isBlobRef(old.url) && old.url !== token && old.contentHash === hash)
                             ) {
-                                table.put({ ...old, url: token, contentHash: hash });
+                                table.put({ ...old, ...source, url: token, contentHash: hash });
                             }
                             result = { name, duplicate: true };
                         } else findName(suffix + 1);
@@ -217,12 +223,22 @@ export async function importSticker(
                             return;
                         }
                         if (!target.result) cats.add(group);
-                        table.add({ name, url: token, categoryId: group.id, ...(image && { contentHash: hash }) });
+                        table.add({ name, url: token, categoryId: group.id, ...source, ...(image && { contentHash: hash }) });
                         result = { name, duplicate: false };
                     };
                 };
             };
-            findName(1);
+            if (exclusiveCharacterId || personalWorkshop) {
+                const lookup = cats.get(group.id);
+                lookup.onsuccess = () => {
+                    const target: EmojiCategory = lookup.result || group;
+                    if (personalWorkshop ? !isPrivateStickerGroup(target) || (!lookup.result && !newGroup)
+                        : target.personalOnly || target.allowedCharacterIds?.length !== 1 || target.allowedCharacterIds[0] !== exclusiveCharacterId) {
+                        message = personalWorkshop ? privateError : '分组可用角色已变化，请检查专属表情分组';
+                        tx.abort();
+                    } else findName(1);
+                };
+            } else findName(1);
             tx.oncomplete = () => resolve(result);
             tx.onabort = () => reject(tx.error || new Error(message));
         });
@@ -314,7 +330,7 @@ export async function suggestStickerNames(
                 { type: 'image_url', image_url: { url: image } }
             );
         } catch {
-            errors.set(row.name, '无法读取这张原图，可以手动填写名称。');
+            errors.set(row.name, '无法读取此原图，可手动填写名称。');
         }
     }
     if (signal.aborted) throw new DOMException('已停止', 'AbortError');
@@ -334,7 +350,7 @@ export async function suggestStickerNames(
     );
     const payload = extractJson(extractContent(response), { silent: true });
     const entries: unknown = Array.isArray(payload) ? payload : payload?.items;
-    if (!Array.isArray(entries)) throw new Error('主 API 没有返回带编号的名称，请重试或手动填写。');
+    if (!Array.isArray(entries)) throw new Error('主 API 未返回带编号的名称，请重试或手动填写。');
     const seen = new Set<number>();
     for (const entry of entries) {
         const id = typeof entry?.id === 'string' && /^\d+$/.test(entry.id) ? Number(entry.id) : entry?.id;
@@ -349,7 +365,7 @@ export async function suggestStickerNames(
         if (name && !/[\r\n]/.test(name) && Array.from(name).length <= 12) names.set(original, name);
     }
     for (const original of sent.values()) {
-        if (!names.has(original)) errors.set(original, '没有收到可对应的短名，可以重试或手动填写。');
+        if (!names.has(original)) errors.set(original, '未收到对应的短名，可重试或手动填写。');
     }
     return { names, errors };
 }

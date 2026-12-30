@@ -5,6 +5,7 @@ import { DB } from './db';
 import { safeFetchJson } from './safeApi';
 import { resolveFeatureApi } from './featureApi';
 
+
 const SETTING_KEY = 'sully-thinking-auto-translate-v1';
 const MAX_SOURCE_LENGTH = 20_000;
 const pending = new Map<string, Promise<ThinkingTranslationCache>>();
@@ -135,6 +136,7 @@ export async function requestThinkingTranslation(
         });
         if (!saved) throw new Error('心象已经更改');
         return result;
+
     })();
     pending.set(key, task);
     try { return await task; } finally { pending.delete(key); }

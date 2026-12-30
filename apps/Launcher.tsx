@@ -1,7 +1,12 @@
 import React, { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { isPaperWallpaper, useOS } from '../context/OSContext';
-import { INSTALLED_APPS, DOCK_APPS } from '../constants';
+import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
+import { useDisabledApps } from '../utils/disabledApps';
+import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
+import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
+import { packageHas } from '../utils/iosPackage';
+import { CUSTOM_APP_ENTRY_PREFIX, isCustomAppEntryId } from '../utils/launcherLayout';
 import AppIcon from '../components/os/AppIcon';
 import LauncherAppGrid from '../components/os/LauncherAppGrid';
 import LauncherAppSearch from '../components/os/LauncherAppSearch';
@@ -12,7 +17,7 @@ import TokenImg from '../components/os/TokenImg';
 import { useBlobRefUrl } from '../utils/blobRef';
 import { DB } from '../utils/db';
 import { isChatPreviewMessage, chatPreviewText } from '../utils/chatMessageVisibility';
-import { CharacterProfile, Anniversary, AppID, DailySchedule } from '../types';
+import { CharacterProfile, Anniversary, AppConfig, AppID, DailySchedule } from '../types';
 import { ScheduleHomeWidget, ScheduleFullscreenViewer } from '../components/schedule/ScheduleHomeWidget';
 import NowPlayingSquareWidget from '../components/os/NowPlayingSquareWidget';
 import MobileGameHome from '../components/os/MobileGameHome';
@@ -446,7 +451,22 @@ let _lastPageIndex = 0;
 // --- Main Launcher ---
 
 const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false }) => {
-  const { activeApp, isLocked, openApp, characters, activeCharacterId, theme, updateTheme, lastMsgTimestamp, isDataLoaded, unreadMessages, userProfile, apiConfig, addToast, registerBackHandler } = useOS();
+  const { activeApp, isLocked, openApp, openCustomApp, characters, activeCharacterId, theme, updateTheme, lastMsgTimestamp, isDataLoaded, unreadMessages, userProfile, apiConfig, addToast, registerBackHandler } = useOS();
+  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
+  const customApps = useMemo(() => installedCustomApps.filter(canOpenCustomApp)
+      .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
+      [installedCustomApps]);
+  const needsReviewCheck = !packageHas('unreviewedCustomApps') && installedCustomApps.some(app => !app.fingerprint);
+  useEffect(() => {
+    if (needsReviewCheck) void refreshCustomAppReview().catch(() => {});
+  }, [needsReviewCheck]);
+  const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
+  const extraApps = useMemo(() => customApps.map(app => app.config), [customApps]);
+  const disabledApps = useDisabledApps();
+  const openLauncherEntry = useCallback((id: AppID) => {
+    if (isCustomAppEntryId(id)) openCustomApp(id.slice(CUSTOM_APP_ENTRY_PREFIX.length));
+    else openApp(id);
+  }, [openApp, openCustomApp]);
   const searchReducedBlur = useReducedBlur();
 
   // Local state for widget data to prevent context trashing
@@ -501,12 +521,15 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const [devDebugVisible, setDevDebugVisible] = useState(() => !staticPreview && isDevDebugAvailable());
   useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
   const availableGridApps = useMemo(() => {
-    return INSTALLED_APPS.filter(app =>
-      !DOCK_APPS.includes(app.id)
-      // 「捏脸·开发」仅在开发模式（右下角开发徽标可见或手动解锁时）显示
-      && (app.id !== AppID.CharCreatorDev || devDebugVisible)
-    );
-  }, [devDebugVisible]);
+    return [
+      ...INSTALLED_APPS.filter(app =>
+        !DOCK_APPS.includes(app.id)
+        && (!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible)
+        && !disabledApps.has(app.id)
+      ),
+      ...extraApps.filter(app => !disabledApps.has(app.id)),
+    ];
+  }, [devDebugVisible, disabledApps, extraApps]);
 
   const normalizeOrder = useCallback((saved: string[] | undefined, available: string[]) => {
       const valid = new Set(available);
@@ -550,10 +573,10 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
 
   const dockAppsConfig = useMemo(() => {
       const byId = new Map(INSTALLED_APPS.map(app => [app.id, app]));
-      return launcherDockOrder.map(id => byId.get(id as AppID)).filter(Boolean) as typeof INSTALLED_APPS;
-  }, [launcherDockOrder]);
+      return launcherDockOrder.map(id => byId.get(id as AppID)).filter((app): app is typeof INSTALLED_APPS[number] => !!app && !disabledApps.has(app.id));
+  }, [launcherDockOrder, disabledApps]);
 
-  const searchApps = useMemo(() => [...dockAppsConfig, ...availableGridApps].filter(app => app.id !== AppID.CharCreatorDev), [dockAppsConfig, availableGridApps]);
+  const searchApps = useMemo(() => [...dockAppsConfig, ...availableGridApps].filter(app => !DEV_ONLY_APP_IDS.has(app.id)), [dockAppsConfig, availableGridApps]);
   const standardDesktop = !['mobilegame', 'tamagotchi', 'homely', 'companion'].includes(theme.skin || '');
   // The first two pages have large widgets, so they keep 8 apps each. Page 3 has the
   // full-height grid and absorbs every remaining app instead of creating sparse tail pages.
@@ -566,12 +589,12 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const renderAppSearch = (idx: number) => (
       <LauncherAppSearch apps={searchApps}
           appearance={{ isNook: acnh, isPaperDesktop: paper, reducedBlur: searchReducedBlur }}
-          openApp={openApp} active={searchActive && activePageIndex === idx}
+          openApp={openLauncherEntry} active={searchActive && activePageIndex === idx}
           staticPreview={staticPreview} readRecent={readRecentLauncherApps} {...search} />
   );
   const folderName = theme.launcherFolderName || '不太常用';
   useEffect(() => { setFolderNameDraft(folderName); }, [folderName]);
-  const gridProps = { editing: layoutEditing, folderApps: folderLayout.folderApps, folderName, openApp, openFolder: () => { setFolderOpen(true); setFolderManaging(false); } };
+  const gridProps = { editing: layoutEditing, folderApps: folderLayout.folderApps, folderName, openApp: openLauncherEntry, openFolder: () => { setFolderOpen(true); setFolderManaging(false); }, extraApps, customAppIcons };
   const commitFolderLayout = (next: LauncherFolderLayout) => {
       if (staticPreview) return;
       const normalized = normalizeLauncherLayout({ launcherAppOrder: next.order, launcherFolderApps: next.folderApps }, availableGridIds);

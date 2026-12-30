@@ -37,8 +37,8 @@
   .app { position: relative; z-index: 1; height: 100vh; height: 100dvh;
     display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; }
 
-  /* PC 宽屏：两栏布局，左边角色 + 右边面板，互不挤压 */
-  @media (min-width: 900px) {
+  /* PC 宽屏和横过来的手机：两栏布局，左边角色 + 右边面板，互不挤压 */
+  @media (min-width: 900px), (min-width: 560px) and (max-height: 430px) {
     .app {
       max-width: 1100px;
       flex-direction: row;
@@ -505,6 +505,25 @@
 #customAppearanceDye .legacy-color-open{display:flex;align-items:center;gap:6px;min-height:40px}.legacy-color-open i{width:22px;height:22px;border:1px solid #0002;border-radius:50%}
 .legacy-color-light input{height:44px!important;min-height:44px;background:transparent;border:0;touch-action:none}.legacy-color-light input::-webkit-slider-runnable-track{height:14px;background:var(--wheel-track);border-radius:10px}.legacy-color-light input::-webkit-slider-thumb{margin-top:-5px}.legacy-color-light input::-moz-range-track{height:14px;background:var(--wheel-track);border-radius:10px}
 @media(max-width:600px){.legacy-color-wheel{gap:8px;padding:8px 0}.legacy-color-disk{width:min(168px,70%)}}
+
+  /* 横过来的手机。这一页在 iframe 里，读不到外层的 data-sully-short；限定最小宽度，竖屏弹出键盘时不会命中。 */
+  @media (min-width: 560px) and (max-height: 430px) {
+    .app { gap: 12px; padding: 6px 12px; }
+    .app > header { right: 54%; }
+    .title-en { display: none; }
+    .app > .stage { padding: 26px 0 72px; }
+    .character-frame { width: min(100%, 220px, calc(100dvh - 112px)); }
+    .app > .action-row { bottom: 8px; left: 12px; width: calc(46% - 24px); padding: 0; gap: 6px; }
+    .app > .action-row .pill-btn { padding: 7px 9px; }
+    .app > .panel { width: 54%; height: calc(100dvh - 12px); border-radius: 20px; }
+    .modal-backdrop { padding: 8px; }
+    .modal { max-height: 100%; overflow-y: auto; padding: 14px 20px; }
+    .modal-img { max-width: 110px; }
+  }
+  /* 横屏弹出键盘后只剩一百多像素，全部留给表单。 */
+  @media (min-width: 560px) and (max-height: 200px) {
+    .cc-modal h3, .cc-modal .modal-actions { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -620,10 +639,10 @@
     <div class="cc-scroll">
       <div class="cc-hint">
         部件须是<b>透明背景 PNG</b>，与画布<b>同尺寸、同位置</b>叠层。
-        建议先<b>导出描线模板</b>，在它上面画好你的部件再传回来，就不会错位。
+        建议先<b>导出描线模板</b>，在模板上绘制部件后上传，可避免错位。
       </div>
 
-      <button class="pill-btn" id="btnTemplate" type="button" style="width:100%;">🩻 导出描线模板（半透明 body）</button>
+      <button class="pill-btn" id="btnTemplate" type="button" style="width:100%;">🩻 导出描线模板（半透明素体）</button>
 
       <div class="cc-field-label">类目</div>
       <div class="cc-chips" id="ccChips"></div>
@@ -631,14 +650,14 @@
       <div class="cc-field-label">部件图（透明 PNG）</div>
       <input type="file" id="ccFile" accept="image/png,image/webp,image/*" style="display:none">
       <button class="cc-drop" id="ccDrop" type="button"><span>点此选择透明 PNG</span></button>
-      <input class="cc-input" id="ccUrl" placeholder="或粘贴图片直链 URL（已传图床的，省本地空间）" style="margin-top:8px">
+      <input class="cc-input" id="ccUrl" placeholder="或粘贴图片直链 URL（图床图片不占用本地空间）" style="margin-top:8px">
 
       <div class="cc-field-label">名称</div>
       <input class="cc-input" id="ccName" placeholder="可留空，默认「自定义xx」">
 
       <label class="cc-check">
         <input type="checkbox" id="ccTintable">
-        <span>可换色 —— 仅当这张是单色线稿/可着色层时勾选；成品彩图请<b>别勾</b></span>
+        <span>可换色 —— 仅当图片为单色线稿/可着色层时勾选；成品彩图请<b>勿勾选</b></span>
       </label>
 
       <div id="ccListWrap"></div>
@@ -678,6 +697,7 @@ let LIKE520_MODE = 'char';
 let LIKE520_CHAR_NAME = '';
 let LIKE520_IS_SULLY = false;
 let LIKE520_DRAFT_KEY = ''; // 调用方可传唯一 draftKey 做草稿隔离（如彼方按 char.id）
+let creatorDraftEnabled = false;
 let LIKE520_SAVED_STATE = null;
 
 function applyLike520Init(init) {
@@ -691,6 +711,7 @@ function applyLike520Init(init) {
   LIKE520_CHAR_NAME = init.charName || '';
   LIKE520_IS_SULLY = !!init.isSully;
   LIKE520_DRAFT_KEY = init.draftKey || '';
+  creatorDraftEnabled = false;
   LIKE520_SAVED_STATE = init.savedState?.selected ? JSON.parse(JSON.stringify(init.savedState)) : null;
   document.getElementById('btnRestoreSaved').style.display = LIKE520_SAVED_STATE ? '' : 'none';
   const titleCn = document.querySelector('.title-cn');
@@ -709,6 +730,8 @@ function applyLike520Init(init) {
   }
   // 运行时注入自定义部件（开发模式上传的）
   mergeExtraItems(init.extraItems);
+  // 初始化素材时的重绘不能覆盖尚未读取的草稿。新版宿主未接通时禁止往公共空间回写。
+  creatorDraftEnabled = init.temporary !== true && (!init.hostedDraft || !!window.sullyCreatorDraft);
   // 优先级：未确认的草稿 > 宿主传来的完整 savedState（QQ捏人工坊再编辑用）> presets
   const draftLoaded = tryLoadDraft();
   const savedLoaded = !draftLoaded && !!init.savedState && applyFullState(init.savedState);
@@ -756,7 +779,7 @@ function mergeExtraItems(items) {
 
 if (IS_EMBEDDED) {
   window.addEventListener('message', (e) => {
-    if (!e.data) return;
+    if (e.source !== window.parent || !e.data) return;
     if (e.data.type === 'like520_init') {
       applyLike520Init(e.data.payload);
     } else if (e.data.type === 'like520_add_items') {
@@ -1541,7 +1564,7 @@ function renderPanel() {
   const optLabel = document.getElementById("optionsLabel");
   if (optLabel) {
     optLabel.textContent = isMulti
-      ? "款式（可多选，再点单件可换调色对象）"
+      ? "款式（可多选，再次点击单件可切换调色对象）"
       : "款式";
   }
 
@@ -2081,7 +2104,7 @@ function renderTintedLayer(layerEl, src, tint) {
     if(Object.keys(tintCache).length>=48)delete tintCache[Object.keys(tintCache)[0]];
     tintCache[key] = out;
     appendCanvas(layerEl, out);
-  });
+  }).catch(err => { console.warn('[520][cc] layer load failed:', err && err.message ? err.message : err); });
 }
 
 /* ===== 眼睛染色（左右独立），同时画到主层 + overlay 层 ===== */
@@ -2099,7 +2122,7 @@ function renderEyesLayer(mainEl, overlayEl, src, tintL, tintR) {
     if(Object.keys(tintCache).length>=48)delete tintCache[Object.keys(tintCache)[0]];
     tintCache[key] = out;
     apply(out);
-  });
+  }).catch(err => { console.warn('[520][cc] eyes layer load failed:', err && err.message ? err.message : err); });
 }
 
 /* 图片对象缓存 — 避免每次染色都重新解码 base64 */
@@ -2109,12 +2132,17 @@ function loadImage(src) {
     if (imgCache[src] instanceof Promise) return imgCache[src];
     return Promise.resolve(imgCache[src]);
   }
-  const p = new Promise((resolve) => {
+  const p = new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       imgCache[src] = img;
       resolve(img);
+    };
+    img.onerror = () => {
+      delete imgCache[src];
+      const safeSrc = typeof src === "string" && src.startsWith("data:") ? "data:[base64]" : String(src || "").slice(0, 120);
+      reject(new Error("贴图图层加载失败: " + safeSrc));
     };
     img.src = src;
   });
@@ -2300,7 +2328,7 @@ async function rollAndExport() {
     if (typeof html2canvas === "undefined") {
       await new Promise((res, rej) => {
         const s = document.createElement("script");
-        s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+        s.src = "../vendor/html2canvas-1.4.1.min.js";
         s.onload = res; s.onerror = rej;
         document.head.appendChild(s);
       });
@@ -2351,7 +2379,7 @@ document.getElementById("btnSave").onclick = async () => {
   try {
     await captureAndShow();
   } catch (err) {
-    toast("保存失败，再试一次?");
+    toast("保存失败，请重试");
     console.error(err);
   } finally {
     btn.disabled = false;
@@ -2368,7 +2396,7 @@ async function captureAndShow() {
   if (typeof html2canvas === "undefined") {
     await new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+      s.src = "../vendor/html2canvas-1.4.1.min.js";
       s.onload = resolve; s.onerror = reject;
       document.head.appendChild(s);
     });
@@ -2548,7 +2576,7 @@ function renderCcList() {
   if (!keys.length) {
     const p = document.createElement('div');
     p.className = 'cc-cat-title'; p.style.marginTop = '12px';
-    p.textContent = '还没有自定义部件。';
+    p.textContent = '暂无自定义部件。';
     wrap.appendChild(p);
     return;
   }
@@ -2615,7 +2643,7 @@ function saveCustomPart() {
   // URL 优先（存远端直链）；否则用上传的文件 base64
   const url = document.getElementById('ccUrl').value.trim();
   const finalSrc = url || ccPendingSrc;
-  if (!finalSrc) { toast('先选一张透明 PNG，或粘贴图片 URL'); return; }
+  if (!finalSrc) { toast('请先选择一张透明 PNG，或粘贴图片 URL'); return; }
   const name = (document.getElementById('ccName').value || '').trim();
   const part = {
     id: ccCategory + '_cc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -2671,7 +2699,7 @@ function exportTracingTemplate() {
   const sel = skin && state.selected.skin;
   if (sel && skin) { const it = skin.items.find(x => x.id === sel); if (it) src = it.src; }
   if (!src && skin && skin.items[0]) src = skin.items[0].src;
-  if (!src) { toast('暂无 body 素材可用'); return; }
+  if (!src) { toast('暂无可用的素体素材'); return; }
   const img = new Image();
   img.onload = () => {
     const c = document.createElement('canvas');
@@ -2710,6 +2738,10 @@ function exportTracingTemplate() {
 /* === 草稿自动保存 / 复用 ===
    key: mode + charName，让每个角色 + 是否是 user 各自存一份
    存的只是 state（小 JSON），不存图片 PNG */
+function getDraftStorage() {
+  // 旧版宿主没有这个接口，沿用带空间编号的旧键，留给下次启动迁入。
+  return window.sullyCreatorDraft || localStorage;
+}
 function getDraftKey() {
   // 调用方传了唯一 draftKey（如彼方按 char.id）→ 草稿按它隔离，且与 520 互不串
   if (LIKE520_DRAFT_KEY) return `like520_cc_draft_k_${LIKE520_DRAFT_KEY}`;
@@ -2717,9 +2749,9 @@ function getDraftKey() {
 }
 let saveDraftTimer = null;
 function saveDraft() {
-  if (!IS_EMBEDDED) return;
+  if (!IS_EMBEDDED || !creatorDraftEnabled) return;
   if (saveDraftTimer) clearTimeout(saveDraftTimer);
-  saveDraftTimer = setTimeout(() => {
+  saveDraftTimer = setTimeout(async () => {
     try {
       const payload = {
         selected: state.selected,
@@ -2731,7 +2763,7 @@ function saveDraft() {
         activeItemFocus: state.activeItemFocus,
         preserveLineart: state.preserveLineart,
       };
-      localStorage.setItem(getDraftKey(), JSON.stringify(payload));
+      await getDraftStorage().setItem(getDraftKey(), JSON.stringify(payload));
     } catch (e) { console.warn('[520][cc] save draft failed', e); }
   }, 600);
 }
@@ -2807,9 +2839,9 @@ function applyFullState(d) {
 }
 
 function tryLoadDraft() {
-  if (!IS_EMBEDDED) return false;
+  if (!IS_EMBEDDED || !creatorDraftEnabled) return false;
   try {
-    const raw = localStorage.getItem(getDraftKey());
+    const raw = getDraftStorage().getItem(getDraftKey());
     if (!raw) return false;
     const d = JSON.parse(raw);
     // 重置会触发渲染自动保存；空草稿不能遮住宿主的正式形象。
@@ -2819,13 +2851,16 @@ function tryLoadDraft() {
     return true;
   } catch (e) {
     console.warn('[520][cc] load draft failed', e);
-    try { localStorage.removeItem(getDraftKey()); } catch {}
+    // 读取失败时保留原始内容，不能让随后渲染的初始形象自动覆盖它。
+    creatorDraftEnabled = false;
     return false;
   }
 }
-function clearDraft() {
+async function clearDraft() {
   if (saveDraftTimer) { clearTimeout(saveDraftTimer); saveDraftTimer = null; }
-  try { localStorage.removeItem(getDraftKey()); } catch {}
+  if (!IS_EMBEDDED || !creatorDraftEnabled) return;
+  try { await getDraftStorage().removeItem(getDraftKey()); }
+  catch (e) { console.warn('[520][cc] clear draft failed', e); }
 }
 /* 把所有会改 state 的入口都钩一下：renderPanel / renderColorPicker / renderFlipButton 后的 onclick 改完 state 后调 saveDraft */
 /* 简化策略：把 renderCharacter 当作"state 已稳定"的信号，每次重渲都顺手存一次 */

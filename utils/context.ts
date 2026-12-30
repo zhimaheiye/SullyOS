@@ -1,3 +1,4 @@
+export const COMPANION_QUICK_MESSAGE_LIMIT = 20;
 import { resolveEffectiveEmotion } from './emotionLifecycle';
 import { resolveCharacterUser } from './userPersona';
 import { getCharacterGenerationPersona } from './characterGenerationPersona';

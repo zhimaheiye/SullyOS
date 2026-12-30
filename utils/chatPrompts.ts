@@ -1590,3 +1590,27 @@ ${voiceActingGuide()}`;
     }
 };
 import {diaryPrompt} from './obsidianDiary';
+
+/**
+ * 提示词这一次会教角色用哪些查询类能力（搜索、日记、笔记、小红书）。
+ * 主动消息的【重要规则】也读这一份：规则里只提真正教了的，免得角色声称用过没开的功能。
+ */
+export const resolvePromptLookups = (char: Pick<CharacterProfile, 'xhsEnabled'>, realtimeConfig: RealtimeConfig | undefined, forFirePack: boolean) => {
+    // Per-character XHS: 必须由角色自己的开关显式打开（UI 默认关闭）。
+    // 不再回退到全局 realtimeConfig.xhsEnabled —— 否则配置了 lite/MCP 后，
+    // 即使角色开关显示为关，未显式设置过(undefined)的角色仍会收到小红书提示词。
+    const xhsServerUrl = realtimeConfig?.xhsMcpConfig?.serverUrl;
+    // 打包给主动消息时还要看 worker 够不够得着：小红书服务器多半跑在用户自己电脑上，
+    // CF 那头连不上。教了角色它就会去用，然后把一次没发生的搜索说成发生过。
+    const mcpXhsAvailable = !!(
+        realtimeConfig?.xhsMcpConfig?.enabled && xhsServerUrl
+        && (!forFirePack || isWorkerReachableUrl(xhsServerUrl))
+    );
+    return {
+        searchEnabled: !!(realtimeConfig?.newsEnabled && realtimeConfig?.newsApiKey),
+        notionEnabled: !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionDatabaseId),
+        notionNotesEnabled: !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionNotesDatabaseId),
+        feishuEnabled: !!(realtimeConfig?.feishuEnabled && realtimeConfig?.feishuAppId && realtimeConfig?.feishuAppSecret && realtimeConfig?.feishuBaseId && realtimeConfig?.feishuTableId),
+        xhsEnabled: !!(char.xhsEnabled && mcpXhsAvailable),
+    };
+};

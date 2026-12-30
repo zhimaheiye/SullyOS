@@ -17,6 +17,8 @@ import { htmlToText } from './htmlPrompt';
 import { requireProxyWorkerUrl } from './proxyWorker';
 import { getVideoParseKey } from './videoParser';
 import { getFirecrawlApiKey, scrapeWebpageWithFirecrawl } from './firecrawl';
+import { formatUnknownError } from './errorSelfCheck';
+import { DEVICE } from './platformWording';
 
 // sfworker：项目自带的通用代理 Worker（小红书签名 / 网易云 weapi / Brave 搜索 / WebDAV /
 // 网页抓取都走它，代码见 worker/index.js）。地址走中心配置 utils/proxyWorker.ts，
@@ -230,8 +232,8 @@ export async function expandShortUrl(url: string): Promise<string> {
   let parsed: any = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { /* non-json */ }
   if (!res.ok || !parsed?.success) {
-    const err = parsed?.error;
-    throw new Error((err && (err.message || err)) || `短链展开失败 (HTTP ${res.status})`);
+    const errMsg = formatUnknownError(parsed?.error ?? parsed, '');
+    throw new Error(errMsg || `短链展开失败 (HTTP ${res.status})`);
   }
   return String(parsed?.data?.finalUrl || url);
 }
@@ -259,9 +261,8 @@ async function fetchViaWorker(url: string, signal?: AbortSignal): Promise<Worker
 
   if (!res.ok || !parsed?.success) {
     // sfworker 失败返回 { error: '中文说明' }（字符串）；也兼容 { error: { message } }。
-    const err = parsed?.error;
-    const msg = (err && (err.message || err)) || `网页抓取失败 (HTTP ${res.status})`;
-    throw new Error(typeof msg === 'string' ? msg : '网页抓取失败');
+    const msg = formatUnknownError(parsed?.error ?? parsed, '');
+    throw new Error(msg || `网页抓取失败 (HTTP ${res.status})`);
   }
   const data = parsed?.data || {};
   if (data.mode === 'reader' && typeof data.content === 'string' && data.content.trim()) {
@@ -450,6 +451,8 @@ export async function extractWebpageContent(url: string, options: { signal?: Abo
       if (shortDirectPage && page.content.length >= MIN_EXTRACT_CHARS) return shortDirectPage;
     } catch { signal?.throwIfAborted(); }
   }
+
+  const upstreamFailures: string[] = [];
   // 主路径：apizero 正文提取。失败（服务挂 / SPA 壳 / 配额）降级到 sfworker/Jina 老链路。
   const viaApizero = await extractViaApizero(url, signal).catch((e) => {
     signal?.throwIfAborted();
@@ -463,6 +466,8 @@ export async function extractWebpageContent(url: string, options: { signal?: Abo
   if (getFirecrawlApiKey()) {
     const viaFirecrawl = await scrapeWebpageWithFirecrawl(url, undefined, signal).catch((e) => {
       signal?.throwIfAborted();
+
+      upstreamFailures.push(`Firecrawl: ${formatUnknownError(e, '抓取失败')}`);
       console.warn('[webpageExtractor] Firecrawl failed, fallback to worker/Jina:', e);
       return null;
     });
@@ -489,6 +494,7 @@ export async function extractWebpageContent(url: string, options: { signal?: Abo
   const viaWorker = await fetchViaWorker(url, signal).catch((e) => {
     signal?.throwIfAborted();
     // sfworker 抓取报错：记录后让直连兜底再试一把。
+    upstreamFailures.push(`代理抓取: ${formatUnknownError(e, '失败')}`);
     console.warn('[webpageExtractor] sfworker fetch failed, will try direct:', e);
     return null;
   });
@@ -524,8 +530,17 @@ export async function extractWebpageContent(url: string, options: { signal?: Abo
       if (shortDirectPage) return shortDirectPage;
       throw new Error('未能读取这个网页的正文');
     }
-    const direct = await fetchHtmlDirect(url, signal); // 失败直接抛给调用方
-    html = direct.html;
+    try {
+      const direct = await fetchHtmlDirect(url, signal); // 失败直接抛给调用方
+      html = direct.html;
+    } catch (directErr) {
+      signal?.throwIfAborted();
+      const directMsg = formatUnknownError(directErr, '直连抓取失败');
+      if (upstreamFailures.length > 0) {
+        throw new Error(`${upstreamFailures.join('；')}（${DEVICE}直连兜底亦失败：${directMsg}）`);
+      }
+      throw directErr;
+    }
   }
 
   const parsed = parseWebpageHtml(html, finalUrl || url);

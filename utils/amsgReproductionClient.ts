@@ -6,6 +6,7 @@ import { APP_VERSION, BUILD_LABEL } from './buildInfo';
 import { readAllInstantTraces } from './instantTraceLog';
 import { safeDiagnosticError, summarizeReproduction, type DiagnosticEvent } from './amsgReproduction';
 import { appendDiagnosticEvent, listDiagnosticEvents, listDiagnosticRuns, pruneDiagnosticRuns, saveDiagnosticRun, updateDiagnosticRun, type DiagnosticRun } from './amsgReproductionStore';
+import { IS_IOS_PACKAGE } from './iosPackage';
 
 /** 任一探针失联不拖住整份报告，也不把「没有取得」写成正常。 */
 async function bounded<T>(work: Promise<T>, ms = 10000): Promise<T> {
@@ -43,13 +44,19 @@ export async function captureReproductionEnvironment() {
     cloudRegistration: b && remote.status === 'fulfilled' ? compareRemotePushSubscription(b.endpoint, r) : 'unavailable',
     worker: w ? { configOk: w.config.ok, missing: w.config.missing, schemaReady: w.storage.schemaReady,
       storageReachable: w.storage.reachable, subscriptionRegistered: w.storage.pushSubscriptionRegistered,
-      tick: w.tick, server: w.server, pushDelivery: w.storage.pushDelivery } : { unavailable: true },
+      tick: w.tick, server: w.server, pushDelivery: w.storage.pushDelivery }
+      : {
+          unavailable: true,
+          ...(worker.status === 'fulfilled' && !worker.value.reachable && worker.value.failureKind
+            ? { failureKind: worker.value.failureKind }
+            : {}),
+        },
   };
 }
 
 export async function startReproduction(api: DialogueApiConfig, scenario: DiagnosticRun['scenario'], delaySeconds = 60): Promise<DiagnosticRun> {
   const active = (await listDiagnosticRuns()).find(run => ['preparing', 'scheduled', 'uncertain'].includes(run.status) && Date.now() < run.dueAt + 10 * 60000);
-  if (active) throw new Error('还有一轮复现可能正在执行，请先查看或取消它，避免重复调用 API。');
+  if (active) throw new Error('可能仍有一轮复现正在执行，请先查看或取消，以免重复调用 API。');
   const runId = crypto.randomUUID();
   const createdAt = Date.now();
   let host: string;
@@ -74,7 +81,7 @@ export async function startReproduction(api: DialogueApiConfig, scenario: Diagno
     // 连续存储故障时原 preparing 记录仍在，不能因为写错误状态再次失败而丢掉提示。
     await updateDiagnosticRun(runId, { status: uncertain ? 'uncertain' : 'failed', taskUuid: accepted?.uuid ?? runId, ...(dueAt ? { dueAt } : {}) }).catch(() => {});
     await appendDiagnosticEvent({ runId, side: 'page', event: uncertain ? 'schedule-uncertain' : 'schedule-failed', ts: new Date().toISOString(), ...safeDiagnosticError(error) }).catch(() => {});
-    if (uncertain) throw new Error('云端可能已经接单，但本机未能确认完整结果。请先收集报告或取消这轮，不要重复创建。');
+    if (uncertain) throw new Error('云端可能已接收任务，但本机未能确认完整结果。请先收集报告或取消本轮，请勿重复创建。');
     throw error;
   }
 }
@@ -82,7 +89,7 @@ export async function startReproduction(api: DialogueApiConfig, scenario: Diagno
 /** 只收这轮诊断和期间的页面生命周期，不导出普通对话 trace／任务内容。 */
 export async function collectReproductionReport(runId: string) {
   const run = (await listDiagnosticRuns()).find(item => item.runId === runId);
-  if (!run) throw new Error('这轮诊断记录已不存在');
+  if (!run) throw new Error('本轮诊断记录已不存在');
   const [cloud, local, environment, task] = await Promise.allSettled([
     bounded(ActiveMsgClient.readReproductionEvents(runId)), bounded(listDiagnosticEvents(runId)),
     captureReproductionEnvironment(), bounded(ActiveMsgClient.getRemoteTaskStatus(run.taskUuid || runId)),
@@ -101,8 +108,18 @@ export async function collectReproductionReport(runId: string) {
     format: 'sullyos-amsg2-reproduction-v1', exportedAt: new Date().toISOString(),
     run: { ...run, after }, summary: summarizeReproduction(events, run.scenario),
     collection: { cloud: cloud.status, local: local.status, environment: environment.status, task: task.status },
+    ...(cloud.status === 'rejected' || local.status === 'rejected' || environment.status === 'rejected' || task.status === 'rejected'
+      ? {
+        collectionErrors: {
+          ...(cloud.status === 'rejected' ? { cloud: safeDiagnosticError(cloud.reason) } : {}),
+          ...(local.status === 'rejected' ? { local: safeDiagnosticError(local.reason) } : {}),
+          ...(environment.status === 'rejected' ? { environment: safeDiagnosticError(environment.reason) } : {}),
+          ...(task.status === 'rejected' ? { task: safeDiagnosticError(task.reason) } : {}),
+        },
+      }
+      : {}),
     task: status ? { state: status.state, ...('lastError' in status && status.lastError ? { lastError: { at: status.lastError.at, occurrence: status.lastError.occurrence, ...safeDiagnosticError({ status: status.lastError.pushStatus, code: status.lastError.errorCode }) } } : {}), ...('retryCount' in status ? { retryCount: status.retryCount, nextSendAt: status.nextSendAt } : {}) } : { unavailable: true },
-    scope: ['真实云端调度、所选 API 生成、正式分段、推送发送、SW 或 Android 原生接收和通知接口、本机收件与补收', '固定测试提示词；不复刻角色上下文、主动频率门禁、MCP、工具副作用、情绪和记忆', '通知接口成功不代表系统实际显示横幅；以用户观察为准', '时间戳来自不同设备时钟，跨端耗时仅供参考；云端记录保留7天，本机最多10轮'],
+    scope: [`真实云端调度、所选 API 生成、正式分段、推送发送、SW 或${IS_IOS_PACKAGE ? '' : ' Android '}原生接收和通知接口、本机收件与补收`, '固定测试提示词；不复刻角色上下文、主动频率门禁、MCP、工具副作用、情绪和记忆', '通知接口成功不代表系统实际显示横幅；以用户观察为准', '时间戳来自不同设备时钟，跨端耗时仅供参考；云端记录保留7天，本机最多10轮'],
     events,
   };
 }

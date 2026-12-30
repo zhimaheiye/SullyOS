@@ -37,7 +37,7 @@ const CompanionStageLoadingCurtain: React.FC<CompanionStageLoadingCurtainProps> 
   if (phase === 'hidden') return null;
   const opening = phase === 'opening';
   const textColor = lightSurface ? '#332d3b' : '#f8f5ff';
-  const mutedColor = lightSurface ? 'rgba(51,45,59,.5)' : 'rgba(248,245,255,.48)';
+  const mutedColor = lightSurface ? 'rgba(51,45,59,.75)' : 'rgba(248,245,255,.72)';
   const doorBackground = lightSurface
     ? `linear-gradient(150deg, color-mix(in srgb, ${surfaceColor} 14%, #fffaf3), color-mix(in srgb, ${accentColor} 9%, #f1ede5))`
     : `linear-gradient(150deg, color-mix(in srgb, ${surfaceColor} 86%, #171022), color-mix(in srgb, ${accentColor} 12%, #08060d))`;

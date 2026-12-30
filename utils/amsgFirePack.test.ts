@@ -1,3 +1,4 @@
+import { outputLimitMessage } from './outputLimit';
 import { describe, it, expect } from 'vitest';
 import {
   AMSG_SLOT_AWAY_HINT,
@@ -644,10 +645,19 @@ describe('last_skip 新原因', () => {
     expect(parseLastSkip(JSON.stringify({ ...base, reason: 'nonsense' }))).toBeNull();
   });
 
+  // 达到输出上限时 reason 不变、另带 outputLimit：旧记录（没这个字段）照旧那句，带了的说清原因。
+  it('empty-generation 带 outputLimit 时说明是输出上限，不带时一字不变', () => {
+    const withLimit = parseLastSkip(JSON.stringify({ ...base, reason: 'empty-generation', outputLimit: true }));
+    expect(withLimit).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+    expect(describeLastSkip(withLimit!, fmt)).toBe(`T${base.occurrenceMs} 的主动消息未发送：${outputLimitMessage()}`);
+    expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt))
+      .toBe(`T${base.occurrenceMs} 的主动消息未发送：TA 本次未生成可发送的内容。`);
+  });
+
   it('describeLastSkip 对每个原因都有人话（面板一行说明）', () => {
-    expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt)).toContain('没写出要说的话');
+    expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt)).toContain('未生成可发送的内容');
     expect(describeLastSkip({ ...base, reason: 'stale' }, fmt)).toContain('过去太久');
-    expect(describeLastSkip({ ...base, reason: 'declined' }, fmt)).toContain('不用再说');
+    expect(describeLastSkip({ ...base, reason: 'declined' }, fmt)).toContain('无需再发');
     expect(describeLastSkip({ ...base, reason: 'unanswered-limit' }, fmt)).toContain('连发上限');
   });
 
@@ -858,7 +868,7 @@ describe('fire_pack 版本对不上时说清该做什么', () => {
 
   it('旧包（worker 新、前端旧）→ 让用户打开一次网页重传', () => {
     expect(parseFirePack(pack(FIRE_PACK_VERSION - 1))).toBeNull();
-    expect(describeFirePackVersion(pack(FIRE_PACK_VERSION - 1))).toContain('前端比 worker 旧');
+    expect(describeFirePackVersion(pack(FIRE_PACK_VERSION - 1))).toContain('应用版本低于 Worker');
   });
 
   it('新包（前端新、worker 旧）→ 让用户去更新 Worker', () => {
@@ -898,7 +908,7 @@ describe('fire_pack v7 的 chat 段', () => {
   it('v6 的包直接拒（不做旧格式兼容）', () => {
     expect(parseFirePack(JSON.stringify({ ...base, v: 6 }))).toBeNull();
     expect(describeFirePackVersion(JSON.stringify({ ...base, v: 6 })))
-      .toContain('前端比 worker 旧');
+      .toContain('应用版本低于 Worker');
   });
 
   it('不带 chat 段照样合法（没开即时对话的角色就是这样）', () => {
@@ -1038,5 +1048,48 @@ describe('renderFirePack · 见面离开提醒拿掉冲突的通用提示', () =
     const out = renderFirePack(pack, Date.UTC(2026, 6, 17, 8), '任务');
     expect(out).toContain('突然想起了 小明');
     expect(out).toContain('语气更像真人突然想起对方');
+  });
+});
+
+
+// 应用内锁的状态到点渲染：过期的不写；缺字段时整块不出现（docs/app-lock.md）。
+describe('renderFirePack — 应用内锁状态', () => {
+  const now = Date.UTC(2026, 6, 17, 8, 0);
+  const lockPack: AmsgFirePack = {
+    v: FIRE_PACK_VERSION, builtAt: now - 3_600_000, pendingTasks: [], scene: null, selfScheduleEnabled: true,
+    template: `【当前时刻补充】${AMSG_SLOT_SCENE}\n${AMSG_SLOT_TASK_INSTRUCTION}`,
+    lastUserMessageAt: null, tzId: 'UTC', userTzId: 'UTC', targetName: '小明',
+  };
+
+  it('按到点时刻算剩余时长，已过期的不写', () => {
+    const rendered = renderFirePack({
+      ...lockPack,
+      appLocks: [
+        { label: '彼方', until: now + 45 * 60_000 },
+        { label: '你和对方的这个聊天窗口', until: now - 60_000 },
+      ],
+    }, now, '指令');
+    expect(rendered).toContain('### 你设下的锁');
+    expect(rendered).toContain('- 彼方：还剩约 45 分钟');
+    expect(rendered).not.toContain('聊天窗口');
+    expect(rendered).not.toContain('{{');
+  });
+
+  it('带着字段但锁都过期了：明说没锁（同本地私聊）', () => {
+    const rendered = renderFirePack({ ...lockPack, appLocks: [{ label: '彼方', until: now - 1 }] }, now, '指令');
+    expect(rendered).toContain('你现在没有锁着任何东西');
+  });
+
+  it('缺字段：不渲染状态块', () => {
+    const rendered = renderFirePack(lockPack, now, '指令');
+    expect(rendered).not.toContain('你设下的锁');
+    expect(rendered).not.toContain('没有锁着');
+  });
+
+  it('parseFirePack：缺字段放行，形状不对打回', () => {
+    expect(parseFirePack(JSON.stringify(lockPack))).not.toBeNull();
+    expect(parseFirePack(JSON.stringify({ ...lockPack, appLocks: [{ label: '彼方', until: now }] }))).not.toBeNull();
+    expect(parseFirePack(JSON.stringify({ ...lockPack, appLocks: [{ label: '彼方' }] }))).toBeNull();
+    expect(parseFirePack(JSON.stringify({ ...lockPack, appLocks: '彼方' }))).toBeNull();
   });
 });

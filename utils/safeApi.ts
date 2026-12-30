@@ -1027,3 +1027,19 @@ export function extractJson(raw: string, options: { allowTruncated?: boolean; si
     return null;
 }
 import { bindExplicitVisionPermit, isExplicitVisionRequest, type ExplicitVisionPermit } from './explicitVisionAction';
+
+
+export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
+    __sullyAllowEmptyOutput?: boolean;
+    __sullyTimeoutIncludesBody?: boolean;
+    __sullyResponseInfo?: any;
+    __sullyMeta?: any;
+    __sullyApiType?: any;
+    __sullyDiagnostic?: any;
+};
+
+export function extractSseStreamError(raw: string): SseStreamErrorInfo | null {
+    const asm = new SseAssembler();
+    for (const line of raw.split(/\r?\n/)) asm.feedLine(line);
+    return !asm.hasNormalFinish ? asm.streamErrorInfo : null;
+}

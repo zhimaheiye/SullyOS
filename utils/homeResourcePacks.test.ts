@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {resourcePacks,downloadResourcePack,pauseResourcePack,removeResourcePack,readPackAsset,resourcePackStatus,RESOURCE_PACK_DB,type ResourcePack,type PackFile} from '../apps/room3d/resourcePacks';
 import {createHomeResourceManifest} from '../scripts/home-resource-packs.mjs';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 function file(path:string,body:string,dependencies:string[]=[]):PackFile{return {path,bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex'),dependencies};}
 const modelPath='room3d/wardrobe/halloween-witch-dress.glb',texturePath='room3d/wardrobe/halloween-texture-efdfbe3287c0.jpg';
@@ -12,6 +13,21 @@ const address=(path:string)=>`https://local.invalid/${path}?v=ignored`;
 beforeEach(async()=>{await Promise.all(resourcePacks.map(p=>removeResourcePack(p.id)));});
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('optional home resource packs',()=>{
+ it('shares one Christmas download between the annex and wardrobe',()=>{
+  const pack=resourcePacks.find(p=>p.id==='christmas')!;
+  expect(pack.name).toBe('圣诞素材包');
+  const paths=pack.files.map(f=>f.path);
+  expect(paths.filter(p=>p.startsWith('room3d/christmas_')&&p.endsWith('.glb'))).toHaveLength(10);
+  expect(paths.filter(p=>p.startsWith('room3d/wardrobe/')&&p.endsWith('.glb'))).toHaveLength(33);
+  expect(paths.filter(p=>p.endsWith('.png'))).toHaveLength(43);
+  for(const path of paths.filter(p=>p.endsWith('.glb'))){
+   const bytes=readFileSync('public/'+path);
+   const model=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+   expect(model.asset,path).toEqual({version:'2.0'});
+  }
+  const otherPaths=new Set(resourcePacks.filter(p=>p!==pack).flatMap(p=>p.files.map(f=>f.path)));
+  expect(paths.some(p=>otherPaths.has(p))).toBe(false);
+ });
  it('publishes exact hashes, sizes and all GLB dependencies, including subpath-safe relative URLs',()=>{
   expect(createHomeResourceManifest()).toEqual(resourcePacks);
   for(const pack of resourcePacks){
@@ -63,11 +79,11 @@ describe('optional home resource packs',()=>{
   const {DB,openDB}=await import('./db');
   const character={id:'resource-pack-owner',name:'test',home3D:{rooms:[{id:'room',items:[{assetId:'halloween_bat_sofa',x:2}]}]},chibiStudio:{home3D:{hair:{wardrobe:{onepiece:'halloween-witch-dress'},wardrobeColors:{'halloween-witch-dress':{orange:'#123456'}}}}}};
   const db=await openDB();await new Promise<void>((resolve,reject)=>{const tx=db.transaction('characters','readwrite');tx.objectStore('characters').put(character);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
-  const before=await DB.exportFullData();expect(before.characters!.find(c=>c.id===character.id)).toMatchObject(character);
+  const before=await readLegacyFullData();expect(before.characters!.find(c=>c.id===character.id)).toMatchObject(character);
   expect(JSON.stringify(before)).not.toContain(RESOURCE_PACK_DB);expect(JSON.stringify(before)).not.toContain(pack().files[0].sha256);
   await removeResourcePack(pack().id);
   expect(await resourcePackStatus(pack())).toMatchObject({installed:false,savedBytes:0});expect(await readPackAsset(address(modelPath))).toBeUndefined();
-  const after=await DB.exportFullData();expect(after.characters!.find(c=>c.id===character.id)).toMatchObject(character);
+  const after=await readLegacyFullData();expect(after.characters!.find(c=>c.id===character.id)).toMatchObject(character);
   expect([...db.objectStoreNames]).not.toContain('packs');
  });
  it('does not fetch or open the resource database for ordinary assets',async()=>{

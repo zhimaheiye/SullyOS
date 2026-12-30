@@ -80,7 +80,7 @@ describe('服务端云端管理接入', () => {
         cause: { code: 'D1_DAILY_READ_LIMIT', message: "Your account has exceeded D1's free tier daily row read limit." },
       },
     } as any);
-    await expect(session.start(plan, 'request-1')).rejects.toThrow('今天的数据库读取额度用完了');
+    await expect(session.start(plan, 'request-1')).rejects.toThrow('今天的数据库读取额度已用完');
   });
 });
 
@@ -91,6 +91,7 @@ describe('云端清单显示边界', () => {
     expect(cloudResourceIdentity(resource('r2', { type: 'character', id: 'gone' }), []))
       .toEqual({ name: '未命名角色', detail: 'gone', local: false });
     expect(cloudResourceIdentity(resource('unknown'), [])).toEqual({ name: '归属未知', detail: 'unknown', local: false });
+    expect(cloudResourceIdentity({ ...resource('img'), kind: 'chat-blob' }, [])).toEqual({ name: '聊天图片', detail: 'img', local: false });
   });
 
   it('翻页保留已读取记录，以资源 ID 去重，不按同名角色合并', () => {

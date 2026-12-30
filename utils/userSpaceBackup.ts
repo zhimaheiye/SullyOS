@@ -381,3 +381,59 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     }
     return prepared.map(({ space }) => ({ id: space.id, name: space.name }));
 }
+
+const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [], custom_app_writes: [] };
+export const isOpaqueStore = (store: string) => Object.hasOwn(OPAQUE_STORE_ASSET_FIELDS, store);
+export async function mapOpaqueRow(store: string, row: any, map: (value: any) => Promise<any>) {
+    const fields = OPAQUE_STORE_ASSET_FIELDS[store].filter(field => row?.[field] !== undefined);
+    if (!fields.length) return row;
+    const mapped = { ...row };
+    for (const field of fields) mapped[field] = await map(row[field]);
+    return mapped;
+}
+
+export interface RescueExportOptions {
+    scope: 'current' | 'all';
+    includeApiKeys: boolean;
+}
+export interface RescueExportHooks {
+    discoverSpaces?: () => Promise<UserSpace[]>;
+    onSpace?: (space: UserSpace) => void;
+    onUnreadableRow: (space: UserSpace, store: string, row: any, error: unknown) => void;
+    onUnreadableBlob: (id: string, location: string | undefined, error: unknown) => void;
+    onAuxiliaryError: (section: string, error: unknown) => void;
+    extraFiles: (writtenRows: number) => Array<[name: string, text: string]>;
+}
+
+export async function writeSpaceVectorPage(
+    zip: { add(name: string, data: any, options?: any): Promise<unknown> },
+    path: string,
+    rows: any[],
+) {
+    const packed = [];
+    let total = 0;
+    for (const { vector, ...metadata } of rows) {
+        if (!(vector instanceof Float32Array || vector instanceof Uint8Array) || vector.byteLength % 4 !== 0) {
+            throw new Error('向量记录的二进制长度或类型无效');
+        }
+        packed.push({ metadata, byteLength: vector.byteLength, float32: vector instanceof Float32Array });
+        total += vector.byteLength;
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const { vector } of rows) {
+        bytes.set(new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength), offset);
+        offset += vector.byteLength;
+    }
+    await zip.add(path, JSON.stringify({ vectorPage: 1, rows: packed }));
+    await zip.add(path + '.bin', bytes, { compression: 'STORE' });
+}
+
+export async function exportUserSpacesForRescue(
+    _rescue: RescueExportHooks,
+    onProgress?: (text: string) => void,
+    onMissingAssets?: (items: BackupMissingAsset[]) => void,
+    options?: RescueExportOptions,
+): Promise<Blob> {
+    return exportUserSpaces('full', options?.scope ?? 'all', onProgress, false, onMissingAssets);
+}

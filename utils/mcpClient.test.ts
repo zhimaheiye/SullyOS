@@ -5,7 +5,6 @@ import {
     createMcpServer,
     loadMcpServers,
     saveMcpServers,
-    exportMcpLocal,
     importMcpLocal,
     getEnabledMcpServers,
     hasWorkerUnreachableMcpServer,
@@ -38,6 +37,9 @@ import {
 } from './mcpToolBridge';
 import { completeGroupChatWithMcp } from './groupChat/mcp';
 import { formatApiErrorPayload } from './safeApi';
+
+const { confirmOutsideReactMock } = vi.hoisted(() => ({ confirmOutsideReactMock: vi.fn() }));
+vi.mock('../components/os/confirmOutsideReact', () => ({ confirmOutsideReact: confirmOutsideReactMock }));
 
 const mkServer = (over: Partial<McpServerConfig>): McpServerConfig => ({
     ...createMcpServer('测试', 'https://mcp.example.com/mcp'),
@@ -149,9 +151,9 @@ describe('服务器配置持久化', () => {
         expect(loadMcpServers()).toEqual([]);
     });
 
-    it('导出/导入随备份走（原样字符串搬运）', () => {
+    it('旧备份里的服务器列表照样恢复', () => {
         saveMcpServers([mkServer({ name: 'A' })]);
-        const dump = exportMcpLocal();
+        const dump = { 'aetheros.mcp.servers': localStorage.getItem('aetheros.mcp.servers')! };
         localStorage.removeItem('aetheros.mcp.servers');
         expect(loadMcpServers()).toEqual([]);
         importMcpLocal(dump);
@@ -196,22 +198,22 @@ describe('服务器配置持久化', () => {
         expect(buildMcpOpenAITools('group_other').tools).toHaveLength(0);
     });
 
-    it('原生 tools 开关默认开启，可持久化并随 MCP 备份导入导出', () => {
+    it('原生 tools 开关默认开启，可持久化，旧备份里的值照样恢复', () => {
         expect(getMcpUseNativeTools()).toBe(true);
         setMcpUseNativeTools(false);
         expect(getMcpUseNativeTools()).toBe(false);
-        const dump = exportMcpLocal();
+        const dump = { 'aetheros.mcp.useNativeTools': localStorage.getItem('aetheros.mcp.useNativeTools')! };
         localStorage.removeItem('aetheros.mcp.useNativeTools');
         expect(getMcpUseNativeTools()).toBe(true);
         importMcpLocal(dump);
         expect(getMcpUseNativeTools()).toBe(false);
     });
 
-    it('云端执行破坏性工具的开关默认关闭，可持久化并随 MCP 备份导入导出', () => {
+    it('云端执行破坏性工具的开关默认关闭，可持久化，旧备份里的值照样恢复', () => {
         expect(getMcpAllowCloudDestructive()).toBe(false);
         setMcpAllowCloudDestructive(true);
         expect(getMcpAllowCloudDestructive()).toBe(true);
-        const dump = exportMcpLocal();
+        const dump = { 'aetheros.mcp.allowCloudDestructive': localStorage.getItem('aetheros.mcp.allowCloudDestructive')! };
         localStorage.removeItem('aetheros.mcp.allowCloudDestructive');
         expect(getMcpAllowCloudDestructive()).toBe(false);
         importMcpLocal(dump);
@@ -273,12 +275,16 @@ describe('MCP 高风险工具保护', () => {
                 annotations: { destructiveHint: true },
             }],
         });
-        vi.stubGlobal('window', { confirm: vi.fn().mockReturnValue(false) });
+        vi.stubGlobal('window', {});
+        confirmOutsideReactMock.mockResolvedValueOnce(false);
         const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
         const result = await callMcpTool(server, 'delete_note', { id: 'n1' });
         expect(result.success).toBe(false);
         expect(fetchSpy).not.toHaveBeenCalled();
+        // 走应用内确认框，不用浏览器原生 confirm
+        expect(confirmOutsideReactMock).toHaveBeenCalledTimes(1);
+        expect(String(confirmOutsideReactMock.mock.calls[0][0].message)).toContain('删除笔记');
     });
 });
 

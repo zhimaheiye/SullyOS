@@ -15,7 +15,7 @@
 .sully-share-preview{width:100%;max-width:330px;box-shadow:0 12px 30px #33263e22;transition:max-width .2s}
 .sully-share-preview-business{max-width:390px}
 .sully-share-preview canvas{display:block;width:100%;height:auto}
-.sully-share-preview-pane p{font-size:11px;color:#77717d;margin:0}
+.sully-share-preview-pane p{font-size:11px;color:#67616d;margin:0}
 .sully-share-preview-bar{display:flex;align-items:center;justify-content:center;gap:10px}
 .sully-share-dialog .sully-share-settings-toggle,.sully-share-settings-tabs{display:none}
 .sully-share-settings{min-width:0}
@@ -30,7 +30,7 @@
 .sully-share-image-actions{display:flex;gap:8px;margin:3px 0 7px}
 .sully-share-image-actions button{font-size:12px}
 .sully-share-presets{display:flex;gap:5px;flex-wrap:wrap}
-.sully-share-presets button{font-size:10px;padding:5px 8px;color:#776981;border:0;background:#f1edf4}
+.sully-share-presets button{font-size:12px;padding:5px 8px;color:#67596f;border:0;background:#f1edf4}
 .sully-share-note{font-size:12px;line-height:1.8;color:#77717d;margin:6px 0 0}
 .sully-share-error{color:#a43d43;font-size:12px;margin:3px 0}
 .sully-share-status{padding:8px 20px;margin:0;flex-shrink:0;max-height:80px;overflow:auto}
@@ -74,7 +74,7 @@
     .sully-share-dialog[data-compact-viewport=true] .sully-share-eyebrow{display:none}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-header h2{font-size:16px;margin:0}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-pane{padding:8px 12px;gap:6px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-bar p{font-size:9px}
+    .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-bar p{font-size:10px}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-toggle{min-height:34px;padding:6px 11px}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-tabs{padding:6px 12px 4px}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-tabs button{padding:5px 8px}
@@ -94,3 +94,12 @@
     .sully-share-footer button{padding:9px 10px}
 }
 @media(prefers-reduced-motion:reduce){.sully-share-dialog,.sully-share-dialog *{animation:none!important;transition:none!important}}
+/* 横过来的手机：让开左右刘海，头尾收紧 */
+html[data-sully-short] .sully-share-dialog{max-width:calc(100vw - 32px - var(--safe-left,0px) - var(--safe-right,0px))}
+html[data-sully-short] .sully-share-header{padding-block:7px}
+html[data-sully-short] .sully-share-eyebrow{display:none}
+html[data-sully-short] .sully-share-header h2{font-size:16px;margin:0}
+html[data-sully-short] .sully-share-footer{padding-block:7px}
+/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sully-share-dialog{margin-top:4px;max-height:calc(var(--visual-viewport-height,100dvh) - 8px)}
+html[data-sully-short] body.ios-keyboard-open .sully-share-footer{position:static}

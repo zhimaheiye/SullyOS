@@ -92,3 +92,12 @@ export const restoreSARLocalBackup = (
         } }));
     }
 };
+
+export function takeLegacyMarketMirror(row: any): string | undefined {
+    if (row?.id !== 'ls_mirror_v1') return;
+    const values = row.data?.data;
+    const raw = values?.[FISHING_MARKET_STORAGE_KEY];
+    if (typeof raw !== 'string') return;
+    delete values[FISHING_MARKET_STORAGE_KEY];
+    return raw;
+}

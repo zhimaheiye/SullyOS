@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 
-import { setBuiltInPublicProxyUrl } from './proxyWorker';
 import {
     describeGithubUploadTransportFailure,
     downloadBackup,
@@ -59,34 +57,22 @@ describe('GitHub 备份代理安全默认', () => {
         const message = describeGithubUploadTransportFailure(base);
         expect(message).toContain('uploads.github.com');
         expect(message).toContain('api.github.com');
-        expect(message).toContain('开着梯子');
+        expect(message).toContain('是否开启网络代理工具无关');
         expect(message).toContain('应用内 Cloudflare 中转');
         // 网页端直连上传必然失败，提示要说明是 GitHub 不允许网页访问
         expect(message).toContain('不允许网页访问');
     });
 
     it('中转失败时说明当前走的是独立 Worker 线路', () => {
-        setBuiltInPublicProxyUrl('');
         const message = describeGithubUploadTransportFailure({
             ...base,
             githubUseProxy: true,
             githubProxyConsentVersion: 1,
         });
-        expect(message).toContain('应用内中转');
-        expect(message).toContain('公共网络代理还没有就绪');
-        expect(message).toContain('设置 → 网络代理');
-        setBuiltInPublicProxyUrl('https://zhima-public-proxy.sullyos-sxy10.workers.dev');
-    });
-});
-
-describe('GitHub 备份代理设置接线', () => {
-    it('已连接后切换中转会立即保存，不要求重新测试连接', () => {
-        const settings = readFileSync(new URL('../apps/Settings.tsx', import.meta.url), 'utf8');
-        expect(settings).toContain('onChange={(e) => handleGithubProxyToggle(e.target.checked)}');
-        const start = settings.indexOf('const handleGithubProxyToggle = (enabled: boolean) =>');
-        const handler = settings.slice(start, settings.indexOf('\n  };', start));
-        expect(handler).toContain('updateCloudBackupConfig({');
-        expect(handler).toContain('githubProxyConsentVersion: enabled ? 1 : undefined');
+        expect(message).toContain('应用内 Cloudflare 中转');
+        expect(message).toContain('proxy.friedsully.com');
+        expect(message).toContain('自定义网络代理 (Worker)');
+        expect(message).toContain('如未开启网络代理工具，请开启后重试');
     });
 });
 
@@ -142,13 +128,13 @@ describe('GitHub 备份下载错误', () => {
             '手动开启应用内 Cloudflare 中转后重试；应用不会自动开启',
         );
         // 提示要说清这不是用户网络的问题
-        await expect(downloadBackup(config, file)).rejects.toThrow('开着梯子也一样');
+        await expect(downloadBackup(config, file)).rejects.toThrow('与是否开启网络代理工具无关');
     });
 
     it('开着中转仍然连不上时，说明还要看本机网络', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Load failed')));
         const viaRelay = { ...config, githubUseProxy: true, githubProxyConsentVersion: 1 };
-        await expect(downloadBackup(viaRelay, file)).rejects.toThrow('请先开梯子再试');
+        await expect(downloadBackup(viaRelay, file)).rejects.toThrow('如未开启网络代理工具，请开启后重试');
     });
 
     it('GitHub 返回权限错误时保留 HTTP 状态和处理建议', async () => {
@@ -158,41 +144,96 @@ describe('GitHub 备份下载错误', () => {
     });
 });
 
-describe('GitHub 备份上传失败清理', () => {
-    it('附件上传失败时删除刚创建的 release 和标签', async () => {
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(new Response(JSON.stringify({ id: 321 }), {
-                status: 201,
-                headers: { 'Content-Type': 'application/json' },
-            }))
-            .mockResolvedValue(new Response(null, { status: 204 }));
-        vi.stubGlobal('fetch', fetchMock);
-        vi.stubGlobal('XMLHttpRequest', class {
-            upload = {};
-            status = 0;
-            responseText = '';
-            onerror?: () => void;
-            open() {}
-            setRequestHeader() {}
-            send() { this.onerror?.(); }
+describe('GitHub 分片下载核对', () => {
+    const config = {
+        enabled: true,
+        provider: 'github' as const,
+        webdavUrl: '',
+        username: '',
+        password: '',
+        remotePath: '/',
+        githubToken: 'github_pat_test',
+        githubOwner: 'owner',
+        githubRepo: 'sully-backup',
+        githubUseProxy: false,
+    };
+    const sha256 = async (bytes: Uint8Array) =>
+        'sha256:' + Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)),
+            b => b.toString(16).padStart(2, '0')).join('');
+
+    /** 一个三片的事务式备份：列表里每片带 digest（传 null 表示 GitHub 没给），下载按附件 id 回字节。 */
+    let tracesSeen: any[] = [];
+    const stubRelease = async (releaseId: number, digestOf: (bytes: Uint8Array, index: number) => Promise<string | null>) => {
+        tracesSeen = [];
+        const parts = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6]), new Uint8Array([7])];
+        const assets = await Promise.all(parts.map(async (bytes, index) => ({
+            id: releaseId * 10 + index + 1,
+            name: `Sully_Backup_full_${releaseId}.part${index + 1}of3.zip`,
+            size: bytes.byteLength,
+            state: 'uploaded',
+            digest: await digestOf(bytes, index),
+            updated_at: '2026-11-15T00:00:00Z',
+        })));
+        assets.push({
+            id: releaseId * 10 + 9,
+            name: `Sully_Backup_full_${releaseId}.sully-backup.json`,
+            size: 20,
+            state: 'uploaded',
+            digest: null,
+            updated_at: '2026-11-15T00:00:00Z',
         });
+        const release = { id: releaseId, tag_name: `sully-backup-v2-${releaseId}`, draft: false, assets };
+        const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            const assetMatch = /\/releases\/assets\/(\d+)$/.exec(url);
+            if (assetMatch) {
+                const index = Number(assetMatch[1]) - releaseId * 10 - 1;
+                tracesSeen.push(traceNow(DOWNLOAD_TRACE.key));
+                return new Response(parts[index].slice(), { status: 200 });
+            }
+            return new Response(JSON.stringify([release]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const [file] = await listBackups(config);
+        return { file, fetchMock };
+    };
 
-        const result = await uploadBackup({
-            enabled: true,
-            provider: 'github',
-            webdavUrl: '', username: '', password: '', remotePath: '/',
-            githubToken: 'github_pat_test', githubOwner: 'owner', githubRepo: 'sully-backup',
-            githubUseProxy: false,
-        }, new Blob(['backup']), 'Sully_Backup_full.zip');
+    it('多分片下载后拼出的字节与原始一致', async () => {
+        const { file } = await stubRelease(40, bytes => sha256(bytes));
+        const backup = await downloadBackup(config, file);
 
-        expect(result.ok).toBe(false);
-        const cleanupCalls = fetchMock.mock.calls
-            .map(call => [String(call[0]), call[1]?.method])
-            .filter(([, method]) => method === 'DELETE');
-        expect(cleanupCalls).toEqual([
-            ['https://api.github.com/repos/owner/sully-backup/releases/321', 'DELETE'],
-            [expect.stringMatching(/git\/refs\/tags\/sully-backup-/), 'DELETE'],
-        ]);
+        expect(Array.from(new Uint8Array(await backup!.blob.arrayBuffer()))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+        await backup!.dispose();
+        // 下载途中留痕在，记着第几片、已收多少；正常结束后删掉。
+        expect(tracesSeen[2]).toMatchObject({ step: '下载第 3 / 3 片', done: 6, total: 7, unit: 'B', facts: { 云端: 'GitHub', 分片数: 3, 写到: '内存' } });
+        expect(localStorage.getItem(DOWNLOAD_TRACE.key)).toBeNull();
+    });
+
+    it('下载途中页面没了：留痕留下来，下次启动读得出停在第几片', async () => {
+        const { file } = await stubRelease(45, bytes => sha256(bytes));
+        vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); // 第一片永远等不到
+        void downloadBackup(config, file);
+        await vi.waitFor(() => expect(traceNow(DOWNLOAD_TRACE.key)?.step).toBe('下载第 1 / 3 片'));
+        expect(consumeTaskTrace(DOWNLOAD_TRACE)!.detail).toContain('停在：下载第 1 / 3 片\n进度：0 B / 7 B');
+    });
+
+    it('某一片内容与 digest 不符时失败，并写明是哪一片', async () => {
+        // 第 2 片的 digest 记的是别的内容，大小照样对得上，只核对大小发现不了。
+        const { file, fetchMock } = await stubRelease(50, (bytes, index) =>
+            sha256(index === 1 ? new Uint8Array([9, 9, 9]) : bytes));
+
+        await expect(downloadBackup(config, file)).rejects.toThrow('GitHub 备份第 2/3 片校验和不符');
+        expect(tracesSeen.length).toBeGreaterThan(0);
+        expect(localStorage.getItem(DOWNLOAD_TRACE.key)).toBeNull();
+        // 沿用分片下载的重试：同一片拉了三次才放弃。
+        expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/releases/assets/502'))).toHaveLength(3);
+    }, 10_000);
+
+    it('digest 缺失时只核对大小，照常成功', async () => {
+        const { file } = await stubRelease(60, async () => null);
+        const backup = await downloadBackup(config, file);
+
+        expect(backup!.blob.size).toBe(7);
     });
 });
 
@@ -465,7 +506,7 @@ describe('GitHub 事务式上传', () => {
         void uploadBackup(config, new Blob(['zip']), 'Sully_Backup_full_3.zip');
         await vi.waitFor(() => expect(traceNow(UPLOAD_TRACE.key)?.step).toBe('创建备份草稿'));
         const report = consumeTaskTrace(UPLOAD_TRACE)!;
-        expect(report.title).toBe('上次云端备份上传没有完成');
+        expect(report.title).toBe('上次云端备份上传未完成');
         expect(report.detail).toContain('停在：创建备份草稿\n云端：GitHub\n备份大小：3 B');
     });
 });

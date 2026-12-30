@@ -14,6 +14,7 @@ import { DB } from '../../utils/db';
 import { resolveDialogueApi } from '../../utils/characterApi';
 import { measureStickerStorage, moveStickers, newPersonalGroup, stickerBytes as bytes } from '../../utils/emojiLibrary';
 import { trackEvent } from '../../utils/analytics';
+import { matchesSearch } from '../../utils/textSearch';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import EmojiImage from './EmojiImage';
 import EmojiExportDialog from './EmojiExportDialog';
@@ -22,6 +23,9 @@ import StickerImportPanel from './StickerImportPanel';
 import StickerPicker from './StickerPicker';
 import { GROUP_FILTER_UNGROUPED, sortCharacterGroups } from '../character/CharacterGroupFilter';
 import StickerNames from './StickerNames';
+import Checkbox from '../os/Checkbox';
+import SearchField from '../os/SearchField';
+import Switch from '../os/Switch';
 import './StickerLibrary.css';
 
 type Props = {
@@ -35,6 +39,8 @@ type Props = {
     onClose: () => void;
     onChange: () => Promise<void>;
     onVision: (id: string, enabled: boolean) => Promise<void>;
+    /** 从群聊打开时传群成员：角色分配只列成员；「私聊看图」只影响私聊，不显示。 */
+    groupMemberIds?: string[];
 };
 const tabs = ['表情库', '角色分配', '本机空间'] as const;
 type Tab = (typeof tabs)[number];
@@ -53,6 +59,7 @@ export default function StickerLibrary({
     onChange,
     onVision,
     characterGroups,
+    groupMemberIds,
 }: Props) {
     const [tab, setTab] = useState<Tab>('表情库'),
         [group, setGroup] = useState(''),
@@ -90,7 +97,7 @@ export default function StickerLibrary({
             emojis.filter(
                 (row) =>
                     (!group || (row.categoryId || 'default') === group) &&
-                    row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+                    matchesSearch(row.name, query)
             ),
         [emojis, group, query]
     );
@@ -111,11 +118,11 @@ export default function StickerLibrary({
     ], [characterGroups]);
     const roleOptions = useMemo(() => {
         const names = new Map(characterGroups.map(g => [g.id, g.name]));
-        return characters.map(c => {
+        return characters.filter(c => !groupMemberIds || groupMemberIds.includes(c.id)).map(c => {
             const groupId = c.groupId && names.has(c.groupId) ? c.groupId : GROUP_FILTER_UNGROUPED;
             return { id: c.id, name: c.name, groupId, detail: names.get(groupId) || '未分组' };
         });
-    }, [characters, characterGroups]);
+    }, [characters, characterGroups, groupMemberIds]);
     const picked = useMemo(() => emojis.filter((row) => selected.has(row.name)), [emojis, selected]);
     const currentPage = Math.min(page, Math.max(0, Math.ceil(results.length / pageSize) - 1));
     const chooseGroup = (id: string) => {
@@ -283,13 +290,17 @@ export default function StickerLibrary({
                                 <section className="st-content">
                                     <div className="st-search">
                                         <MagnifyingGlass />
-                                        <input
+                                        <SearchField
+                                            className="flex-1"
+                                            inputClassName=""
+                                            icon={false}
                                             placeholder="搜索表情名称"
                                             aria-label="搜索表情名称"
                                             value={query}
-                                            onChange={(e) => {
-                                                setQuery(e.target.value);
+                                            onChange={(next) => {
+                                                setQuery(next);
                                                 setPage(0);
+                                                // 批量删除只提示张数，看不见的表情留在选中里会被一起删掉
                                                 setSelected(new Set());
                                             }}
                                         />
@@ -328,8 +339,9 @@ export default function StickerLibrary({
                                     )}
                                     {!results.length && (
                                         <p className="st-empty">
-                                            {query ? '没有找到这个名字' : '这个分组还没有表情'}
-                                            {!query && <button onClick={beginImport}>导入图片</button>}
+                                            {query.trim() ? '未找到匹配的表情' : '该分组暂无表情'}
+                                            {!query.trim() && <button onClick={beginImport}>导入图片</button>}
+                                            {query.trim() && group && <button onClick={() => chooseGroup('')}>显示全部</button>}
                                         </p>
                                     )}
                                     <div className="st-grid">
@@ -404,45 +416,43 @@ export default function StickerLibrary({
                                 </h2>
                                 <p>
                                     分给 TA
-                                    的表情名称会进入聊天上下文。组越多，留给聊天记录和设定的空间就越少。建议只分配常用组。
+                                    的表情名称会进入聊天上下文。分配的组越多，可用于聊天记录和设定的空间越少，建议仅分配常用组。
                                 </p>
                                 {groups.map((g) => (
                                     <label className="st-check" key={g.id}>
                                         <span>
                                             {g.name} <small>{counts.get(g.id) || 0} 张</small>
                                         </span>
-                                        <input
-                                            type="checkbox"
+                                        <Checkbox
                                             checked={visible(g, roleId)}
                                             disabled={busy || !role}
-                                            onChange={(e) => void setRoleGroup(g, e.target.checked)}
+                                            onChange={(next) => void setRoleGroup(g, next)}
                                         />
                                     </label>
                                 ))}
+                                {!groupMemberIds && <>
                                 <h2>私聊看图</h2>
                                 <label className="st-check">
                                     <span>让 TA 看懂我发的表情图片</span>
-                                    <input
-                                        type="checkbox"
+                                    <Switch
+                                        aria-label="让 TA 看懂我发的表情图片"
                                         checked={!!role?.stickerVision}
                                         disabled={
                                             !role ||
                                             busy ||
                                             (!role.stickerVision && (!roleApi.baseUrl || !roleApi.model))
                                         }
-                                        onChange={(e) => {
-                                            const checked = e.target.checked;
-                                            void change(() => onVision(roleId, checked));
-                                        }}
+                                        onChange={(checked) => void change(() => onVision(roleId, checked))}
                                     />
                                 </label>
                                 <p>
                                     {api.visionApi?.enabled
                                         ? '独立识图 API 会把已发送的表情转成描述。'
-                                        : '已发送的表情将交给当前对话模型，请确认它支持图片。'}{' '}
+                                        : '已发送的表情将交给当前对话模型，请确认该模型支持图片。'}{' '}
                                     当前模型：{roleApi.model || '请先在设置中配置'}
                                     。开启会增加用量，图库里的其他图片不会发送。
                                 </p>
+                                </>}
                             </section>
                         )}
                         {tab === '本机空间' && (
@@ -495,7 +505,6 @@ export default function StickerLibrary({
                                 )}
                                 <button
                                     onClick={() => {
-                                        trackEvent('刷新排查表情包');
                                         setScan(emojis.slice());
                                     }}
                                 >
@@ -585,7 +594,7 @@ export default function StickerLibrary({
                                 {action === 'delete' && (
                                     <>
                                         <h2>删除选中的 {picked.length} 张表情？</h2>
-                                        <p>从表情库移除。已经发出的聊天图片会保留。</p>
+                                        <p>从表情库移除。已发送的聊天图片会保留。</p>
                                         <button
                                             className="st-danger"
                                             disabled={busy}

@@ -5,8 +5,9 @@
  *   - 本地：其余角色。每次打开页面时，给超过等待时长没说话的角色一次性补上
  *     「你不在时 TA 发的消息」，时间戳铺在离开那段时间里。
  */
-import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
+import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../types';
 import { DB } from './db';
+import { warnOnSaveFailure } from './saveFailureNotice';
 import { ActiveMsgClient, buildFirePack } from './activeMsgClient';
 import { applyScheduledTask, isAmsg2EnabledForChar } from './amsg2Tasks';
 import { isAmsg2GlobalReady } from './amsg2ToolBridge';
@@ -16,21 +17,29 @@ import {
   findAwayGapStart,
   getLastAwayAnchorAt,
   planAwaySlots,
+  readAwayQuietHours,
+  awayQuietHoursEndAt,
+  deferAwaySlotsPastQuietHours,
+  type AwayQuietClocks,
   resolveAwayDelayMinutes,
   splitAwaySegments,
 } from './awayMessageCore';
-import { loadCharacterContextRange } from './chatContextRange';
+import { sortMessagesChronologically } from './dateHistory';
 import { ChatPrompts } from './chatPrompts';
 import { applyAssistantPostProcessing, hasSecondPassTag } from './applyAssistantPostProcessing';
 import { resolveDialogueApi } from './characterApi';
+import { resolveAuxiliaryApi } from './apiSlots';
 import { resolveDialogueLlmParams } from './dialogueLlmParams';
 import { extractContent, safeFetchJson } from './safeApi';
+import { isTruncatedCompletionAtOutputLimit } from './outputLimit';
+import { isCompanionPresent, subscribeCompanionPresence } from './companion/presence';
 import { buildAwayFireInstruction, readAwayAnchorInfo } from './awayMessagePrompt';
 import { formatFireTimeShort, renderFirePack, type AmsgFirePack } from './amsgFirePack';
 import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder, insertUserHolidayInProfile } from './userHolidays';
 import { renderWorldbookRolls } from './worldbook';
 import { createReplyRun, isReplyAbort } from './chatReplyCancellation';
 import { ActiveMsgStore } from './activeMsgStore';
+import { hasProviderConsent } from './providerConsent';
 import { checkSpecialDates, pickRandomNews, renderRealtimeWorldBlock, REALTIME_NEWS_PICK_COUNT } from './realtimeWorldCore';
 import { defaultRealtimeConfig, RealtimeContextManager } from './realtimeContext';
 import { weatherForCharacter } from './characterWeather';
@@ -51,6 +60,12 @@ export const isAwayCloudRoute = async (char: CharacterProfile): Promise<boolean>
   isAmsg2EnabledForChar(char) && await isAmsg2GlobalReady();
 
 // ─── 云端 ───
+
+/** 勿扰判定的两只钟，与 buildFirePack 给 worker 的 userTzId / tzId 同一口径。 */
+const awayQuietClocks = (char: CharacterProfile): AwayQuietClocks => {
+  const userTzId = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { userTzId, charTzId: resolveCharTimeZone(char) ?? userTzId };
+};
 
 const cloudInFlight = new Set<string>();
 const cloudCooldownUntil = new Map<string, number>();
@@ -77,12 +92,20 @@ export const syncCloudAwayTask = async (deps: {
   if (!char.awayMessage?.enabled || cloudInFlight.has(char.id)) return;
   if ((cloudCooldownUntil.get(char.id) ?? 0) > Date.now()) return;
   if (!await isAwayCloudRoute(char) || !char.activeMsg2Config) return;
+  // 自动同步，用户没在发东西：未同意这家服务商就不建也不续（只改时间也会让云端一直向它发送），不弹卡。
+  if (!hasProviderConsent(resolveDialogueApi(deps.apiConfig, char).baseUrl)) {
+    console.warn('[AwayMessage] 未同意该角色的对话服务商，不安排离开后消息', char.id);
+    return;
+  }
 
   cloudInFlight.add(char.id);
   try {
     const delayMinutes = resolveAwayDelayMinutes(char);
+    const quietHours = readAwayQuietHours(char.awayMessage.quietHours);
     const now = Date.now();
-    const targetMs = Math.max(deps.lastUserAt + delayMinutes * 60_000, now + 60_000);
+    const dueMs = Math.max(deps.lastUserAt + delayMinutes * 60_000, now + 60_000);
+    // 排期直接避开勿扰；之后起点变了落进勿扰的，由 worker 到点再推迟兜住。
+    const targetMs = awayQuietHoursEndAt(dueMs, quietHours, awayQuietClocks(char)) ?? dueMs;
     const sendAt = new Date(targetMs).toISOString();
     const record = (char.activeMsg2Config.tasks ?? []).filter(t => t.away).at(-1);
     const action = decideAwayTaskAction(record ? awaySendAtMs(record) : null, targetMs, now);
@@ -91,12 +114,12 @@ export const syncCloudAwayTask = async (deps: {
     if (action === 'renew' && record) {
       const { updated, failed } = await ActiveMsgClient.updatePendingTasksRemote([record.taskUuid], { nextSendAt: sendAt });
       if (updated > 0) {
-        deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+        warnOnSaveFailure(deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
           activeMsg2Config: {
             ...prev.activeMsg2Config,
             tasks: (prev.activeMsg2Config.tasks ?? []).map(t => t.taskUuid === record.taskUuid ? { ...t, nextSendAt: sendAt } : t),
           },
-        } : {});
+        } : {}), '[AwayMessage] 任务清单记账失败');
         return;
       }
       if (failed.length) throw new Error('离开后消息改期失败');
@@ -106,7 +129,7 @@ export const syncCloudAwayTask = async (deps: {
     const result = await ActiveMsgClient.scheduleCharacterTask({
       char,
       config: char.activeMsg2Config,
-      task: { mode: 'auto', firstSendTime: sendAt, recurrenceType: 'none', expirePolicy: 'force', away: { delayMinutes } },
+      task: { mode: 'auto', firstSendTime: sendAt, recurrenceType: 'none', expirePolicy: 'force', away: { delayMinutes, quietHours } },
       userProfile: deps.userProfile,
       groups: deps.groups,
       realtimeConfig: deps.realtimeConfig,
@@ -124,13 +147,13 @@ export const syncCloudAwayTask = async (deps: {
       createdAt: Date.now(),
       away: true,
     };
-    deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+    warnOnSaveFailure(deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
       activeMsg2Config: {
         ...prev.activeMsg2Config,
         // 旧的那条已经发过或不在了，换成新的；每个角色只留一条。
         tasks: applyScheduledTask((prev.activeMsg2Config.tasks ?? []).filter(t => !t.away), created, {}, Date.now()),
       },
-    } : {});
+    } : {}), '[AwayMessage] 任务清单记账失败');
   } catch (error) {
     console.warn('[AwayMessage] 云端任务同步失败', error);
     cloudCooldownUntil.set(char.id, Date.now() + FAILURE_COOLDOWN_MS);
@@ -138,6 +161,9 @@ export const syncCloudAwayTask = async (deps: {
     cloudInFlight.delete(char.id);
   }
 };
+
+/** 最近的消息（含已归档），按时间升序：见面的云端回复晚到时编号最大，按编号读会把它当成最后一次互动。 */
+const readRecentByTime = async (charId: string) => sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 50, true));
 
 /**
  * 见面与通话轮次落库后维护云端离开后消息：从最近消息（含已归档）取最后一次在场互动时刻，
@@ -150,7 +176,7 @@ export const syncCloudAwayTaskFromRecent = async (
   if (!char.awayMessage?.enabled || cloudInFlight.has(char.id)) return;
   if ((cloudCooldownUntil.get(char.id) ?? 0) > Date.now()) return;
   if (!await isAwayCloudRoute(char) || !char.activeMsg2Config) return;
-  const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  const recent = await readRecentByTime(char.id);
   const lastAnchorAt = getLastAwayAnchorAt(recent);
   if (lastAnchorAt == null) return;
   await syncCloudAwayTask({ ...deps, lastUserAt: lastAnchorAt });
@@ -171,12 +197,12 @@ export const cancelCloudAwayTasks = async (char: CharacterProfile, updateCharact
       console.warn('[AwayMessage] 取消云端任务失败', error);
     }
   }
-  updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+  warnOnSaveFailure(updateCharacter(char.id, prev => prev.activeMsg2Config ? {
     activeMsg2Config: {
       ...prev.activeMsg2Config,
       tasks: (prev.activeMsg2Config.tasks ?? []).filter(t => !cancelled.has(t.taskUuid)),
     },
-  } : {});
+  } : {}), '[AwayMessage] 任务清单记账失败');
 };
 
 // ─── 本地 ───
@@ -200,13 +226,23 @@ export const runLocalAwayMessages = async (deps: LocalAwayDeps): Promise<void> =
   localRunning = true;
   try {
     for (const char of deps.getCharacters().filter(c => c.awayMessage?.enabled)) {
-      if ((localCooldownUntil.get(char.id) ?? 0) > Date.now() || deps.isBusyWith(char.id)) continue;
+      if ((localCooldownUntil.get(char.id) ?? 0) > Date.now() || deps.isBusyWith(char.id) || isCompanionPresent(char.id)) continue;
+      const controller = new AbortController();
+      const unsubscribe = subscribeCompanionPresence(charId => {
+        if (charId === char.id && isCompanionPresent(charId)) {
+          controller.abort(new DOMException('已进入同行，停止同角色的离开后消息', 'AbortError'));
+        }
+      });
       try {
         if (await isAwayCloudRoute(char)) continue;
-        await generateLocalAwayMessages(char, deps);
+        controller.signal.throwIfAborted();
+        await generateLocalAwayMessages(char, deps, controller.signal);
       } catch (error) {
+        if (controller.signal.aborted) continue;
         console.warn(`[AwayMessage] ${char.name} 的离开后消息生成失败`, error);
         localCooldownUntil.set(char.id, Date.now() + FAILURE_COOLDOWN_MS);
+      } finally {
+        unsubscribe();
       }
     }
   } finally {
@@ -214,10 +250,11 @@ export const runLocalAwayMessages = async (deps: LocalAwayDeps): Promise<void> =
   }
 };
 
-const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAwayDeps): Promise<void> => {
+const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAwayDeps, signal: AbortSignal): Promise<void> => {
   const delayMs = resolveAwayDelayMinutes(char) * 60_000;
   const now = Date.now();
-  const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  const recent = await readRecentByTime(char.id);
+  signal.throwIfAborted();
   const lastUserAt = findAwayGapStart(recent, delayMs, now);
   if (lastUserAt == null) return;
   const userProfile = deps.getUserProfile();
@@ -225,7 +262,14 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
 
   // 时刻不早于最后一条消息：显示顺序看 id，时间戳倒挂会让气泡上的钟跳回去。
   const lastMsgAt = recent.at(-1)?.timestamp ?? lastUserAt;
-  const slots = planAwaySlots(lastUserAt, delayMs, now).map(t => Math.max(t, lastMsgAt + 1));
+  const slots = deferAwaySlotsPastQuietHours(
+    planAwaySlots(lastUserAt, delayMs, now),
+    readAwayQuietHours(char.awayMessage?.quietHours),
+    awayQuietClocks(char),
+    now,
+  ).map(t => Math.max(t, lastMsgAt + 1));
+  // 全落在还没结束的勿扰里：这次不补，勿扰结束后下次打开再补。
+  if (!slots.length) return;
   const userName = userProfile.name || '对方';
   const showClock = char.timeAwarenessEnabled !== false;
   const tzId = resolveCharTimeZone(char) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -235,6 +279,7 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
   });
 
   await runLocalProactiveTurn(char, {
+    signal,
     apiConfig: deps.getApiConfig(),
     userProfile,
     groups: deps.getGroups(),
@@ -247,8 +292,11 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
     meta: { awayMessage: true },
     place: text => splitAwaySegments(text, slots.length).map((segment, i) => ({ text: segment, at: slots[i] })),
     // 生成期间对方回来说了话：这段离开已经结束，补的消息作废。
-    stillWanted: async () =>
-      findAwayGapStart(await DB.getRecentMessagesByCharId(char.id, 50, true), delayMs, Date.now()) === lastUserAt,
+    stillWanted: async () => {
+      const recent = await readRecentByTime(char.id);
+      return !signal.aborted && !deps.isBusyWith(char.id) && !isCompanionPresent(char.id)
+        && findAwayGapStart(recent, delayMs, Date.now()) === lastUserAt;
+    },
   });
 };
 
@@ -279,6 +327,7 @@ const buildMultiSendLines = (userName: string, slots: number[], showClock: boole
 // 本地这一轮也不跑 MCP 工具循环，不执行的就不教。逐字对照见 awayMessage.parity.test.ts。
 
 export interface LocalProactiveTurn {
+  signal?: AbortSignal;
   apiConfig: APIConfig;
   userProfile: UserProfile;
   groups: GroupProfile[];
@@ -354,11 +403,8 @@ const evaluateLocalTurnEmotion = async (
   char: CharacterProfile, userProfile: UserProfile, apiConfig: APIConfig, prompt: string,
 ): Promise<void> => {
   if (isEmotionEvalSkipped() || !isScheduleFeatureOn(char) || !char.emotionConfig?.enabled) return;
-  const stream = !!(apiConfig.stream ?? false);
-  const custom = char.emotionConfig.api;
-  const api = custom?.baseUrl
-    ? { ...custom, stream: (custom as typeof custom & { stream?: boolean }).stream ?? stream }
-    : { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model, stream };
+  const resolved = resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig);
+  const api = { ...resolved, stream: !!(resolved.stream ?? false) };
   try {
     // 动态导入：useChatAI 自己也引用本模块。
     const { evaluateEmotionBackground } = await import('../hooks/useChatAI');
@@ -370,21 +416,29 @@ const evaluateLocalTurnEmotion = async (
 
 /** 用云端模板生成并落库，返回有没有真的发出去。 */
 export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalProactiveTurn): Promise<boolean> => {
+  turn.signal?.throwIfAborted();
   const api = resolveDialogueApi(turn.apiConfig, char);
   if (!api.baseUrl) return false;
   const { userProfile, groups, realtimeConfig } = turn;
   const dateLeave = turn.meta.dateLeaveReminder === true;
   const renderAt = turn.renderAt ?? Date.now();
 
-  const [range, allEmojis, allCategories] = await Promise.all([
-    loadCharacterContextRange(char), DB.getEmojis(), DB.getEmojiCategories(),
-  ]);
+  const [allEmojis, allCategories] = await Promise.all([DB.getEmojis(), DB.getEmojiCategories()]);
+  turn.signal?.throwIfAborted();
   const { emojis, categories } = ChatPrompts.filterVisibleEmojis(allEmojis, allCategories, char.id);
-  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories });
-  // 新版 Worker 的模板里概率世界书条目带着占位标记、等到点再抽；本地这一刻就是「到点」，
-  // 用 Worker 同一个函数当场抽一次。整轮（含二轮请求）共用这一次的结果。
+  // 本地这一刻就知道是哪一类：世界书生效场景在打包时直接按这一类挑（与 worker 到点按类型
+  // 去掉标记块的结果逐字一致，见 worldbook 的 renderWorldbookRolls）。
+  const proactiveKind = dateLeave ? 'dateLeave' : 'away';
+  // 后处理复用打包时读取的同一份原文。自动归档水位落后时，提前再读一份可能把整段私聊装两次。
+  // 仅限这一轮，落库和回连前的 stillWanted 仍然查最新消息。
+  let contextMsgs: Message[] = [];
+  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, {
+    proactiveKind, onLocalContext: messages => { contextMsgs = messages; },
+  });
+  // 万一模板里带着推迟标记（概率条目等到点再抽），本地这一刻就是「到点」，
+  // 用 Worker 同一个函数当场判一次。整轮（含二轮请求）共用这一次的结果。
   const pack = Array.isArray(built.worldbookRolls)
-    ? { ...built, template: renderWorldbookRolls(built.template, built.worldbookRolls) }
+    ? { ...built, template: renderWorldbookRolls(built.template, built.worldbookRolls, undefined, proactiveKind) }
     : built;
   const timely = await loadLocalTimelyBlocks(char, realtimeConfig, pack, renderAt);
   const toMessages = (instruction: string) => [{
@@ -404,8 +458,11 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
   });
   const baseUrl = api.baseUrl.replace(/\/+$/, '');
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` };
+  turn.signal?.throwIfAborted();
   const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-    method: 'POST', headers,
+    method: 'POST', headers, signal: turn.signal,
+    // 主动消息没有能显示原因的地方：空回复照旧当作这次没发，下次打开再试
+    __sullyAllowEmptyOutput: true,
     body: JSON.stringify({
       model: llm.model || api.model,
       messages,
@@ -415,6 +472,7 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
       ...llm.extraBody,
     }),
   }, 2, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: turn.purpose });
+  turn.signal?.throwIfAborted();
 
   const raw = extractContent(data);
   let placed = turn.place(raw).filter(p => p.text.trim());
@@ -447,22 +505,27 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
       await applyAssistantPostProcessing(text, {
         char, userProfile, emojis, categories, realtimeConfig, groups,
         spokenAt: at,
-        contextMsgs: range.messages,
+        contextMsgs,
         fullMessages: secondPassMessages,
         // 思考链只挂在第一段：整轮只有一份推理。
         initialData: i === 0 ? data : null,
-        historyMsgCount: range.messages.length,
+        historyMsgCount: contextMsgs.length,
         mcdInheritMeta: turn.meta,
         xhsCaches: {
           xsecTokenCache: new Map(), noteTitleCache: new Map(), commentUserIdCache: new Map(),
           commentAuthorNameCache: new Map(), commentParentIdCache: new Map(),
         },
-        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens } },
+        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens, reasoningEffort: api.reasoningEffort } },
         hooks: { setMessages: notifyProgress, addToast: () => {} },
         instantRender: true,
         messageTimestamp: at,
         replyRun: run,
         beforeSecondPass: ensureWanted,
+        // 回复被输出上限截断时只标整轮最后一段：截断点在最后。只有一段时后处理自己看（含回连那次），
+        // 多段时后几段手上没有响应，由这里按首轮响应告诉它。
+        ...(i === placed.length - 1
+          ? { markOutputLimitTruncation: true, outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data) }
+          : {}),
       });
     }
     run.markCompleted();

@@ -22,7 +22,7 @@ export const AMSG_SCRIPT_NAME = 'sullyos-amsg';
 export const AMSG_D1_NAME = 'sullyos-amsg';
 
 /** 上传时的模块名，同时是 metadata.main_module，两处必须一致。 */
-const MAIN_MODULE = 'worker.bundle.js';
+export const MAIN_MODULE = 'worker.bundle.js';
 
 /**
  * 随站点一起发布的成品代码与配置。公开版只从当前站点同源读取，不默认拉取任何
@@ -427,7 +427,7 @@ interface CfResponse<T = unknown> {
 const relayUrl = (apiPath: string): string =>
   `${requireProxyWorkerUrl()}/cf-api?path=${encodeURIComponent(apiPath)}`;
 
-async function cfApi<T = unknown>(
+export async function cfApi<T = unknown>(
   token: string,
   apiPath: string,
   init: { method?: string; body?: FormData | string; contentType?: string } = {},
@@ -603,7 +603,7 @@ export async function verifyToken(
  * GET /accounts 是用户级端点，返回这人名下所有账号，跟 token 授权了哪个无关，
  * 所以不能直接拿第一个用。挨个问「这个账号下能不能列 Worker」，能列的才算数。
  */
-async function findUsableAccounts(token: string): Promise<CfResponse<CfAccount[]>> {
+export async function findUsableAccounts(token: string): Promise<CfResponse<CfAccount[]>> {
   const listed = await cfApi<CfListEnvelope<CfAccount>>(token, '/accounts?per_page=50');
   if (!listed.ok) return { ...listed, body: null } as CfResponse<CfAccount[]>;
   const all = listed.body?.result ?? [];

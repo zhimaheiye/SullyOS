@@ -85,3 +85,9 @@ export function missingBackupAssetFiles(items: readonly BackupMissingAsset[]): A
 export function writeMissingBackupAssets(zip: ZipFileWriter, items: readonly BackupMissingAsset[]): void {
     for (const [name, text] of missingBackupAssetFiles(items)) zip.file(name, text);
 }
+
+export const damagedBackupAssetsOutcome = (items: readonly BackupMissingAsset[], total = items.length): string => {
+    const kept = items.filter(item => item.kept).length;
+    return kept === total ? '本机原有的内容已保留。'
+        : `${kept ? `${total > items.length ? '部分文件' : `其中 ${kept} 份`}保留了本机原有的内容，其余` : '这些文件'}无法从此备份恢复。如有更早的完整备份，可从中找回。`;
+};

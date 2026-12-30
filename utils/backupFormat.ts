@@ -602,3 +602,10 @@ export async function openLegacyBackup(zip: ZipFileReader, options: AssembleV2Op
     }
     return data;
 }
+
+/** Before mode was recorded, a media patch carried mediaAssets in place of characters. */
+export function isMediaOnlyBackup(data: Pick<FullBackupData, 'collaborationBackupMode' | 'characters' | 'mediaAssets'>): boolean {
+    return data.collaborationBackupMode === 'media_only' || (data.collaborationBackupMode == null
+        && data.characters === undefined && Array.isArray(data.mediaAssets));
+}
+

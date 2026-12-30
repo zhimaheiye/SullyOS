@@ -1,4 +1,5 @@
 import { resolveDialogueApi } from './characterApi';
+import { resolveEffectiveSlot, resolveGlobalMainApi } from './apiSlots';
 import { resolveScheduledLlmParams } from './dialogueLlmParams';
 import { isAnthropicEndpoint, normalizeLlmBaseUrl, type LlmApiType } from './llmEndpoint';
 /**
@@ -22,6 +23,7 @@ import { isAnthropicEndpoint, normalizeLlmBaseUrl, type LlmApiType } from './llm
  */
 
 import type { APIConfig, ActiveMsg2CharacterConfig, CharacterProfile } from '../types';
+import type { CloudGenPurpose } from './amsgCloudGenJob';
 
 /** 凭据行的值：三个字段全必填，服务端只查非空、不做格式校验。 */
 export interface LlmCredentialValue {
@@ -67,13 +69,23 @@ export const normalizeChatApiUrl = (baseUrl: string, apiType?: LlmApiType): stri
  *   instant  即时对话，使用当轮请求终值（OpenAI 兼容模式可包含 -thinking 后缀）。
  *            与 chat 分开，防止刷新配置时覆盖正在生成的这一轮请求。
  *   emotion  即时对话那一轮的情绪评估（副 API；没单独配就回落到全局聊天 API）
- *   memory   记忆宫殿的后台活儿（门牌整理这类）。用的是记忆宫殿副 API
- *            （memoryPalaceConfig.lightLLM），跟上面三份都不是同一个——它现在是全局
- *            一份配置，但照旧按角色存一行：删角色时跟着一起清，将来真做成分角色也不用动。
+ *   memory   旧版门牌整理用的那一行，已经不再写入，留在清单里只为删角色时一起清掉。
+ *   gen-*    代跑（本机拼、云端代跑）各功能这一次实际使用的那套 API，每次交任务都覆盖：
+ *            gen-schedule（日程）、gen-persona-sim（人格模拟）、gen-dream（梦境）、gen-date（见面）、
+ *            gen-memory-extract（记忆提取）、gen-memory-compress（事件压缩）、gen-memory-digest（认知消化）、gen-memory-plate（门牌整理）、
+ *            gen-friend-feed（哔哔）、gen-friend-reply（哔哔接话）、gen-check-phone（查手机）。各功能用的 API 不一样（人格模拟走查手机独立 API），
+ *            不能借用 chat 那一行。
  */
-export type LlmCredentialPurpose = 'chat' | 'instant' | 'emotion' | 'memory';
+export type LlmCredentialPurpose =
+  | 'chat' | 'instant' | 'emotion' | 'memory'
+  | 'gen-schedule' | 'gen-persona-sim' | 'gen-dream' | 'gen-date' | 'gen-memory-extract' | 'gen-memory-compress' | 'gen-memory-digest' | 'gen-memory-plate'
+  | 'gen-friend-feed' | 'gen-friend-reply' | 'gen-check-phone';
 
-export const ALL_CREDENTIAL_PURPOSES: readonly LlmCredentialPurpose[] = ['chat', 'instant', 'emotion', 'memory'];
+export const ALL_CREDENTIAL_PURPOSES: readonly LlmCredentialPurpose[] = [
+  'chat', 'instant', 'emotion', 'memory',
+  'gen-schedule', 'gen-persona-sim', 'gen-dream', 'gen-date', 'gen-memory-extract', 'gen-memory-compress', 'gen-memory-digest', 'gen-memory-plate',
+  'gen-friend-feed', 'gen-friend-reply', 'gen-check-phone',
+];
 
 /** 角色名下某个用途的 credId。上游只当它是不透明字符串（1–128 字符、不含控制字符）。 */
 export const charCredId = (charId: string, purpose: LlmCredentialPurpose): string =>
@@ -83,11 +95,13 @@ export const charCredId = (charId: string, purpose: LlmCredentialPurpose): strin
 export const charCredIds = (charId: string): string[] =>
   ALL_CREDENTIAL_PURPOSES.map((purpose) => charCredId(charId, purpose));
 
+const CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join('|')})$`);
+
 /** 把 credId 拆回「哪个角色、什么用途」；不认识的形状返回 null。 */
 export const parseCharCredId = (
   credId: string,
 ): { charId: string; purpose: LlmCredentialPurpose } | null => {
-  const m = /^char:(.+)\/(chat|instant|emotion|memory)$/.exec(credId || '');
+  const m = CHAR_CRED_ID_PATTERN.exec(credId || '');
   return m ? { charId: m[1], purpose: m[2] as LlmCredentialPurpose } : null;
 };
 
@@ -142,33 +156,32 @@ export const buildCharInstantCredRow = (
 };
 
 /**
- * 情绪评估那一行的值：角色单独配了情绪 API 就用它，否则回落到全局聊天 API
- * ——回落口径与本地评估那条路（useChatAI 的 emotionApi）一致。
+ * 情绪评估那一行的值：优先解析全局 / 角色传入的情绪副 API（含 presetId 引用），
+ * 未单独配置时回落到全局主对话 API。
  */
 export const buildCharEmotionCredRow = (
   charId: string,
-  emotionApi: { baseUrl?: string; apiKey?: string; model?: string } | null | undefined,
-  apiConfig: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>,
+  emotionApi: { baseUrl?: string; apiKey?: string; model?: string; apiType?: LlmApiType; presetId?: string; presetFp?: string } | null | undefined,
+  apiConfig: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'apiType' | 'presetId' | 'presetFp'>,
 ): LlmCredentialRow | null => {
-  const source = emotionApi?.baseUrl ? emotionApi : apiConfig;
+  const resolvedEmotion = resolveEffectiveSlot(emotionApi);
+  const resolvedMain = resolveGlobalMainApi(apiConfig as APIConfig);
+  const source = resolvedEmotion ?? resolvedMain;
   const value = toCredentialValue(source);
   return value ? { credId: charCredId(charId, 'emotion'), value } : null;
 };
 
 /**
- * 记忆宫殿后台活儿那一行的值：记忆宫殿副 API（memoryPalaceConfig.lightLLM）。
- *
- * **不回落到全局聊天 API**——本地那条路也不回落（记忆宫殿 App 的手动按钮在副 API 没配时
- * 直接报错），拿主 API 悄悄跑一遍后台整理会把用户的主 API 额度花在他没同意的地方。
- * 没配就返回 null，调用方据此不走云端、留在本地按原来的规矩处理。
+ * 代跑那一行的值：调用方给的就是本地这次请求会用的那套 API（模型名原样，不加任何后缀）。
+ * 缺字段返回 null，调用方留在本机生成，不回落到别的 API 冒充。
  */
-export const buildCharMemoryCredRow = (
+export const buildCharGenCredRow = (
   charId: string,
-  lightLLM: { baseUrl?: string; apiKey?: string; model?: string } | null | undefined,
+  purpose: CloudGenPurpose,
+  api: { baseUrl?: string; apiKey?: string; model?: string; apiType?: LlmApiType } | null | undefined,
 ): LlmCredentialRow | null => {
-  if (!lightLLM?.baseUrl || !lightLLM.apiKey) return null;
-  const value = toCredentialValue(lightLLM);
-  return value ? { credId: charCredId(charId, 'memory'), value } : null;
+  const value = toCredentialValue(api);
+  return value ? { credId: charCredId(charId, `gen-${purpose}` as const), value } : null;
 };
 
 // ─── 「传过没有、变了没有」的指纹底账 ───
@@ -247,8 +260,13 @@ export const forgetAllCredIds = (): void => writeCredFingerprints({});
 /** 底账里现在记着哪些 credId（后台补传按它决定要重算哪几行）。 */
 export const knownCredIds = (): string[] => Object.keys(readCredFingerprints());
 
-/** 上游单批 PUT 的上限，超了要自己切片。 */
-export const CRED_PUT_BATCH_MAX = 100;
+/**
+ * 一次 PUT 最多带的凭据条数，超了要自己切片。
+ *
+ * 上游按条数收到 100 条，先撞到的是 Cloudflare 免费套餐每次请求 50 次 D1 查询的上限：
+ * 每条要 2 次，另有整批共用的 2 次，最多放得下 24 条（transferReduction.e2e.test.ts 按真上游数着）。
+ */
+export const CRED_PUT_BATCH_MAX = 20;
 
 export const chunkCredRows = (rows: LlmCredentialRow[], size = CRED_PUT_BATCH_MAX): LlmCredentialRow[][] => {
   const out: LlmCredentialRow[][] = [];

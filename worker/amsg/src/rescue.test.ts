@@ -12,6 +12,7 @@ import { createD1Adapter } from '@rei-standard/amsg-server/cloudflare';
 import worker from './index';
 import { buildThirdPartyPushEndpoint } from '../../../utils/amsgThirdPartyPush';
 import { packStateValue } from '../../../utils/amsgFirePack';
+import { compactFirePackTemplate } from '../../../utils/amsgTemplateParts';
 import {
   AMSG_RESCUE_ALERT_WINDOW_MS,
   AMSG_RESCUE_RESULT_KIND,
@@ -58,7 +59,7 @@ const setup = async () => {
   const env: any = {
     AMSG_MASTER_KEY: 'c'.repeat(64), AMSG_SERVER_TOKEN: serverToken,
     VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey,
-    DB: d1, INSTANT_TICK: { idFromName: (name: string) => name, get: () => ({ kick: vi.fn(async () => {}) }) },
+    DB: d1, INSTANT_TICK: { idFromName: (name: string) => name, get: () => ({ fetch: async () => new Response(null, { status: 204 }) }) },
   };
   const executionCtx = { waitUntil: (_promise: Promise<unknown>) => {} };
   const externalRequests: Request[] = [];
@@ -80,15 +81,20 @@ const setup = async () => {
   const firePack = { v: 7, template: '你是测试角色。\n'.repeat(20), builtAt: 1_700_000_000_000, chat: { messages: [{ role: 'user', content: '早上好' }], builtAt: 1 } };
   const toolPack = { v: 1, charName: '测试角色', memories: [{ date: '2026-10-03', summary: '一起看了海', mood: 'happy' }] };
   const bigValue = JSON.stringify({ blob: '大'.repeat(120_000) }); // > 200 KB UTF-8，上游会分块存
-  // 即时对话那一轮的快照：fire_pack 在值里又单独压了一层。
-  const instantPack = { v: 7, template: '即时快照', builtAt: 2, chat: { messages: [{ role: 'user', content: '在吗' }], builtAt: 2 } };
-  const instantInput = { v: 1, charId: 'c1', packedFirePack: await packStateValue(JSON.stringify(instantPack)) };
+  // 即时对话那一轮的快照：fire_pack 在值里又单独压了一层，定时模板拆成引用聊天内容的片段。
+  const persona = '你是测试角色，住在海边的旧灯塔里，每天傍晚去码头。';
+  const instantPack = { v: 7, template: `即时快照\n${persona}`, builtAt: 2, chat: { messages: [{ role: 'system', content: persona }, { role: 'user', content: '在吗' }], builtAt: 2 } };
+  const compactPack = compactFirePackTemplate(instantPack);
+  expect(compactPack).toHaveProperty('templateParts');
+  const instantInput = { v: 1, charId: 'c1', packedFirePack: await packStateValue(JSON.stringify(compactPack)) };
   const now = Date.now();
   const put = await client.putClientState([
     { namespace: 'amsg:char:c1', key: 'fire_pack', value: await packStateValue(JSON.stringify(firePack)), updatedAt: now },
     { namespace: 'amsg:char:c1', key: 'tool_pack', value: JSON.stringify(toolPack), updatedAt: now },
     { namespace: 'amsg:char:c2', key: 'fire_pack', value: bigValue, updatedAt: now },
     { namespace: 'amsg:instant-input', key: 'turn-1', value: JSON.stringify(instantInput), updatedAt: now },
+    // 聊天图片不进导出清单（下面那份清单的精确比对会把它拦下来）。
+    { namespace: 'amsg:chat-blob', key: 'f'.repeat(64), value: `data:image/png;base64,${'A'.repeat(300_000)}`, updatedAt: now },
   ]);
   expect(put?.success, JSON.stringify(put?.error)).toBe(true);
   const creds = await client.putLlmCredentials([
@@ -112,7 +118,7 @@ const rescueCall = (path: string, token: string | null, body?: unknown) =>
   });
 
 describe('救援模式', () => {
-  it('没设口令时 /rescue 不存在，config-check 报「关着、没有记录」', async () => {
+  it('没设口令时 /rescue 不存在，config-check 报「关着、暂无记录」', async () => {
     await setup();
     expect((await fetch(`${baseUrl}/rescue`)).status).toBe(404);
     expect((await rescueCall('manifest', rescueToken)).status).toBe(404);
@@ -170,7 +176,7 @@ describe('救援模式', () => {
     expect(byKey['amsg:char:c1/tool_pack'].value).toEqual(toolPack);
     // 分块存的大值要拼回完整原文。
     expect(byKey['amsg:char:c2/fire_pack'].value).toEqual(JSON.parse(bigValue));
-    // 嵌套压缩的那层也要解开，不然最完整的即时对话快照在文件里是乱码。
+    // 嵌套压缩的那层也要解开、拆成片段的模板要拼回，不然最完整的即时对话快照在文件里是乱码。
     expect(byKey['amsg:instant-input/turn-1'].value).toEqual({ v: 1, charId: 'c1', packedFirePack: instantPack });
 
     const credItem = manifest.items.find((item: any) => item.source === 'llm_credentials');
@@ -245,7 +251,7 @@ describe('救援模式', () => {
     env.AMSG_RESCUE_TOKEN = 'short';
     const page = await fetch(`${baseUrl}/rescue`);
     expect(page.status).toBe(503);
-    expect(await page.text()).toContain('太短');
+    expect(await page.text()).toContain('过短');
     expect((await rescueCall('manifest', 'short')).status).toBe(403);
     expect(await configCheck()).toEqual({ active: false, episode: null });
     expect(externalRequests.length).toBe(0);

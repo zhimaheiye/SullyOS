@@ -35,6 +35,7 @@ export interface NetworkRequestIdentity {
         | 'llm'
         | 'embedding'
         | 'rerank'
+        | 'decision'
         | 'vector-db'
         | 'amsg2'
         | 'music'
@@ -94,6 +95,8 @@ export interface IdentifyNetworkRequestInput {
     ambientMeta?: ApiCallMeta;
     pageOrigin?: string;
     endpoints?: ConfiguredEndpointSnapshot;
+    /** 宿主是安装包（iOS 与安卓）时传 true，提示文案不提浏览器。 */
+    isPackagedApp?: boolean;
 }
 
 const SENSITIVE_QUERY_KEY_RE = /^(?:(?:[a-z0-9]+[-_])*(?:api[-_]?key|apikey|key|token|auth|authorization|secret|password|passwd|sig|signature|ticket|cookie|session)|(?:access|refresh|app|id|xsec)token|clientsecret|devicekey|app[-_]?id|appid|ak|sk|spt|lat|lon|lng|latitude|longitude)$/i;
@@ -110,6 +113,10 @@ const URL_TRAILING_PUNCT_RE = /[.,;:!?)\]\}，。；：！？（）【】《》�
 const PUSH_SCHEME_SECRET_RE = /\b(bark|meow):(https?:\/\/[^\s"'<>`\\\u3000-\u303F\uFF00-\uFFEF]+)/gi;
 const WXPUSHER_SCHEME_SECRET_RE = /\bwxpusher:([^\s"'<>`\\\u3000-\u303F\uFF00-\uFFEF]+)/gi;
 const INLINE_BEARER_RE = /\b(Bearer\s+)([A-Za-z0-9._~+/=-]{12,})/gi;
+const INLINE_BASIC_RE = /\b(Basic\s+)([A-Za-z0-9+/=]{12,})/gi;
+const INLINE_API_KEY_RE = /\b(sk-)[A-Za-z0-9_-]{16,}\b/g;
+const INLINE_GH_PAT_RE = /\b(?:(?:ghp|gho|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,})\b/g;
+const INLINE_DATA_URI_RE = /\b(data:[^,\s"'<>`]{1,80};base64,)[A-Za-z0-9+/=%]{16,}/gi;
 const INLINE_MUSIC_U_RE = /\b(MUSIC_U=)([^;\s"'<>`\\\u3000-\u303F\uFF00-\uFFEF]+)/gi;
 const INLINE_WXPUSHER_SPT_RE = /\bSPT_[A-Za-z0-9_-]{12,}\b/g;
 
@@ -127,12 +134,16 @@ export const redactRelayTokensInText = (text: string): string => {
             return `${scheme}:${sanitizeUrlForLog(core, 0, { redactFirstPathSegment: true })}${trailing}`;
         })
         .replace(WXPUSHER_SCHEME_SECRET_RE, 'wxpusher:<redacted>')
+        .replace(INLINE_DATA_URI_RE, '$1<redacted>')
         .replace(URL_IN_TEXT_RE, (matched) => {
             const trailing = matched.match(URL_TRAILING_PUNCT_RE)?.[0] || '';
             const core = trailing ? matched.slice(0, -trailing.length) : matched;
             return `${sanitizeUrlForLog(core)}${trailing}`;
         })
         .replace(INLINE_BEARER_RE, '$1<redacted>')
+        .replace(INLINE_BASIC_RE, '$1<redacted>')
+        .replace(INLINE_API_KEY_RE, '$1<redacted>')
+        .replace(INLINE_GH_PAT_RE, '<redacted>')
         .replace(INLINE_MUSIC_U_RE, '$1<redacted>')
         .replace(INLINE_WXPUSHER_SPT_RE, '<redacted>');
 };
@@ -207,6 +218,7 @@ export const sanitizeUrlForLog = (rawUrl: string, depth = 0, opts?: { redactFirs
         parsed = isRelative ? new URL(rawUrl, 'https://relative.invalid') : new URL(rawUrl);
     } catch {
         return rawUrl
+            .replace(/([a-zA-Z][a-zA-Z\d+.-]*:\/\/)([^/\s@]+@)/g, '$1<redacted>@')
             .replace(AMSG_RELAY_URL_IN_TEXT_RE, '$1<redacted>')
             .replace(FALLBACK_QUERY_SECRET_RE, '$1<redacted>');
     }
@@ -248,15 +260,36 @@ export const sanitizeUrlForLog = (rawUrl: string, depth = 0, opts?: { redactFirs
         }
     }
 
+    let hashChanged = false;
+    let hashPart = parsed.hash || '';
+    if (hashPart.length > 1 && hashPart.includes('=')) {
+        const rawHash = hashPart.slice(1);
+        const qIdx = rawHash.indexOf('?');
+        const hashPrefix = qIdx >= 0 ? rawHash.slice(0, qIdx + 1) : '';
+        const hashQuery = qIdx >= 0 ? rawHash.slice(qIdx + 1) : rawHash;
+        if (hashQuery.includes('=')) {
+            const hParams = new URLSearchParams(hashQuery);
+            const hPairs: string[] = [];
+            for (const [k, v] of hParams.entries()) {
+                if (SENSITIVE_QUERY_KEY_RE.test(k)) {
+                    hPairs.push(`${encodeURIComponent(k)}=%3Credacted%3E`);
+                    hashChanged = true;
+                } else {
+                    hPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+                }
+            }
+            if (hashChanged) hashPart = `#${hashPrefix}${hPairs.join('&')}`;
+        }
+    }
+
     // 没有任何脱敏改动时原样返回，避免无谓改写查询参数编码格式
-    if (!hadAuth && pathname === parsed.pathname && !queryChanged) {
+    if (!hadAuth && pathname === parsed.pathname && !queryChanged && !hashChanged) {
         return rawUrl;
     }
 
     const searchPart = parsed.search
         ? (queryChanged ? `?${sanitizedPairs.join('&')}` : parsed.search)
         : '';
-    const hashPart = parsed.hash || '';
     if (isRelative) {
         return `${pathname}${searchPart}${hashPart}`;
     }
@@ -265,15 +298,18 @@ export const sanitizeUrlForLog = (rawUrl: string, depth = 0, opts?: { redactFirs
 };
 
 /** 从本地存储懒读各服务的地址前缀快照（只取 URL 和显示名，绝不触碰任何 key/token/cookie）。 */
-export const readConfiguredEndpointsSnapshot = (): ConfiguredEndpointSnapshot => {
+export const readConfiguredEndpointsSnapshot = (
+    storage?: Pick<Storage, 'getItem'> | null,
+): ConfiguredEndpointSnapshot => {
     const snap: ConfiguredEndpointSnapshot = {
         proxyWorkerUrl: getProxyWorkerUrl(),
         amsgWorkerUrl: runtimeAmsgWorkerUrl || undefined,
     };
-    if (typeof localStorage === 'undefined') return snap;
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return snap;
     const readJson = (key: string): any => {
         try {
-            const raw = localStorage.getItem(key);
+            const raw = store.getItem(key);
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
@@ -288,8 +324,17 @@ export const readConfiguredEndpointsSnapshot = (): ConfiguredEndpointSnapshot =>
     const presets = readJson('os_api_presets');
     if (Array.isArray(presets)) {
         snap.apiPresets = presets
-            .filter((p: any) => typeof p?.baseUrl === 'string' && p.baseUrl.trim())
-            .map((p: any) => ({ name: typeof p.name === 'string' ? p.name.trim() : undefined, baseUrl: p.baseUrl.trim() }));
+            .map((p: any) => {
+                // 真实持久化结构为 { id, name, config: { baseUrl } }，同时兼容扁平测试桩 { name, baseUrl }
+                const rawUrl = typeof p?.config?.baseUrl === 'string'
+                    ? p.config.baseUrl
+                    : (typeof p?.baseUrl === 'string' ? p.baseUrl : '');
+                return {
+                    name: typeof p?.name === 'string' ? p.name.trim() : undefined,
+                    baseUrl: rawUrl.trim(),
+                };
+            })
+            .filter((p) => Boolean(p.baseUrl));
     }
 
     const checkPhoneCfg = readJson('check_phone_api');
@@ -326,11 +371,12 @@ export const readConfiguredEndpointsSnapshot = (): ConfiguredEndpointSnapshot =>
     }
 
     try {
-        const poBase = localStorage.getItem('vr_po_base');
+        const poBase = store.getItem('vr_po_base');
         if (poBase && poBase.trim()) snap.postOfficeBaseUrl = poBase.trim();
     } catch { /* ignore */ }
 
-    const mcpServers = readJson('sully_mcp_servers_v1');
+    // 与 utils/mcpClient.ts 的真实存储键对齐，旧实验键仅作后备兼容
+    const mcpServers = readJson('aetheros.mcp.servers') ?? readJson('sully_mcp_servers_v1');
     if (Array.isArray(mcpServers)) {
         snap.mcpServers = mcpServers
             .filter((s: any) => s && (typeof s.url === 'string' || typeof s.proxyUrl === 'string'))
@@ -537,6 +583,18 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
+    // 自定义 App 的联网请求（utils/customApps/networkSend.ts 的 CUSTOM_APP_NETWORK_META）。目标由 App 登记、哪都可能，只能靠显式归属认；
+    // 连了哪个主机等于装了哪个 App，不写进来源、动作和上游。
+    if (input.explicitMeta?.appId === 'custom_app_network') {
+        return {
+            source: '自定义 App · 联网',
+            category: 'other',
+            via: parsed.searchParams.has('target') ? 'mcp-proxy' : 'direct',
+            operation: method,
+            impactHint: '仅影响该自定义 App 的联网功能，不影响聊天和存档。',
+        };
+    }
+
     const hostLower = parsed.hostname.toLowerCase();
     const originLower = parsed.origin.toLowerCase();
     const hrefLower = parsed.href.toLowerCase();
@@ -557,6 +615,28 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
                 impactHint: '仅影响设置页显示近 30 天中转流量统计，不影响消息收发。',
             };
         }
+        if (tail === '_cf-api' || tail.startsWith('_cf-api/')) {
+            return {
+                source: '主动消息 2.0 · Cloudflare 部署代理（经大陆中转）',
+                category: 'amsg2',
+                via: 'amsg-relay',
+                upstreamTarget: 'api.cloudflare.com',
+                operation: '一键部署/更新 Worker (/_cf-api)',
+                configSource: '主动消息 2.0 → 大陆连接优化',
+                impactHint: '仅影响在设置页一键部署或更新 Cloudflare Worker，不影响已部署 Worker 的日常运行。',
+            };
+        }
+        if (tail === '_deploy' || tail.startsWith('_deploy/')) {
+            return {
+                source: '主动消息 2.0 · 部署代码包拉取（经大陆中转）',
+                category: 'amsg2',
+                via: 'amsg-relay',
+                upstreamTarget: 'raw.githubusercontent.com',
+                operation: `拉取部署文件 (/${tail})`,
+                configSource: '主动消息 2.0 → 大陆连接优化',
+                impactHint: '仅影响一键部署拉取 Worker 代码，不影响已部署 Worker 的日常运行。',
+            };
+        }
         const slashIdx = tail.indexOf('/');
         const workerHost = slashIdx >= 0 ? tail.slice(0, slashIdx) : tail;
         const workerPath = slashIdx >= 0 ? tail.slice(slashIdx) : '/';
@@ -571,7 +651,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: workerHost
                 ? `主动消息 2.0 → 大陆中转 → Worker (${workerHost})`
                 : '主动消息 2.0 → 大陆中转',
-            impactHint: '浏览器经大陆中转发往你的 2.0 Worker 失败；已排好且到点的云端推送由 Cloudflare 直接发往设备，不经过这条连接。',
+            impactHint: `${input.isPackagedApp ? '应用' : '浏览器'}经大陆中转发往你的 2.0 Worker 失败；已排好且到点的云端推送由 Cloudflare 直接发往设备，不经过此连接。`,
         };
     }
 
@@ -653,7 +733,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             operation: `文本向量化 (/embeddings)${batchNote}`,
             configSource: '记忆宫殿 → 向量化 (Embedding) API',
             model: bodyHints.model,
-            impactHint: '仅影响记忆宫殿的向量编码/检索（发送消息前召回记忆或后台归档时会调用），与主动消息推送订阅及对话主 API 不是同一个接口；请去「记忆宫殿 → 设置」检查 Embedding 地址与网络。',
+            impactHint: '仅影响记忆宫殿的向量编码/检索（发送消息前召回记忆或后台归档时会调用），与主动消息推送订阅及对话主 API 不是同一个接口；请前往「记忆宫殿 → 设置」检查 Embedding 地址与网络。',
         };
     }
 
@@ -666,6 +746,18 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: '记忆宫殿 → Rerank 重排 API',
             model: bodyHints.model,
             impactHint: '仅影响记忆宫殿的二次重排增强，与主对话 API 和主动消息推送无关。',
+        };
+    }
+
+    if (/\/decisions\/?$/i.test(pathname)) {
+        return {
+            source: '决策模型',
+            category: 'decision',
+            via: isSameOrigin ? 'same-origin' : 'direct',
+            operation: '封闭题判断 (/decisions)',
+            configSource: '设置 → API 配置 → 决策模型',
+            model: bodyHints.model,
+            impactHint: '决策模型失败时，使用该模型的功能（如自习室填空题批改）按原有规则判断，不影响主对话 API 和主动消息推送。',
         };
     }
 
@@ -698,7 +790,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             via: 'direct',
             operation: amsgRoute?.operation || `${method} ${pathname}`,
             configSource: `主动消息 2.0 → 后端 Worker (${parsed.host})`,
-            impactHint: '这是浏览器直连你的 2.0 Cloudflare Worker 的请求；大陆网络若直连 workers.dev 不稳定，可在「主动消息 2.0 → 后端 Worker」里开启「大陆连接优化」或绑定自定义域名。已排好且到点的推送由云端直接发出，不走此连接。',
+            impactHint: `这是${input.isPackagedApp ? '应用' : '浏览器'}直连你的 2.0 Cloudflare Worker 的请求；大陆网络若直连 workers.dev 不稳定，可在「主动消息 2.0 → 后端 Worker」里开启「大陆连接优化」或绑定自定义域名。已排好且到点的推送由云端直接发出，不走此连接。`,
         };
     }
 
@@ -776,6 +868,18 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             operation: '一键部署/更新 Worker (/cf-api)',
             configSource: describeProxyWorkerConfig(parsed.origin, endpoints),
             impactHint: '仅影响在设置页一键部署或更新 Cloudflare Worker，不影响已部署 Worker 的日常运行。',
+        };
+    }
+
+    if (pathname === '/amsg-bundle') {
+        return {
+            source: '主动消息 2.0 · 部署代码包代理',
+            category: 'amsg2',
+            via: 'proxy-worker',
+            upstreamTarget: 'raw.githubusercontent.com',
+            operation: '拉取部署代码包 (/amsg-bundle)',
+            configSource: describeProxyWorkerConfig(parsed.origin, endpoints),
+            impactHint: '仅影响一键部署拉取 Worker 代码，不影响已部署 Worker 的日常运行。',
         };
     }
 
@@ -945,7 +1049,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: matchedMcpDirect?.name
                 ? `设置 → 扩展连接 → MCP 服务器「${matchedMcpDirect.name}」（直连）`
                 : `MCP 服务器直连 (${parsed.host})`,
-            impactHint: '浏览器直连远程 MCP 服务器常因对方未配 CORS 响应头而报 Failed to fetch / Load failed；可在 MCP 设置里配置代理地址。',
+            impactHint: `${input.isPackagedApp ? '应用' : '浏览器'}直连远程 MCP 服务器常因对方未配 CORS 响应头而报 Failed to fetch / Load failed；可在 MCP 设置里配置代理地址。`,
         };
     }
 
@@ -986,6 +1090,41 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
+    // 自定义 App 举报转发点（utils/customApps/report.ts，worker/app-report）
+    if (hostLower === 'report.atsully.to0v0.com') {
+        return {
+            source: '应用管理 · 自定义 App 举报',
+            category: 'other',
+            via: 'direct',
+            operation: `${method} ${pathname}`,
+            configSource: `举报转发点 (${parsed.host})`,
+            impactHint: '仅影响举报能否发送；发送失败时举报面板会提供可复制的文字和联系邮箱，不影响 App 本身和存档。',
+        };
+    }
+
+    // 自定义 App 审核名单（utils/customApps/reviewList.ts）和过审包下载（utils/customApps/installLink.ts），worker/app-review
+    if (hostLower === 'apps.atsully.to0v0.com') {
+        if (pathname.startsWith('/packages/')) {
+            return {
+                source: '应用管理 · 用链接安装过审 App',
+                category: 'other',
+                via: 'direct',
+                // 指纹认得出装的是哪个 App，不进诊断记录
+                operation: `${method} /packages/…`,
+                configSource: `过审包托管 (${parsed.host})`,
+                impactHint: '仅影响用链接安装；下载失败时安装弹窗会说明，可以改用 App 包文件安装，不影响已安装的 App 和存档。',
+            };
+        }
+        return {
+            source: '应用管理 · 自定义 App 审核名单',
+            category: 'other',
+            via: 'direct',
+            operation: `${method} ${pathname}`,
+            configSource: `审核名单 (${parsed.host})`,
+            impactHint: '仅影响自定义 App 的审核标记能否更新；获取失败时沿用本机上次获取的名单，不影响 App 本身和存档。',
+        };
+    }
+
     // 11. 云备份直连（WebDAV 原生/直连、GitHub API 直连）
     if (endpoints.webdavUrl && matchesEndpointPrefix(hrefLower, originLower, endpoints.webdavUrl)) {
         return {
@@ -1011,6 +1150,17 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             category: 'external-media',
             via: 'direct',
             operation: `${method} ${parsed.host}${pathname}`,
+        };
+    }
+
+    if (hostLower === 'raw.githubusercontent.com' && pathname.toLowerCase().includes('/sullyos-workers/')) {
+        return {
+            source: '主动消息 2.0 · 部署代码包（GitHub 直连）',
+            category: 'amsg2',
+            via: 'direct',
+            operation: `${method} ${parsed.host}${pathname}`,
+            configSource: '主动消息 2.0 → 一键部署',
+            impactHint: '仅影响一键部署直连 GitHub 拉取代码包，不影响云备份或已部署 Worker 的日常运行。',
         };
     }
 
@@ -1137,7 +1287,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             category: 'audio',
             via: 'direct',
             operation: `${method} ${parsed.host}${pathname}`,
-            impactHint: '音频文件本身加载失败（直链过期、CDN 跨域限制或网络被拦），不等于上游文本生成失败。',
+            impactHint: '音频文件本身加载失败（直链过期、CDN 跨域限制或网络被拦截），不等于上游文本生成失败。',
         };
     }
 
@@ -1160,24 +1310,32 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     };
 };
 
-const SKIP_CALLER_FRAME_RE = /(?:patchedFetch|fetchLlm|safeFetchJson|captureCallerHint|extractCallerHint|identifyNetworkRequestSource|buildFetchFailureDetail|originalConsoleError|console\.error|node_modules)/i;
+const SKIP_CALLER_FRAME_RE = /(?:patchedFetch|fetchLlm|safeFetchJson|captureCallerHint|extractCallerHint|identifyNetworkRequestSource|buildFetchFailureDetail|originalConsoleError|console\.error|makeDebugLogger|devDebug\.ts|node_modules|\/assets\/build\/vendor(?:-[A-Za-z0-9_.-]+)?\.js)/i;
+const BUNDLED_ASSET_LOC_RE = /(?:^|\/)assets\/build\/|[A-Za-z0-9_-]+-[A-Za-z0-9_-]{6,}\.m?js(?::|$)/i;
+const MINIFIED_FN_NAME_RE = /^[A-Za-z_$][A-Za-z0-9_$]?$/;
 
 /**
  * 从 `Error.stack` 提取最靠近业务调用点的 1~2 帧，剥掉完整的站点域名，保留紧凑文件名与行号。
+ * 正式构建无 sourcemap 时函数名被混淆，不能单靠函数名跳过拦截器自身：支持 `skipTopFrames`
+ * 按帧位置跳过 `captureCallerHint` 及外层拦截包装函数，并隐去单/双字母混淆函数名。
  */
-export const extractCallerHint = (stack?: string | null): string | undefined => {
+export const extractCallerHint = (
+    stack?: string | null,
+    opts?: { skipTopFrames?: number },
+): string | undefined => {
     if (!stack || typeof stack !== 'string') return undefined;
     const lines = stack
         .split(/\r?\n/)
         .map(line => line.trim())
         .filter(Boolean);
 
+    const skipTop = Math.max(0, opts?.skipTopFrames ?? 0);
+    let seenStackFrames = 0;
     const picked: string[] = [];
     for (const rawLine of lines) {
-        if (/^(?:Error|TypeError|DOMException|AbortError|TimeoutError)\b/i.test(rawLine) && !rawLine.includes('@') && !rawLine.includes('at ')) {
+        if (/^(?:Error|TypeError|DOMException|AbortError|TimeoutError|SyntaxError|ReferenceError|RangeError)\b/i.test(rawLine) && !rawLine.includes('@') && !rawLine.includes('at ')) {
             continue;
         }
-        if (SKIP_CALLER_FRAME_RE.test(rawLine)) continue;
 
         // V8: "at fnName (https://host/path/file.ts:12:34)" 或 "at https://host/path/file.ts:12:34"
         // WebKit/Firefox: "fnName@https://host/path/file.ts:12:34"
@@ -1185,7 +1343,7 @@ export const extractCallerHint = (stack?: string | null): string | undefined => 
         let loc = rawLine;
         const v8Named = rawLine.match(/^at\s+([^\s(]+)\s+\((.+)\)$/);
         const v8Anon = !v8Named ? rawLine.match(/^at\s+(.+)$/) : null;
-        const webkit = !v8Named && !v8Anon ? rawLine.match(/^([^@]*)@(.+)$/) : null;
+        const webkit = !v8Named && !v8Anon ? rawLine.match(/^([^\s@]*)@(.+)$/) : null;
 
         if (v8Named) {
             fnName = v8Named[1];
@@ -1199,18 +1357,25 @@ export const extractCallerHint = (stack?: string | null): string | undefined => 
             continue;
         }
 
+        const frameIdx = seenStackFrames++;
+        if (frameIdx < skipTop) continue;
+        if (SKIP_CALLER_FRAME_RE.test(rawLine)) continue;
         if (/^native\b|^\[native code\]$/i.test(loc)) continue;
 
         // 剥掉协议域名与 Vite 时间戳参数，如 https://x.io/SullyOS/utils/foo.ts?t=123:45:6 -> utils/foo.ts:45:6
         const cleanedLoc = loc
-            .replace(/^https?:\/\/[^/]+\/(?:SullyOS\/)?/i, '')
+            .replace(/^https?:\/\/[^/]+\/(?:canary\/|SullyOS\/)?/i, '')
             .replace(/\?[^:)]+(?=:\d+)/g, '');
 
         if (!cleanedLoc || SKIP_CALLER_FRAME_RE.test(fnName) || SKIP_CALLER_FRAME_RE.test(cleanedLoc)) continue;
         const cleanFn = fnName.replace(/^(?:Object|Module|async)\./, '').trim();
-        const formatted = cleanFn && cleanFn !== '<anonymous>'
-            ? `${cleanFn} (${cleanedLoc})`
-            : cleanedLoc;
+        const isBundledLoc = BUNDLED_ASSET_LOC_RE.test(cleanedLoc);
+        const showFn = Boolean(
+            cleanFn
+            && cleanFn !== '<anonymous>'
+            && !(isBundledLoc && MINIFIED_FN_NAME_RE.test(cleanFn)),
+        );
+        const formatted = showFn ? `${cleanFn} (${cleanedLoc})` : cleanedLoc;
         if (!picked.includes(formatted)) picked.push(formatted);
         if (picked.length >= 2) break;
     }
@@ -1218,13 +1383,19 @@ export const extractCallerHint = (stack?: string | null): string | undefined => 
     return picked.length > 0 ? picked.join(' <- ') : undefined;
 };
 
-export const captureCallerHint = (): string | undefined => {
+/**
+ * 捕获当前调用栈入口。`skipWrapperFrames` 默认跳过外层 1 层拦截包装器（如 `patchedFetch` 或 `console.error`），
+ * 加上本函数自身共跳过栈顶 2 帧，确保 esbuild 混淆后也不会把拦截器自身当成业务调用方。
+ */
+export const captureCallerHint = (skipWrapperFrames = 1): string | undefined => {
     try {
-        return extractCallerHint(new Error().stack);
+        return extractCallerHint(new Error().stack, { skipTopFrames: 1 + Math.max(0, skipWrapperFrames) });
     } catch {
         return undefined;
     }
 };
+
+const ENTRY_OR_VENDOR_CHUNK_RE = /^(?:index|main|vendor(?:-[A-Za-z0-9_-]+)?|chunk(?:-[A-Za-z0-9_-]+)?)(?:-[A-Za-z0-9_]{6,})?$/i;
 
 /**
  * 提取 `console.error` 捕获的应用层报错来源（消息标签、调用文件名或当前界面）。
@@ -1234,9 +1405,10 @@ export const identifyApplicationErrorSource = (
     ambientMeta?: ApiCallMeta,
     caller?: string,
 ): string => {
-    // 优先提取消息里的 `[模块标签]`（如 `❌ [Embedding] ...`、`[MemoryPalace]`、`[extractJson]`）
-    const tagMatch = String(message || '').match(/\[([A-Za-z0-9_.:/\u4e00-\u9fa5 -]{2,32})\]/);
-    if (tagMatch?.[1]) {
+    // 优先提取消息开头的 `[模块标签]`（如 `❌ [Embedding] ...`、`[MemoryPalace]`、`[AMSG:ActiveMsgRuntime]`），
+    // 避开正文中间的 `[redacted]`、`[object Object]` 或状态码 `[401]`。
+    const tagMatch = String(message || '').match(/^\s*(?:[^\w\u4e00-\u9fa5[\]]+\s*)?\[([A-Za-z0-9_.:/\u4e00-\u9fa5 -]{2,32})\]/);
+    if (tagMatch?.[1] && !/^(?:object\s+\w+|\d+|redacted|err|ok)$/i.test(tagMatch[1].trim())) {
         const rawTag = tagMatch[1].trim();
         const friendlyMap: Record<string, string> = {
             Embedding: '记忆宫殿 · Embedding',
@@ -1245,14 +1417,27 @@ export const identifyApplicationErrorSource = (
             extractJson: '模型响应 JSON 解析',
             'chat-stop': '消息 · 回复收尾',
             ActiveMsg: '主动消息 2.0',
+            'AMSG:ActiveMsgRuntime': '主动消息 2.0 · 运行时',
             AmsgInstantChat: '主动消息 2.0 · 即时对话',
         };
         return `应用报错 · ${friendlyMap[rawTag] || rawTag}`;
     }
     if (caller) {
+        const isHashedBundle = BUNDLED_ASSET_LOC_RE.test(caller);
         const fileMatch = caller.match(/([A-Za-z0-9_-]+)\.(?:tsx?|jsx?|mjs|js):/);
-        if (fileMatch?.[1] && !/^index$/i.test(fileMatch[1])) {
-            return `应用报错 · ${fileMatch[1]}`;
+        const rawFile = fileMatch?.[1] || '';
+        // 正式版压缩产物如 main-C7x9Ab12.js / vendor-react-xxx.js 不具可读性，不得抢占当前所在 App 名称；
+        // 仅在开发态源码文件名，或缺少界面上下文且命中具名懒加载分包（剥除构建哈希后）时采用文件名。
+        if (rawFile && !ENTRY_OR_VENDOR_CHUNK_RE.test(rawFile)) {
+            if (!isHashedBundle) {
+                return `应用报错 · ${rawFile}`;
+            }
+            if (!ambientMeta?.appName) {
+                const stripped = rawFile.replace(/-[A-Za-z0-9_]{6,}$/, '');
+                if (stripped && !ENTRY_OR_VENDOR_CHUNK_RE.test(stripped)) {
+                    return `应用报错 · ${stripped}`;
+                }
+            }
         }
     }
     if (ambientMeta?.appName) {
@@ -1303,19 +1488,22 @@ export const buildIdentityErrorAdvice = (input: {
     failureKind?: string;
     status?: number;
     backgroundedDuringRequest?: boolean;
+    isPackagedApp?: boolean;
 }): { title: string; action: string } | undefined => {
     const { identity, failureKind, status, backgroundedDuringRequest } = input;
     if (failureKind === 'aborted') return undefined;
     if (backgroundedDuringRequest && failureKind === 'blocked') {
         return {
-            title: `${identity.source} 在切后台期间中断`,
-            action: '移动端浏览器进入后台或锁屏时会切断进行中的请求，请保持页面在前台重试一次。',
+            title: `${identity.source} 在切换至后台期间中断`,
+            action: input.isPackagedApp
+                ? '系统在应用进入后台或锁屏时会切断进行中的请求，请保持应用在前台重试一次。'
+                : '移动端浏览器进入后台或锁屏时会切断进行中的请求，请保持页面在前台重试一次。',
         };
     }
     if (failureKind === 'stream-interrupted') {
         return {
             title: `${identity.source} 传输中途断开`,
-            action: '已收到服务商响应头但流式读取中断，请保持前台重试一次；持续出现可尝试更换节点或联系服务商。',
+            action: '回复接收到一半时连接断开。请保持应用在前台重试；如持续出现，可更换网络，或联系该 API 的服务商。',
         };
     }
     if (identity.impactHint) {
@@ -1360,4 +1548,24 @@ export const buildSystemLogsExportPayload = (logs: SystemLog[]) => {
         count: logs.length,
         logs,
     };
+};
+
+export const serializeSystemLogsExport = (logs: SystemLog[]): string => {
+    try {
+        const seen = new WeakSet<object>();
+        return JSON.stringify(
+            buildSystemLogsExportPayload(logs),
+            (_k, v) => {
+                if (typeof v === 'bigint') return String(v);
+                if (v && typeof v === 'object') {
+                    if (seen.has(v)) return '[Circular]';
+                    seen.add(v);
+                }
+                return v;
+            },
+            2,
+        );
+    } catch {
+        return JSON.stringify({ count: logs.length, note: 'partial-fallback' });
+    }
 };

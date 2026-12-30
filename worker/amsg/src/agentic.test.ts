@@ -40,6 +40,13 @@ const build: PushBuildInput = {
 };
 
 describe('processLLMRound — 纯文本 finish', () => {
+  it('整轮画不出字：补一句「嗯...」，不算空生成；真的没说话才 skip-push', () => {
+    const cueOnly = processLLMRound(createFireSessionState(), '*(sighs)*', build);
+    expect(cueOnly.decision).toBe('finish');
+    if (cueOnly.decision === 'finish') expect(cueOnly.pushPayloads.map((p) => p.message)).toEqual(['嗯...']);
+    expect(processLLMRound(createFireSessionState(), '[[拥抱]]', build).decision).toBe('skip-push');
+  });
+
   it('按换行分段成多条 scheduled push，业务字段形状与 v1 一致 + notification banner', () => {
     const state = createFireSessionState();
     const decision = processLLMRound(state, '想你了。\n快回消息！', build);
@@ -193,6 +200,61 @@ describe('processLLMRound — MUSIC_ACTION 冻结这次在听的那首歌', () =
       withSong,
     );
     expect(directivesOf(decision)).toEqual([{ type: 'poke' }]);
+  });
+});
+
+// 锁的可能是这个聊天窗口自己，必须是整条回复最后生效的一步：客户端只在最后一段重放指令。
+describe('processLLMRound — 应用内锁挂在最后一条 push', () => {
+  it('多段正文时只有最后一段带 app_lock', () => {
+    const decision = processLLMRound(
+      createFireSessionState(),
+      '不许玩了。\n去睡觉。\n[[ACTION:LOCK | app | 彼方 | 45]]',
+      build,
+    );
+    expect(decision.decision).toBe('finish');
+    if (decision.decision !== 'finish') return;
+    expect(decision.pushPayloads.map((p) => p.message)).toEqual(['不许玩了。', '去睡觉。']);
+    expect((decision.pushPayloads[0].metadata as any).directives).toBeUndefined();
+    expect((decision.pushPayloads[1].metadata as any).directives).toEqual([
+      { type: 'app_lock', kind: 'app', target: '彼方', minutes: 45 },
+    ]);
+  });
+
+  it('只写了锁标签：照其他副作用不发推送，指令交给 sideEffects 走动作结果', () => {
+    const decision = processLLMRound(createFireSessionState(), '[[ACTION:UNLOCK]]', build);
+    expect(decision.decision).toBe('skip-push');
+    if (decision.decision !== 'skip-push') return;
+    expect(decision.reason).toBe('side-effects-only');
+    expect(decision.sideEffects?.directives).toEqual([{ type: 'app_unlock' }]);
+  });
+});
+
+describe('processLLMRound — 自定义 App 的快捷方式', () => {
+  const TAG = '[[APP:com.example.mood:log-mood|mood=开心]]';
+  const directive = { type: 'app_shortcut', appId: 'com.example.mood', shortcutId: 'log-mood', args: { mood: '开心' } };
+
+  it('不回连，一轮收尾，指令挂在最后一条 push', () => {
+    const decision = processLLMRound(createFireSessionState(), `记下了。\n${TAG}\n晚安。`, build);
+    expect(decision.decision).toBe('finish');
+    if (decision.decision !== 'finish') return;
+    expect(decision.pushPayloads.map((p) => p.message)).toEqual(['记下了。', '晚安。']);
+    expect((decision.pushPayloads[0].metadata as any).directives).toBeUndefined();
+    expect((decision.pushPayloads[1].metadata as any).directives).toEqual([directive]);
+  });
+
+  it('只写了标签：不发推送，指令交给 sideEffects 走动作结果', () => {
+    expect(processLLMRound(createFireSessionState(), TAG, build)).toMatchObject({
+      decision: 'skip-push', reason: 'side-effects-only', sideEffects: { directives: [directive] },
+    });
+  });
+
+  it('后一轮复述前一轮写过的发起，只留一次', () => {
+    const state = createFireSessionState();
+    expect(processLLMRound(state, `我想想。\n${TAG}\n[[RECALL: 2026-06]]`, build, null, null, 0).decision).toBe('tool-request');
+    const decision = processLLMRound(state, `想起来了。\n${TAG}`, build, null, null, 1);
+    expect(decision.decision).toBe('finish');
+    if (decision.decision !== 'finish') return;
+    expect((decision.pushPayloads.at(-1)!.metadata as any).directives).toEqual([directive]);
   });
 });
 
@@ -847,6 +909,31 @@ describe('classifyNativeToolCalls — 认领与丢弃', () => {
       [{ id: 'call_bad', type: 'function', function: { name: '', arguments: '{}' } }],
       manageNames, mcpResolve);
     expect(r.dropped).toEqual([null]);
+  });
+});
+
+describe('processLLMRound — 没装排程时正文里的排程语法', () => {
+  it('只剥不执行：不进推送、不入列（回归守卫）', () => {
+    const state = createFireSessionState();
+    const d = processLLMRound(
+      state,
+      `那我晚点再来找你。\n${AMSG_FIRE_SCHEDULE_TOOL}({"delay_minutes": 30, "intent": "问问"})`,
+      build);
+    expect(d.decision).toBe('finish');
+    if (d.decision !== 'finish') return;
+    const text = d.pushPayloads.map((p) => p.message).join('');
+    expect(text).toContain('那我晚点再来找你。');
+    expect(text).not.toContain(`${AMSG_FIRE_SCHEDULE_TOOL}(`);
+  });
+
+  it('写在行内代码里的照原文保留', () => {
+    const d = processLLMRound(
+      createFireSessionState(),
+      `排程是这么写的：\`${AMSG_FIRE_SCHEDULE_TOOL}({"delay_minutes": 30})\``,
+      build);
+    expect(d.decision).toBe('finish');
+    if (d.decision !== 'finish') return;
+    expect(d.pushPayloads.map((p) => p.message).join('')).toContain(`${AMSG_FIRE_SCHEDULE_TOOL}(`);
   });
 });
 

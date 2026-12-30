@@ -1,17 +1,22 @@
-import UserHolidayIntro from './settings/UserHolidayIntro';
-import { HOLIDAY_NOTICE_KEY, hasChosenHolidayIntro } from '../utils/userHolidays';
-/**
- * 历史更新资料与必要启动说明。
- *
- * 公开版不再自动排队补弹历史功能介绍；手册使用的日志常量与旧标记保持兼容。
- * 启动只保留联网数据流披露和假期配置选择，不代替用户写已读或同意。
- */
-
 import React from 'react';
 import { useOS } from '../context/OSContext';
 import { AppID } from '../types';
+import { requestSettingsFocus } from '../utils/settingsNavigation';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V325_UPDATE_KEY } from '../utils/novemberNotices';
+import { AmsgRecentUpdatePopup, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
+import { ReleaseV325Popup } from './os/ReleaseV325Popup';
+import { packageHas } from '../utils/iosPackage';
+import { GameNightUpdatePopup } from './os/GameNightUpdatePopup';
+import { DesktopPetUpdatePopup } from './os/DesktopPetUpdatePopup';
 import { trackEvent } from '../utils/analytics';
-import { requestProxyWorkerSettingsFocus } from '../utils/proxyWorker';
+import { ChristmasMomentPopup } from './os/ChristmasMomentPopup';
+import { ChristmasUpdatePopup } from './os/ChristmasUpdatePopup';
+import { WinterLetter } from './os/WinterLetter';
+import { WINTER_LETTER_KEY, WINTER_CHANGELOG } from '../utils/novemberNotices';
+import { UpdateDialogExit } from './os/useUpdateDialog';
+import { UPDATE_QUEUE_KEYS, isNoticePending, supportsDialog } from '../utils/updateNoticeQueue';
 
 // 历史 key —— 保留给备份兼容与旧版本日志使用。
 export const UPDATE_NOTIFICATION_KEY = 'sullyos_update_2026_04_seen';
@@ -48,156 +53,183 @@ export const CHANGELOG_2026_08_03 = 'changelog-2026-08-03';
 export const CHANGELOG_2026_08_10 = 'changelog-2026-08-10';
 export const CHANGELOG_2026_08_30 = 'changelog-2026-08-30';
 
-/** storage 读不出来时当成看过：宁可少弹一次，也别每次开机都糊用户一脸。 */
-const isUpdateSeen = (key: string): boolean => {
-    if (key === HOLIDAY_NOTICE_KEY) return hasChosenHolidayIntro();
-    try {
-        return !!localStorage.getItem(key);
-    } catch {
-        return true;
-    }
-};
-
-const markUpdateSeen = (key: string): void => {
-    try {
-        localStorage.setItem(key, Date.now().toString());
-    } catch { /* storage 不可用时不阻断按钮行为 */ }
-};
-
 interface UpdatePopupProps {
     /** 这条用户自己关掉了 —— 接着弹队列里的下一条。 */
     onDone: () => void;
     /**
-     * 用户选择去设置后收起本轮说明；未处理的说明不自动标记已读。
+     * 用户点了「立刻体验」这类按钮、已经被带去别的 App 了 —— 整串提醒收起来。
      * 后面那几条不标已读，下次启动照弹，免得刚跳过去就被新弹窗盖住。
      */
     onExit: () => void;
 }
 
-const NetworkTransitNoticePopup: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+const HelpStickersAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     const { openApp } = useOS();
-
-    React.useEffect(() => {
-        trackEvent('弹出联网方式说明', { 版本: 'network-transit-2026-08' });
-    }, []);
-
-    const handleDismiss = () => {
-        markUpdateSeen(NETWORK_TRANSIT_NOTICE_KEY_2026_08);
-        onDone();
-        trackEvent('知悉联网方式说明', { 去向: '关闭' });
-    };
-
-    const handleSettings = () => {
-        markUpdateSeen(NETWORK_TRANSIT_NOTICE_KEY_2026_08);
-        requestProxyWorkerSettingsFocus();
-        openApp(AppID.Settings);
+    return <HelpStickersUpdatePopup onDone={onExit} onVisit={() => {
+        appShortcutLaunch.request({ appId: AppID.FAQ, entryId: SULLY_HELP_DESK_ID });
+        openApp(AppID.FAQ);
+        trackEvent('打开 Sully-11', { 入口: '更新提醒' });
         onExit();
-        trackEvent('知悉联网方式说明', { 去向: '设置' });
-    };
-
-    return (
-        <div
-            className="fixed inset-0 z-[9998] flex items-center justify-center overflow-hidden bg-[#111827]/65 px-4 backdrop-blur-sm"
-            style={{
-                paddingTop: 'max(1rem, env(safe-area-inset-top))',
-                paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
-            }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="network-transit-notice-title"
-        >
-            <section className="relative flex max-h-full w-full max-w-[23rem] flex-col overflow-hidden rounded-[2rem] bg-[#f8fafc] text-slate-700 shadow-[0_24px_80px_rgba(15,23,42,0.4)] ring-1 ring-white/30">
-                <header className="shrink-0 bg-[linear-gradient(145deg,#334155,#475569)] px-6 pb-5 pt-6 text-white">
-                    <div className="mb-3 inline-flex rounded-full bg-white/10 px-2.5 py-1 text-[9px] font-bold tracking-[0.16em] text-slate-200 ring-1 ring-white/15">
-                        例行维护 · 说明补充
-                    </div>
-                    <h2 id="network-transit-notice-title" className="text-[21px] font-black tracking-[-0.02em]">
-                        关于部分联网功能
-                    </h2>
-                    <p className="mt-2 text-[11px] leading-5 text-slate-300">
-                        这次只补充此前写得不够清楚的联网路径，功能和使用方式没有变化。
-                    </p>
-                </header>
-
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-6 py-5 text-[12px] leading-[1.75]">
-                    <p>
-                        例行排查中，我们发现部分功能对“请求会怎么走”的说明不够清楚。静态网页下，以下入口会在你实际启用或使用时经过网络 Worker：
-                    </p>
-                    <ul className="space-y-1.5 rounded-2xl bg-white px-3.5 py-3 text-[11px] leading-[1.65] ring-1 ring-slate-200/70">
-                        <li><b>聊天 / 实时感知：</b>Brave 联网搜索与新闻、Notion / 飞书日记、网页链接读取</li>
-                        <li><b>音乐 App：</b>网易云登录状态、搜索、歌单与播放相关请求</li>
-                        <li><b>小红书 Lite：</b>登录校验、搜索浏览、互动与发布</li>
-                        <li><b>语音 / 写歌：</b>Fish Audio 语音合成、Replicate / ACE-Step</li>
-                        <li><b>点单：</b>麦当劳与瑞幸 MCP</li>
-                        <li><b>云备份：</b>WebDAV；GitHub 的 Worker 中转路径当前默认关闭，仅在你手动开启后使用</li>
-                    </ul>
-                    <p>
-                        这些请求经过 Worker，只是为了替静态网页完成跨域请求并把结果返回。项目代码不会将请求内容写入数据库、对象存储或业务日志；转发完成后，项目侧没有可供回看或恢复的内容副本。Worker 源码公开可查。
-                    </p>
-                    <div className="rounded-2xl bg-sky-50 px-3.5 py-3 text-[11px] leading-[1.7] text-sky-900 ring-1 ring-sky-100">
-                        <p>
-                            这和你平时使用<b>联网搜索、第三方登录或在线音乐</b>时的接口请求相近：只有主动使用对应功能时，当次必要数据才会经过服务端，不会把 SullyOS·糯米机 的聊天记录或本地资料整体上传。
-                        </p>
-                        <p className="mt-1.5">
-                            如果你平时能够接受 API 中转站，可以把它作为参照：API 中转站能够接触完整的模型请求与聊天内容；这里的 Worker 只接触对应功能的当次请求，并在转发后不保留请求内容。
-                        </p>
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                        介意中转的话，可以关闭对应功能，或在设置中换成自己部署的 Worker。
-                    </p>
-                </div>
-
-                <footer className="grid shrink-0 grid-cols-[0.9fr_1.1fr] gap-2.5 border-t border-slate-200/70 bg-[#f8fafc] px-6 pb-6 pt-3">
-                    <button
-                        type="button"
-                        onClick={handleSettings}
-                        className="rounded-2xl bg-slate-100 px-3 py-3 text-[11px] font-bold text-slate-600 transition-transform active:scale-[0.98]"
-                    >
-                        查看代理设置
-                    </button>
-                    <button
-                        type="button"
-                        onClick={handleDismiss}
-                        className="rounded-2xl bg-slate-700 px-3 py-3 text-[12px] font-extrabold text-white shadow-lg shadow-slate-300 transition-transform active:scale-[0.98]"
-                    >
-                        我知道了
-                    </button>
-                </footer>
-            </section>
-        </div>
-    );
+    }} />;
 };
 
-const STARTUP_NOTICE_QUEUE: { key: string; render: (props: UpdatePopupProps) => React.ReactNode }[] = [
-    { key: HOLIDAY_NOTICE_KEY, render: props => <UserHolidayIntro {...props} /> },
-    { key: NETWORK_TRANSIT_NOTICE_KEY_2026_08, render: (props) => <NetworkTransitNoticePopup {...props} /> },
-];
+const AmsgRecentUpdateAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+    const { openApp } = useOS();
+    return <AmsgRecentUpdatePopup onDone={onDone} onVisit={() => {
+        requestSettingsFocus('amsg2'); openApp(AppID.Settings); onExit();
+    }} />;
+};
 
-// PhoneShell 的展示与 blocked 判断共用这个范围，历史标记缺失不会形成隐形阻塞。
-export const shouldShowUpdateNotification = (): boolean => STARTUP_NOTICE_QUEUE.some((entry) => !isUpdateSeen(entry.key));
+const DesktopPetAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    return <DesktopPetUpdatePopup onDone={onExit} onVisit={() => {
+        appShortcutLaunch.request({ appId: AppID.DesktopPet, entryId: 'stage' });
+        openApp(AppID.DesktopPet);
+        onExit();
+    }} />;
+};
+
+const ChristmasMomentAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    const visit = React.useCallback(() => {
+        onExit();
+        appShortcutLaunch.request({ appId: AppID.SpecialMoments, entryId: 'christmas' });
+        openApp(AppID.SpecialMoments);
+    }, [onExit, openApp]);
+    return <ChristmasMomentPopup onDone={onExit} onVisit={visit} />;
+};
+
+const ChristmasAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    const visit = React.useCallback(() => {
+        // Never wait for the destination (or its optional assets) to dismiss.
+        onExit();
+        appShortcutLaunch.request({ appId: AppID.VRWorld, entryId: 'sar' });
+        openApp(AppID.VRWorld);
+    }, [onExit, openApp]);
+    return <ChristmasUpdatePopup onDone={onExit} onVisit={visit} />;
+};
+
+const ReleaseV325Announcement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+    const { openApp } = useOS();
+    return <ReleaseV325Popup onDone={onDone} onVisit={() => {
+        if (packageHas('customApps')) openApp(AppID.AppMarket);
+        else { requestSettingsFocus('amsg2'); openApp(AppID.Settings); }
+        onExit();
+    }} />;
+};
+
+const WinterAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    return <WinterLetter onDone={onExit} onRead={() => {
+        onExit();
+        try { sessionStorage.setItem(FAQ_TARGET_SECTION_KEY, WINTER_CHANGELOG); } catch { /* 使用帮助仍可手动打开日志。 */ }
+        openApp(AppID.FAQ);
+    }} onVisit={() => {
+        onExit();
+        appShortcutLaunch.request({ appId: AppID.Date, entryId: 'story' });
+        openApp(AppID.Date);
+    }} />;
+};
+
+const GameNightAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+    const { openApp } = useOS();
+    return <GameNightUpdatePopup onDone={onDone} onVisit={() => { openApp(AppID.GroupChat); onExit(); }} />;
+};
+
+// 顺序和哪些公告参与由 utils/updateNoticeQueue.ts 决定，这里只管每条怎么画。
+const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
+    [CHRISTMAS_MOMENT_LAUNCH_KEY]: ChristmasMomentAnnouncement,
+    [CHRISTMAS_UPDATE_KEY]: ChristmasAnnouncement,
+    [RELEASE_V325_UPDATE_KEY]: ReleaseV325Announcement,
+    [WINTER_LETTER_KEY]: WinterAnnouncement,
+    [PET_UPDATE_KEY]: DesktopPetAnnouncement,
+    [GAME_NIGHT_UPDATE_KEY]: GameNightAnnouncement,
+    [HELP_STICKERS_UPDATE_KEY]: HelpStickersAnnouncement,
+    [AMSG_RECENT_UPDATE_KEY]: AmsgRecentUpdateAnnouncement,
+};
+const UPDATE_QUEUE = UPDATE_QUEUE_KEYS.map(key => {
+    const Popup = RENDERERS[key];
+    return { key, render: (props: UpdatePopupProps) => <Popup {...props} /> };
+});
+
+const isPending = (entry: (typeof UPDATE_QUEUE)[number]) => isNoticePending(entry.key);
+
+// 仅本机的中断留痕，沿用 isTaskTraceKey 的备份排除规则。只记录公告键，不代替用户确认已读。
+export const UPDATE_POPUP_PROGRESS = 'sullyos_notice_update_popup_progress_v1';
+
+function clearPopupProgress(key: string) {
+    try {
+        if (localStorage.getItem(UPDATE_POPUP_PROGRESS) === key) localStorage.removeItem(UPDATE_POPUP_PROGRESS);
+    } catch { /* Storage may become unavailable. */ }
+}
 
 interface UpdateNotificationControllerProps {
     onClose: () => void;
 }
 
+// The launcher defers mounting behind this notice. A broken notice must not
+// unmount the whole phone or leave a wallpaper with no way back.
+class UpdatePopupBoundary extends React.Component<React.PropsWithChildren<UpdateNotificationControllerProps>> {
+    state = { failed: false };
+    static getDerivedStateFromError() { return { failed: true }; }
+    componentDidCatch() { this.props.onClose(); }
+    render() { return this.state.failed ? null : this.props.children; }
+}
+
 export const UpdateNotificationController: React.FC<UpdateNotificationControllerProps> = ({ onClose }) => {
     // 进场时把没看过的挑出来定住。每次渲染重算的话，当前这条一被标记已读就会自己从队列里
     // 消失、直接跳到下一条，用户还没来得及点——推进队列的只能是下面 onDone 那一下。
-    const [pending, setPending] = React.useState(() => STARTUP_NOTICE_QUEUE.filter((entry) => !isUpdateSeen(entry.key)));
+    const [pending, setPending] = React.useState(() => {
+        const queue = UPDATE_QUEUE.filter(isPending);
+        // 旧内核没有原生模态框时，让启动继续，避免页面停在不可见的公告后面。
+        if (!supportsDialog()) return [];
+        try {
+            // 上一次在同一条公告上退出或崩溃，本轮整队让路，下一次启动再试。
+            if (queue[0]?.key === localStorage.getItem(UPDATE_POPUP_PROGRESS)) return [];
+        } catch { return []; }
+        return queue;
+    });
     const current = pending[0];
+    const exited = React.useRef(false);
+    const exit = React.useCallback(() => {
+        if (exited.current) return;
+        exited.current = true;
+        if (current) clearPopupProgress(current.key);
+        onClose();
+    }, [current, onClose]);
+
+    React.useLayoutEffect(() => {
+        // 在子组件的 showModal 和首帧绘制前写入。正常换页、关闭或卸载时清除。
+        // StrictMode may replay this effect after showModal already failed.
+        if (exited.current) return;
+        try {
+            if (!current) {
+                localStorage.removeItem(UPDATE_POPUP_PROGRESS);
+                return;
+            }
+            localStorage.setItem(UPDATE_POPUP_PROGRESS, current.key);
+        } catch { return; }
+        return () => clearPopupProgress(current.key);
+    }, [current]);
 
     React.useEffect(() => {
-        if (!current) onClose();
-    }, [current, onClose]);
+        if (!current) exit();
+    }, [current, exit]);
 
     if (!current) return null;
 
     return (
-        <React.Fragment key={current.key}>
-            {current.render({
-                onDone: () => setPending((rest) => rest.slice(1)),
-                onExit: onClose,
-            })}
-        </React.Fragment>
+        <UpdatePopupBoundary key={current.key} onClose={exit}>
+            <UpdateDialogExit.Provider value={exit}>
+                {current.render({
+                    onDone: () => setPending((rest) => rest.slice(1).filter(isPending)),
+                    onExit: exit,
+                })}
+            </UpdateDialogExit.Provider>
+        </UpdatePopupBoundary>
     );
 };
+
+
+export const shouldShowUpdateNotification = (): boolean => STARTUP_NOTICE_QUEUE.some((entry) => !isUpdateSeen(entry.key));

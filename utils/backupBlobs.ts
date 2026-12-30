@@ -251,3 +251,53 @@ export async function restoreAssetFilesInPlace(
         if (hooks.onYield) await hooks.onYield();
     }
 }
+
+// restore; legacy assets/ paths can expand into much larger base64 strings.
+export function hasLegacyPicture(value: unknown): boolean {
+    return legacyPictureBytes(value, () => undefined) > 0;
+}
+
+/** Upper bound for the UTF-16 data URLs added by hydration, including nested
+ * references. Unknown lengths must be isolated, even when repeated. */
+export function legacyPictureBytes(value: unknown, sizeOf: (path: string) => number | undefined): number {
+    const expanded = (path: string) => 64 + 8 * Math.ceil((sizeOf(path) ?? Infinity) / 3);
+    if (typeof value === 'string') return value.startsWith('assets/') ? expanded(value) : 0;
+    if (!value || typeof value !== 'object') return 0;
+    let bytes = 0;
+    const pending: object[] = [value];
+    while (pending.length) {
+        const node = pending.pop()! as Record<string, unknown>;
+        for (const key in node) {
+            if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
+            const item = node[key];
+            if (typeof item === 'string' && item.startsWith('assets/')) {
+                bytes += expanded(item);
+                if (!Number.isFinite(bytes)) return Infinity;
+            }
+            if (item && typeof item === 'object') pending.push(item);
+        }
+    }
+    return bytes;
+}
+
+export function createRestoreImageCache() {
+    const images = new Map<string, string>();
+    let bytes = 0;
+    const limit = 8 * 1024 * 1024;
+    return {
+        get: (name: string) => images.get(name),
+        put(name: string, data: string) {
+            const cost = data.length * 2;
+            if (cost > limit || images.has(name)) return;
+            while (bytes + cost > limit) {
+                const first = images.entries().next().value;
+                if (!first) break;
+                images.delete(first[0]);
+                bytes -= first[1].length * 2;
+            }
+            images.set(name, data);
+            bytes += cost;
+        },
+    };
+}
+

@@ -5,7 +5,10 @@ import {mutateFriendFeed, readFriendFeed} from './friendFeed';
 import {enqueueFriendNotices, syncedPostEnabled} from './friendFeedActivity';
 import {isWeiboOriginalComment, type WeiboOriginalComment} from './friendFeedSourceComments';
 import {isFriendFeedSource, isWeiboImageUrl, type FriendFeedSource} from './friendFeedSource';
-import {friendAccounts, resolveFriendFeedSettings,type WeiboHomeMode} from './friendFeedSettings';
+import {connectedWeiboProfile, friendAccounts, resolveFriendFeedSettings,type WeiboHomeMode} from './friendFeedSettings';
+import {formatUnknownError} from './errorSelfCheck';
+import {summarizeHtmlErrorBody} from './networkFailureDiagnosis';
+import {packageHas} from './iosPackage';
 const KEY='sully:weibo-session:v2', LEGACY_KEY='sully:weibo-session:v1';
 const CONNECTION_LIFETIME=24*60*60*1000;
 export const WEIBO_CONNECTION_CHANGED='sully:weibo-connection-changed';
@@ -19,7 +22,7 @@ export interface WeiboFollowAccount {uid:string;name:string;description:string;a
 export interface WeiboProfile {uid:string;name:string;description:string;avatar?:string}
 export interface WeiboSyncResult {received:number;added:number;existing:number;hidden:number;posts?:FriendFeedSource[];nextCursor?:string|null}
 export function weiboSyncMessage(result:WeiboSyncResult) {
-    if(!result.received)return '微博本次返回 0 条动态，没有新增内容';
+    if(!result.received)return '微博本次返回 0 条动态，无新增内容';
     return `已读取 ${result.received} 条微博，新增 ${result.added} 条`
         +(result.existing?`，已有 ${result.existing} 条`:'')+(result.hidden?`，${result.hidden} 条此前已删除，未恢复`:'');
 }
@@ -40,6 +43,8 @@ export function disconnectWeibo() {epoch++; try {sessionStorage.removeItem(KEY);
 if(typeof window!=='undefined') {window.addEventListener(PROXY_WORKER_CHANGED_EVENT,disconnectWeibo);
     window.addEventListener('storage',e=>{if(e.key==='sully_proxy_worker_url_v1' || e.key===null) disconnectWeibo();});}
 export function readWeiboConnection():WeiboConnection|undefined {
+    // iOS 安装包不带微博接入（docs/ios-package.md）：一律视为未连接，也不清掉别的标签页可能留下的会话。
+    if(!packageHas('weibo'))return undefined;
     try {sessionStorage.removeItem(LEGACY_KEY);const c=JSON.parse(sessionStorage.getItem(KEY)||'null');
         const now=Date.now();
         if(c && c.proxy===getProxyWorkerUrl() && validSession(c.session) && c.session.kind==='account' && c.uid===c.session.uid
@@ -54,6 +59,8 @@ export function parseWeiboUid(value:string) {
     }}catch{} throw Error('请填写微博 UID，或 https://weibo.com/u/数字 形式的主页链接');
 }
 async function requestWeibo(proxy:string, payload:object, signal?:AbortSignal):Promise<WeiboResponse> {
+    // 所有 /weibo 请求（扫码、同步、原评论）的唯一出口；iOS 安装包在这里拦下（docs/ios-package.md）。
+    if(!packageHas('weibo'))throw Error('此版本不提供微博接入');
     const controller=new AbortController();let timedOut=false;
     const abort=()=>controller.abort(signal?.reason);
     if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
@@ -62,15 +69,27 @@ async function requestWeibo(proxy:string, payload:object, signal?:AbortSignal):P
     // Always the currently selected proxy, including development; never fall back to a public instance.
     const response=await fetch(proxy.replace(/\/+$/,'')+'/weibo',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(payload),signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+    const rawText=await response.text();
     if(!response.ok) {
         // Preserve the bridge's explicit reason: upstream rejection is not an expired local login.
-        let reason='';try{const data=await response.json();if(typeof data?.error==='string')reason=data.error.slice(0,200);}catch{}
+        let reason='';
+        try{
+            const data=rawText?JSON.parse(rawText):null;
+            reason=formatUnknownError(data?.error??data,'').slice(0,200);
+        }catch{}
+        if(!reason&&/^\s*<(?:!doctype|html|head|body)\b/i.test(rawText)){
+            reason=summarizeHtmlErrorBody(rawText).headline.slice(0,200);
+        }
         if(reason)throw Error(reason);
         if(response.status===401)throw Error('微博连接已失效，请重新扫码');
         if(response.status===503)throw Error('微博连接服务暂不可用；若代理尚未启用微博，请联系代理维护者完成配置');
         if(response.status===404||response.status===405)throw Error('当前代理可能尚未支持微博连接，请联系代理维护者检查接口版本');
         throw Error(`微博读取失败（${response.status}），旧内容已保留`);}
-    const result=await response.json();
+    let result:WeiboResponse;
+    try{result=JSON.parse(rawText);}catch{
+        const htmlSummary=/^\s*<(?:!doctype|html|head|body)\b/i.test(rawText)?summarizeHtmlErrorBody(rawText).headline:'';
+        throw Error(`微博代理返回了非 JSON 响应${htmlSummary?`（${htmlSummary}）`:''}，请检查代理地址`);
+    }
     if(result?.session?.version!==2)throw Error('微博连接格式不兼容，请更新当前代理后重新扫码');
     if(!validSession(result.session))throw Error('微博返回的会话信息不完整或与当前页面不符，请重新扫码');
     return result;
@@ -262,7 +281,7 @@ export async function syncWeibo(circleId:string,ownerId:string|'following',older
         const target=ownerId==='following'?feed.weiboStreams?.find(b=>b.circleId===circleId):feed.weiboBindings?.find(b=>b.ownerId===ownerId);
         if(!target?.enabled)throw Error('请先开启微博来源');
         const page='page' in target ? target.page : undefined, cursor='cursor' in target ? target.cursor : undefined;
-        if(older && !browse && (ownerId==='following'?cursor===null:page===null))throw Error('没有更早的微博可读取');
+        if(older && !browse && (ownerId==='following'?cursor===null:page===null))throw Error('暂无更早的微博可读取');
         const isOwned=(p:typeof feed.posts[number])=>p.circleId===circleId && p.synced && (ownerId==='following'?p.authorId.startsWith('weibo:'):p.authorId===ownerId);
         const limit=[25,50,100,200].includes(feed.syncLimit||0)?feed.syncLimit!:50;
         if(older && !browse && feed.posts.filter(isOwned).length>=limit)throw Error('已达到同步保留上限，可在首页「微博同步」提高上限后继续');
@@ -288,7 +307,7 @@ export async function syncWeibo(circleId:string,ownerId:string|'following',older
                 const mapped=state.weiboBindings?.find(b=>b.enabled && b.uid===source.accountId && (b.ownerId==='user'||circle.memberIds.includes(b.ownerId)));
                 const authorId=ownerId==='following'?mapped?.ownerId||`weibo:${source.accountId}`:ownerId;
                 const settings=resolveFriendFeedSettings(state.settings), char=chars.find(c=>c.id===authorId);
-                const name=authorId==='user'?settings.userNickname||settings.weiboProfile?.name||userName:char?friendAccounts(settings,char)[0].name:source.author;
+                const name=authorId==='user'?settings.userNickname||connectedWeiboProfile(settings,connection.uid)?.name||userName:char?friendAccounts(settings,char)[0].name:source.author;
                 const hidden=`${circleId}:${authorId}:${source.externalId}`;
                 if(state.hiddenSources?.includes(hidden)){summary.hidden++;continue;}
                 summary.posts?.push(source);

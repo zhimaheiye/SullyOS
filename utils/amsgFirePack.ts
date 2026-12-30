@@ -17,9 +17,13 @@
 
 import type { ActiveMsg2TaskRecord } from '../types';
 import { renderFireSceneBlock, type AmsgFireScene } from './amsgFireScene';
+import { buildAppLockStatus } from './appLockPrompt';
 import { DEFAULT_MAX_UNANSWERED_SENDS } from './amsgLimits';
 import type { AwayAnchorInfo } from './awayMessagePrompt';
 import type { WorldbookRoll } from './worldbook';
+import { outputLimitMessage } from './outputLimit';
+import type { ReasoningEffort } from './reasoningEffort';
+import { expandFirePackTemplate } from './amsgTemplateParts';
 
 // 连发上限的默认值与解析搬进了 amsgLimits（和其余几项上限住在一起），这里转出去给老调用方。
 export { DEFAULT_MAX_UNANSWERED_SENDS, resolveMaxUnansweredSends } from './amsgLimits';
@@ -144,6 +148,11 @@ export interface AmsgChatFailRecord {
    * 上的那份 lastError，客户端会把两边合起来看。
    */
   errorCode?: string;
+  /**
+   * reason 为 empty-generation 且这一轮是因为达到输出上限（max_tokens）才没写出正文时为 true。
+   * 可选字段：不认它的旧客户端照旧按 empty-generation 说话。
+   */
+  outputLimit?: true;
 }
 
 /** 读回来的失败留痕；形状不对返回 null（这是提示通道不硬失败，没有就报笼统原因）。 */
@@ -391,7 +400,7 @@ export interface AmsgLastSkip {
   occurrenceMs: number;
   /**
    * declined              角色到点看了最新的对话，自己决定这次不说（输出了 AMSG_SILENT_MARK）
-   * empty-generation      模型这次没写出任何能发的正文（空输出 / 纯拒答）
+   * empty-generation      模型这次没写出任何能发的正文（空输出 / 纯拒答；达到输出上限时另带 outputLimit）
    * side-effects-only     模型这次只做了副作用（点赞、写日记之类）却没说话，整条不发
    * stale                 到点时已经过期太久（服务停摆后恢复），不再补发
    * unanswered-limit      角色自排的任务到点时，用户未回复期间的连发次数已到用户设的上限
@@ -414,6 +423,13 @@ export interface AmsgLastSkip {
   skippedCount?: number;
   /** 循环任务快进到的下一次触发时刻；一次性任务没有下一次，为 null。 */
   nextSendAtMs?: number | null;
+  /**
+   * reason 为 empty-generation 时补充：这次没写出正文，是因为达到了输出上限（max_tokens），
+   * 带思考的模型把额度用在了思考上。不是这种情况就没有这个字段。
+   * 不新增 reason 值是为了新旧版本两两搭配都能读：旧客户端的 parseLastSkip 按白名单认 reason，
+   * 新值它会整条丢掉；多一个字段它只会忽略，照旧显示 empty-generation 那句。
+   */
+  outputLimit?: true;
 }
 
 export const parseLastSkip = (value: string): AmsgLastSkip | null => {
@@ -435,42 +451,43 @@ export const describeLastSkip = (skip: AmsgLastSkip, formatTime: (ms: number) =>
   const when = formatTime(skip.occurrenceMs);
   switch (skip.reason) {
     case 'declined':
-      return `${when} 那次主动消息没发——ta 到点看了看你们的对话，觉得这会儿不用再说了。`;
+      return `${when} 的主动消息未发送：TA 查看对话后，认为此时无需再发。`;
     case 'empty-generation':
-      return `${when} 那次主动消息没发出来——ta 到点想了想，这次没写出要说的话。`;
+      if (skip.outputLimit === true) return `${when} 的主动消息未发送：${outputLimitMessage()}`;
+      return `${when} 的主动消息未发送：TA 本次未生成可发送的内容。`;
     case 'side-effects-only':
-      return `${when} 那次主动消息没发出来——ta 到点只顾着做事，一句话都没说，就没打扰你。`;
+      return `${when} 的主动消息未发送：TA 本次仅执行了操作，没有生成文字内容。`;
     case 'stale': {
       // 循环任务只是跳过了攒下的这几次，下一次照常响；一次性任务是真的没了。
       // 两句话分开说，不然用户会以为每日提醒已经死了。
-      const times = skip.skippedCount && skip.skippedCount > 1 ? `连着 ${skip.skippedCount} 次` : '那次';
+      const times = skip.skippedCount && skip.skippedCount > 1 ? `起连续 ${skip.skippedCount} 次` : '的';
       if (skip.staleAction === 'fast_forwarded') {
-        const next = skip.nextSendAtMs ? `，下一次 ${formatTime(skip.nextSendAtMs)} 照常` : '，下一次照常';
-        return `${when} 起${times}主动消息没发——中间服务中断过，过期的就不补了${next}。`;
+        const next = skip.nextSendAtMs ? `，下一次 ${formatTime(skip.nextSendAtMs)} 照常发送` : '，下一次照常发送';
+        return `${when} ${times}主动消息未发送：服务曾中断，过期消息不再补发${next}。`;
       }
-      return `${when} 那次主动消息没发——到点时已经过去太久（服务中断过），过期的话就不补发了。`;
+      return `${when} 的主动消息未发送：服务曾中断，恢复时已过去太久，不再补发。`;
     }
     case 'unanswered-limit':
       // 照 stale 那支的口径说实话：被闸拦下的那一次是**跳过**，不是排队等着补发。
       // 上游把跳过当成功消费——一次性任务的行当场就删了，循环任务只是快进到下一次。
       // 写成「等你回复后恢复」的话，用户会一直等一条永远不会来的消息。
-      return `${when} 那次主动消息没发——你没回的这段时间 ta 连着找你的次数已到你设的连发上限，`
-        + `跳过的这次不会补发；等你回话之后，ta 自己排的后续才会重新开始发。`;
+      return `${when} 的主动消息未发送：在你未回复期间，TA 连续主动联系的次数已达到你设置的连发上限，`
+        + `此次不会补发；你回复后，TA 自行安排的后续消息才会继续发送。`;
     case 'schedule-off':
       // 两种来由共用这一句：关了主动消息 2.0（这时你自己排的也不发），或者 ta 自己排了
       // 重复的消息、而你没让 ta 排。
-      return `${when} 那次主动消息没发——这类消息你已经关掉了（关了主动消息 2.0，或者没让 ta 排重复的），就不发了。`;
+      return `${when} 的主动消息未发送：此类消息已关闭（主动消息 2.0 已关闭，或未允许 TA 安排重复消息）。`;
     case 'min-gap':
-      return `${when} 那次主动消息没发——离 ta 上一条主动消息太近，没隔够你设的间隔，跳过的这次不会补发。`;
+      return `${when} 的主动消息未发送：与 TA 上一条主动消息的间隔小于你设置的最短间隔，此次不会补发。`;
     case 'recurring-unanswered':
       // 跟上面几条不一样：这条会自己回来，得说清楚，不然用户以为每天的问候被删了。
-      return `${when} 那条重复消息这次没发——你已经连续几次没回它了，先停一停；你回一句话，它就照常恢复。`;
+      return `${when} 的重复消息未发送：你已连续多次未回复，该消息暂停发送；你回复后将自动恢复。`;
     case 'daily-limit':
-      return `${when} 那次主动消息没发——今天 ta 主动找你的次数已经到了你设的每日上限，跳过的这次不会补发，明天重新计数。`;
+      return `${when} 的主动消息未发送：TA 今天主动联系的次数已达到你设置的每日上限，此次不会补发，明天重新计数。`;
     case 'chat-overlap':
-      return `${when} 那次主动消息没发——ta 写好的时候你们正好聊上了，那句话没看到你刚说的，就没发出去。`;
+      return `${when} 的主动消息未发送：生成期间你已开始聊天，该内容未参考你的最新消息，因此取消发送。`;
     case 'in-person':
-      return `${when} 那次主动消息没发——当时你们正在见面，人就在面前，就没再发消息；这次不会补发。`;
+      return `${when} 的主动消息未发送：当时你们正在见面，此次不会补发。`;
   }
 };
 
@@ -627,17 +644,18 @@ export interface AmsgFirePack {
   /**
    * 情绪评估提示词模板（buildEmotionEvalPrompt 的 includeContext=false 形态）。角色开了情绪
    * 评估时才带，worker 到点与主生成并行跑一次，结果随最后一条推送回去。可选字段，旧包缺省
-   * 不评估。副 API 凭据走任务的 credRefs.emotion。
+   * 不评估。副 API 凭据走任务的 credRefs.emotion；reasoningEffort 是副 API 自己配的推理强度，没配不带。
    */
-  emotionEval?: { prompt: string };
+  emotionEval?: { prompt: string; reasoningEffort?: ReasoningEffort };
   /**
    * 模板里带进去的「没发出去」回执的 id。worker 发出后随最后一条推送带回（amsgNoticeIds），
    * 客户端落地时按它销账，口径同本地私聊回复成功后销账。可选字段，旧包缺省不销账。
    */
   noticeIds?: string[];
   /**
-   * 模板里按概率触发、打包时没抽签的世界书条目（{{AMSG_WB_IF:…}} 标记包着）及其概率。
-   * worker 到点用 worldbook.renderWorldbookRolls 现抽，与本地每轮都抽一致。
+   * 模板里打包时没判的世界书条目（{{AMSG_WB_IF:…}} 标记包着）：按概率触发的带概率，
+   * 只在部分主动消息类型生效的带 proactiveKinds。worker 到点用 worldbook.renderWorldbookRolls
+   * 按这次的类型筛、再现抽，与本地每轮都抽一致。
    * 可选字段，旧包缺省时模板里也没有标记，行为不变。
    */
   worldbookRolls?: WorldbookRoll[];
@@ -680,6 +698,13 @@ export interface AmsgFirePack {
    * AMSG_SLOT_SCENE。没日程的角色为 null，那个槽位被抹平。
    */
   scene: AmsgFireScene | null;
+  /**
+   * 应用内锁的原始数据：这个角色设下的每把锁的显示名和到期时刻（epoch ms）。worker 到点用
+   * buildAppLockStatus 按当时的时间渲染剩余时长，已过期的不写（docs/app-lock.md）。
+   * 只有开了 appLockEnabled、且有东西可锁或还有锁没到期的角色才带（同本地私聊的判定）；
+   * 缺字段就不渲染状态块。可选字段，不改 FIRE_PACK_VERSION。
+   */
+  appLocks?: { label: string; until: number }[];
   /**
    * 即时对话用的对话消息（见 AmsgFirePackChat）。只有开了即时对话的角色才带，
    * 定时任务那条路不读它。标了 `amsgInstantChat` 的任务缺这一份 = 按失败处理，
@@ -840,6 +865,8 @@ export interface AmsgSelfLogEntry {
    * 但不算「主动连发」——带这个标记的条目不会让 unansweredSends 加一。
    */
   reply?: boolean;
+  /** 用户设的用药或饮水提醒：同样列进自述块，不算「主动连发」（docs/life-reminders.md）。 */
+  reminder?: boolean;
 }
 
 export interface AmsgSelfLog {
@@ -978,7 +1005,7 @@ export const appendSelfLogEntry = (log: AmsgSelfLog, entry: AmsgSelfLogEntry): A
   return {
     ...log,
     entries: [...kept, { ...entry, text }].slice(-SELF_LOG_MAX_ENTRIES),
-    unansweredSends: log.unansweredSends + (entry.reply || alreadyLogged ? 0 : 1),
+    unansweredSends: log.unansweredSends + (entry.reply || entry.reminder || alreadyLogged ? 0 : 1),
   };
 };
 
@@ -1171,9 +1198,11 @@ export const renderFirePack = (
   ));
   out = fillSlot(out, AMSG_SLOT_LIVE_CHAT, renderLiveChatLine(pack.targetName, lastUserMessageAt, nowMs));
   out = fillSlot(out, AMSG_SLOT_TASK_LIST, extras?.taskListBlock ?? '');
+  // 锁的状态接在「此刻在做什么」后面，同本地私聊放在实时段、和日程音乐挨着。不另开槽位：
+  // 旧 bundle 不认新槽位，会把占位符原样漏进提示词；跟着现有槽位走，旧 bundle 只是不渲染。
   out = fillSlot(out, AMSG_SLOT_SCENE, renderFireSceneBlock(pack.scene, nowMs, tz, {
     includeClock: extras?.includeClock !== false,
-  }));
+  }) + (pack.appLocks ? buildAppLockStatus(pack.appLocks, nowMs) : ''));
   // 实时世界那一段是独立的一整块，前导空行在这里补：拉到东西才隔开成段，
   // 没拉到（或功能没开）填空串，输出跟没有这个槽位时一模一样。
   const realtimeWorld = extras?.realtimeWorldBlock?.trim();
@@ -1203,14 +1232,14 @@ export { AMSG_INSTANT_CHAT_SUBTYPE } from './amsgTaskKinds';
 export const describeFirePackVersion = (value: string): string => {
   let v: unknown;
   try { v = JSON.parse(value)?.v; } catch { return '不是合法 JSON（数据损坏）'; }
-  if (v === FIRE_PACK_VERSION) return '版本号对得上，是别的字段不合格式（数据损坏）';
+  if (v === FIRE_PACK_VERSION) return '版本号一致，但其他字段格式有误（数据损坏）';
   if (typeof v === 'number' && v < FIRE_PACK_VERSION) {
-    return `包是 v${v}、worker 要 v${FIRE_PACK_VERSION} —— 前端比 worker 旧，打开一次网页让它重新上传`;
+    return `数据版本为 v${v}，Worker 需要 v${FIRE_PACK_VERSION}：应用版本低于 Worker，请打开一次应用以重新上传数据`;
   }
   if (typeof v === 'number') {
-    return `包是 v${v}、worker 只认 v${FIRE_PACK_VERSION} —— worker bundle 是旧的，去「设置 → 主动消息 2.0」点一下「更新 Worker」`;
+    return `数据版本为 v${v}，Worker 仅支持 v${FIRE_PACK_VERSION}：Worker 版本过旧，请前往「设置 → 主动消息 2.0」点击「更新 Worker」`;
   }
-  return '包里没有版本号（数据损坏）';
+  return '数据中没有版本号（数据损坏）';
 };
 
 /**
@@ -1239,10 +1268,14 @@ const chatFieldOk = (chat: unknown): boolean => {
       && chatContentOk((m as { content?: unknown }).content));
 };
 
-/** worker 侧从 client_state 读回的 value 解析成 fire_pack；形状不对返回 null（调用方抛错）。 */
+/**
+ * worker 侧从 client_state 读回的 value 解析成 fire_pack；形状不对返回 null（调用方抛错）。
+ * 即时对话上传时拆成片段的 template 在这里拼回（见 amsgTemplateParts），下游拿到的总是完整模板。
+ */
 export const parseFirePack = (value: string): AmsgFirePack | null => {
   try {
     const parsed = JSON.parse(value);
+    expandFirePackTemplate(parsed);
     if (
       parsed && typeof parsed === 'object' &&
       parsed.v === FIRE_PACK_VERSION &&
@@ -1256,6 +1289,10 @@ export const parseFirePack = (value: string): AmsgFirePack | null => {
       typeof parsed.builtAt === 'number' &&
       Array.isArray(parsed.pendingTasks) &&
       (parsed.scene === null || typeof parsed.scene === 'object') &&
+      (parsed.appLocks === undefined || (Array.isArray(parsed.appLocks) && parsed.appLocks.every(
+        (l: unknown) => !!l && typeof (l as { label?: unknown }).label === 'string'
+          && Number.isFinite((l as { until?: unknown }).until),
+      ))) &&
       typeof parsed.selfScheduleEnabled === 'boolean'
     ) {
       return parsed as AmsgFirePack;

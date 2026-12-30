@@ -15,6 +15,10 @@ import type {APIConfig,CharacterProfile,UserProfile} from '../../types';
 import type {HomeEditor} from './editor.js';
 import type {HomeRecord} from './types';
 import {homeRecords,makeHomeRecord,editHomeRecord} from '../../utils/homeRecords';
+import {describeGenerationError} from '../../utils/generationRuns';
+import {bindLlmRetryNotice} from '../../utils/llmRetryNotice';
+import {useLlmRetryNotice} from '../../hooks/useLlmRetryNotice';
+import {logShownInPlace} from '../../utils/requestFailure';
 import {generateHomeReply} from '../../utils/homeConversation';
 import {runHomeSocialRound} from '../../utils/homeSocialRound';
 import './homeLife.css';
@@ -34,6 +38,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
  },[character?.id,panel]);
  useEffect(()=>()=>onBusyChange?.(false),[onBusyChange]);
  const [draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[filter,setFilter]=useState('all'),[limit,setLimit]=useState(40),[revision,refresh]=useState(0);
+ const retryNotice=useLlmRetryNotice('home:'+character?.id);
  useEffect(()=>{onBusyChange?.(busy);},[busy,onBusyChange]);
  const [editing,setEditing]=useState<string>(),[editText,setEditText]=useState(''),[removed,setRemoved]=useState<{record:HomeRecord;index:number}>(),[confirmingRetryId,setConfirmingRetryId]=useState<string|null>(null);
  useEffect(()=>{setConfirmingRetryId(null);},[panel,character?.id]);
@@ -41,6 +46,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
  const automaticRequest=useRef(false);
  const conversationEnd=useRef<((seconds?:number)=>void)>();
  const [replyStage,setReplyStage]=useState('准备上下文');
+ const panelRef=useRef(panel);panelRef.current=panel;
  const [retry,setRetry]=useState<{userId:string;replyId?:string}>();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;controller.current?.abort(new DOMException('已离开家园或家园界面重新加载','AbortError'));conversationEnd.current?.();};},[]);
  useEffect(()=>{const stop=()=>{if((!active||document.hidden)&&(automaticRequest.current||editor.isSocialReplyBusy?.()))controller.current?.abort(new DOMException('已离开家园，停止自动开口','AbortError'));};stop();document.addEventListener('visibilitychange',stop);return()=>document.removeEventListener('visibilitychange',stop);},[active]);
@@ -73,10 +79,10 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
   const snapshot=editor.getResidentScene?.(character.id)??editor.getHomeScene();
   if(!replyId&&!snapshot.present){setError('到角色所在的房间，再当面聊聊吧');return;}
   setConfirmingRetryId(null);
-  const abort=new AbortController();automaticRequest.current=input.automatic===true;controller.current=abort;setBusy(true);setError('');setRetry(undefined);
+  const abort=new AbortController();bindLlmRetryNotice(abort.signal,'home:'+character.id);automaticRequest.current=input.automatic===true;controller.current=abort;setBusy(true);setError('');setRetry(undefined);
   conversationEnd.current?.();const endConversation=replyId?undefined:editor.beginHomeConversation?.();conversationEnd.current=endConversation;let speakingSeconds=0;
   let timeout:ReturnType<typeof setTimeout>|undefined;
-  const onStage=(stage:string)=>{if(abort.signal.aborted)return;setReplyStage(stage);clearTimeout(timeout);timeout=setTimeout(()=>abort.abort(new DOMException(stage+'等待超过 120 秒，可重试','TimeoutError')),120000);};
+  const onStage=(stage:string)=>{if(abort.signal.aborted)return;setReplyStage(stage);clearTimeout(timeout);timeout=setTimeout(()=>abort.abort(new DOMException(stage+'超过 120 秒。请重试。','TimeoutError')),120000);};
   onStage('准备上下文');
   let resolveOrigin!:(origin:SecretNoteOrigin|undefined)=>void;
   const secretOrigin=new Promise<SecretNoteOrigin|undefined>(resolve=>{resolveOrigin=resolve;});
@@ -92,7 +98,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
    const result=await awaitHomeStage(abort.signal,()=>generateHomeReply({secretOrigin,onStage,context:{...conversationContext,musicSnapshot:loadMusicPlaybackSnapshot()},char:{...character,home3D:editor.getState?.()??character.home3D},initiative:input.initiative,automatic:input.automatic,user,api,scene:replyId?{...snapshot,present:true,actions:[],roomId:input.roomId,roomName:input.roomName}:snapshot,records:history,regenerating:!!replyId,signal:abort.signal}));
    if(abort.signal.aborted||!alive.current)return;
    const latest=current();
-   if(latest.find(e=>e.id===userId)?.text!==input.text||replyId&&latest.find(e=>e.id===replyId)?.text!==old?.text)throw Error('这段记录已修改，本次回复未覆盖它');
+   if(latest.find(e=>e.id===userId)?.text!==input.text||replyId&&latest.find(e=>e.id===replyId)?.text!==old?.text)throw Error('该记录已修改，本次回复未覆盖');
    const committedReply={...replyRecord,text:result.text};
    if(replyId)update(latest.map(e=>e.id===replyId?{...e,text:result.text,editedAt:Date.now()}:e));
    else{
@@ -101,12 +107,26 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
     const now=editor.getHomeScene();
     if(actionIds.length&&(!now.present||now.roomId!==snapshot.roomId||now.manualRevision!==snapshot.manualRevision)){actionLog.info('动作未执行：现场已变化',{present:now.present,sameRoom:now.roomId===snapshot.roomId,sameRevision:now.manualRevision===snapshot.manualRevision});setError('回复已收到，但等待期间现场发生变化，本次动作未执行');}
     if(now.present&&now.roomId===snapshot.roomId)editor.showHomeBubble?.(character.id,result.text);
-    if(!actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){speakingSeconds=Math.min(12,Math.max(3,result.text.length/6));editor.playHomeResponse?.('model',userId);}
-    if(actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){if(editor.performHomeActions){void editor.performHomeActions(actionIds,userId).then(outcome=>{actionLog.info('动作计划结束',{outcome});if(alive.current&&outcome==='unavailable')setError('回复已收到，动作计划有一步无法执行，已停在该步骤');}).catch(()=>{if(alive.current)setError('动作计划未能完成');});}else{const outcome=editor.performHomeAction(actionIds[0],'model',userId);if(outcome==='unavailable')setError('回复已收到，不过现在的空间没能执行这个动作');}}
+    if(!actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){
+     speakingSeconds=Math.min(12,Math.max(3,result.text.length/6));editor.playHomeResponse?.('model',userId);
+    }
+    if(actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){
+     if(editor.performHomeActions){
+      void editor.performHomeActions(actionIds,userId).then(outcome=>{
+       actionLog.info('动作计划结束',{outcome});
+       if(!alive.current||outcome==='completed')return;
+       setError(outcome==='cancelled'?'刚才的动作已中断，请在角色所在的房间再试。':'动作停在了无法执行的一步。请确认目标位置和进出通道空着，并把手动操控切回自己。');
+      }).catch(()=>{if(alive.current)setError('动作计划未能完成');});
+     }else if(editor.performHomeAction(actionIds[0],'model',userId)==='unavailable')setError('回复已收到，不过现在的空间没能执行这个动作');
+    }
    }
    savedReply=true;
    void waitForHomeSecretOrigin(character.id,[input,committedReply],abort.signal).then(resolveOrigin);
-  }catch(e){if(alive.current){setError(abort.signal.aborted?(abort.signal.reason?.message||'回复已停止，可重试'):e instanceof Error?e.message:'暂时没收到回复');setRetry({userId,replyId});if(input.initiative)onPanel('chat');}}
+  }catch(e){if(alive.current){const reason=abort.signal.aborted?abort.signal.reason:e,stopped=reason?.name==='AbortError',failure=stopped?null:describeGenerationError(reason);
+   if(!stopped)logShownInPlace('[Home3D] 当面回复失败',reason);
+   setError(failure?failure.title+'。'+failure.action:reason?.message||'已停止回复');setRetry({userId,replyId});
+   // 收起聊天时打开它显示原因；角色自己开口失败不打断用户
+   if(!stopped&&!input.automatic&&!panelRef.current)onPanel('chat');}}
   finally{editor.setSocialReplyBusy?.(false);if(!savedReply)resolveOrigin(undefined);endConversation?.(abort.signal.aborted?0:speakingSeconds);clearTimeout(timeout);if(controller.current===abort)controller.current=undefined;if(alive.current){setBusy(false);refresh(n=>n+1);}}
  };
  const handledInitiative=useRef<string>();
@@ -166,7 +186,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
       </div></details>
      </article>)}
      
-     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('用户点击停止家园回复','AbortError'))}>停止</button></p>}
+     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{retryNotice||replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('已停止回复','AbortError'))}>停止</button></p>}
     </div>
     {removed&&<div className="home-life-notice">已移除一条记录<button onClick={restore}>撤销</button></div>}
     {error&&<div role="alert" className="home-life-notice">{error}{retry&&<button disabled={busy} onClick={()=>void reply(retry.userId,retry.replyId)}>重试</button>}</div>}

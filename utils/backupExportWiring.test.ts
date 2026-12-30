@@ -10,7 +10,6 @@ import { markBackupDone } from './backupReminder';
 
 // OSContext 是 5000 行的 Provider，没法直接跑；这里在语法树上检查调用顺序，不依赖缩进或文本位置。
 const osContextSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
-const dbSource = readFileSync(path.resolve(__dirname, './db.ts'), 'utf8');
 const sourceFile = ts.createSourceFile('OSContext.tsx', osContextSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 const findVariable = (name: string): ts.Expression => {
@@ -43,24 +42,6 @@ const insideProperty = (node: ts.Node, property: string) => {
     return false;
 };
 
-describe('single-space export store list', () => {
-    const allStores = (findVariable('allStores') as ts.ArrayLiteralExpression).elements
-        .filter(ts.isStringLiteral).map(element => element.text);
-    const fieldByStore = Object.fromEntries((findVariable('backupArrayFieldByStore') as ts.ObjectLiteralExpression).properties
-        .filter(ts.isPropertyAssignment)
-        .map(property => [property.name.getText(sourceFile), (property.initializer as ts.StringLiteral).text]));
-
-    it('exports xhs_owned_posts under the field the importer restores', () => {
-        expect(allStores).toContain('xhs_owned_posts');
-        expect(fieldByStore.xhs_owned_posts).toBe('xhsOwnedPosts');
-        expect(dbSource).toContain('clearAndAdd(STORE_XHS_OWNED_POSTS, data.xhsOwnedPosts');
-    });
-
-    it('only maps stores that are actually exported', () => {
-        for (const store of Object.keys(fieldByStore)) expect(allStores, store).toContain(store);
-    });
-});
-
 describe('last backup time', () => {
     it('is not recorded while packing, only after a cloud upload succeeds', () => {
         expect(callsIn(findVariable('exportSystem'), 'markBackupDone')).toEqual([]);
@@ -74,6 +55,7 @@ describe('last backup time', () => {
         };
         visit(cloud);
         expect(marks[0].getStart()).toBeGreaterThan(okCheck!.getEnd());
+        expect(marks[0].getEnd()).toBeLessThan(callsIn(cloud, 'releaseBackupBlob')[0].getStart());
         for (let parent = marks[0].parent; parent !== cloud; parent = parent.parent) expect(ts.isCatchClause(parent)).toBe(false);
     });
 });
@@ -96,15 +78,15 @@ describe('import-in-progress marker', () => {
         }
     });
 
-    it('voice files are only restored from the field-read hook, which the pre-write validation pass runs for every field', () => {
+    it('voice and song files are read only from the field-read hook, which the pre-write validation pass runs too', () => {
         // 钩子在校验那一遍（写库前）和写库轮到 assets 时各跑一次，源码位置说明不了先后；
         // 「缺语音文件在写库前被拒绝」由 backupLegacyRestore.test.ts 的行为测试钉住，这里只钉接线。
         const open = callsIn(importSystem, 'openLegacyBackup')[0];
-        const voice = callsIn(importSystem, 'restoreVoiceMessageBlobs');
-        expect(voice).toHaveLength(1);
-        expect(insideProperty(voice[0], 'onFieldRead')).toBe(true);
-        expect(voice[0].getStart()).toBeGreaterThan(open.getStart());
-        expect(voice[0].getEnd()).toBeLessThan(open.getEnd());
+        const hook = open.getText(sourceFile);
+        for (const name of ['checkVoiceMessageBlobs', 'restoreVoiceMessageBlobs']) {
+            expect(hook.split(name).length - 1, name).toBe(1);
+            expect(importSystem.getText(sourceFile).split(name).length - 1, name).toBe(1);
+        }
     });
 
     it('both user-space paths start the marker from the pre-write hook and clear it after a clean rollback', () => {
@@ -126,25 +108,10 @@ describe('import-in-progress marker', () => {
     });
 });
 
-// 中断留痕的行为（正常结束删、报错删、中途没了留下）由 taskTrace.test.ts 钉住；exportSystem 跑不起来，这里钉它的接线。
+// 中断留痕的行为（正常结束删、报错删、中途没了留下）由 taskTrace.test.ts 钉住，这里钉启动时读取的接线。
 describe('interrupt traces', () => {
-    it('single-space export opens its trace after the multi-space branch returns and clears it in the outer finally', () => {
-        const exportSystem = findVariable('exportSystem');
-        const starts = callsIn(exportSystem, 'startStepTrace');
-        expect(starts.map(call => call.arguments[0].getText(sourceFile))).toEqual(["'singleExport'"]);
-        expect(starts[0].getStart()).toBeGreaterThan(callsIn(exportSystem, 'exportUserSpaces')[0].getStart());
-        expect(starts[0].getStart()).toBeLessThan(callsIn(exportSystem, 'createBackupArchive')[0].getStart());
-        let outer: ts.TryStatement | undefined;
-        const visit = (node: ts.Node) => { if (!outer && ts.isTryStatement(node)) outer = node; else ts.forEachChild(node, visit); };
-        visit(exportSystem);
-        expect(starts[0].getStart()).toBeGreaterThan(outer!.tryBlock.getStart());
-        expect(starts[0].getEnd()).toBeLessThan(outer!.tryBlock.getEnd());
-        expect(outer!.finallyBlock?.getText(sourceFile)).toContain('exportTrace?.clear()');
-    });
-
     it('startup reads every leftover trace through one call', () => {
         expect(callsIn(sourceFile, 'collectStartupTraceReports')).toHaveLength(1);
-        expect(callsIn(sourceFile, 'consumeExportTrace')).toHaveLength(0);
     });
 });
 
@@ -248,12 +215,14 @@ const context = vi.hoisted(() => ({
     apiPresets: [], availableModels: [], sysOperation: { status: 'idle' }, addToast: vi.fn(), exportSystem: vi.fn(), importSystem: vi.fn(),
 }));
 const share = vi.hoisted(() => vi.fn());
+const rescue = vi.hoisted(() => vi.fn());
+vi.mock('./databaseRescueExport', () => ({ exportDamagedDatabaseRescue: rescue }));
 vi.mock('../context/OSContext', () => ({ useOS: () => context }));
 // 只渲染打开着的弹窗（标题、内容、底部按钮），好点到里面的链接和按钮。
 vi.mock('../components/os/Modal', async () => {
     const { createElement: h } = await import('react');
-    return { default: ({ isOpen, title, children, footer }: { isOpen: boolean; title: string; children?: any; footer?: any }) =>
-        (isOpen ? h('div', { role: 'dialog' }, h('h3', null, title), children, footer) : null) };
+    return { MODAL_PRIMARY_BUTTON_CLASS: '', MODAL_DANGER_BUTTON_CLASS: '', MODAL_SECONDARY_BUTTON_CLASS: '', default: ({ isOpen, title, onClose, children, footer }: { isOpen: boolean; title: string; onClose: () => void; children?: any; footer?: any }) =>
+        (isOpen ? h('div', { role: 'dialog' }, h('h3', null, title), h('button', { type: 'button', 'aria-label': '关闭', onClick: onClose }), children, footer) : null) };
 });
 vi.mock('../components/settings/VersionInfo', () => ({ default: () => null }));
 vi.mock('../components/settings/StorageUsagePanel', () => ({ default: () => null }));
@@ -262,12 +231,16 @@ vi.mock('../components/settings/PushVapidSettingsModal', () => ({ PushVapidSetti
 vi.mock('../components/settings/ApiCallLogModal', () => ({ default: () => null }));
 vi.mock('./avatarModelBackup', () => ({ getAvatarModelBackupInventory: async () => ({ models: [], totalBytes: 0 }) }));
 vi.mock('./shareExport', () => ({ shareOrDownloadBlob: share }));
-vi.mock('./backupReminder', async importOriginal => ({ ...await importOriginal<typeof import('./backupReminder')>(), markBackupDone: vi.fn() }));
+vi.mock('./backupReminder', async importOriginal => {
+    const actual = await importOriginal<typeof import('./backupReminder')>();
+    return { ...actual, markBackupDone: vi.fn(actual.markBackupDone) };
+});
 
 describe('local export', () => {
     let host: HTMLDivElement, root: Root;
     beforeEach(() => {
         vi.clearAllMocks();
+        localStorage.clear();
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         vi.stubGlobal('URL', class extends URL {
             static createObjectURL = () => 'blob:backup';
@@ -284,10 +257,13 @@ describe('local export', () => {
         expect(confirmBtn).toBeTruthy();
         await act(async () => confirmBtn.click());
     };
-    const exportFull = async () => {
+    const openBackup = async () => {
         await act(async () => root.render(createElement(Settings)));
         const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
         await act(async () => section.querySelector('button')!.click());
+    };
+    const exportFull = async () => {
+        await openBackup();
         await act(async () => exportButton().click());
         await confirmExport();
     };
@@ -298,15 +274,100 @@ describe('local export', () => {
         await act(async () => link.click());
     };
 
+    it('媒体备份的确认如实说明包含哪些个人内容，不说可以分享', async () => {
+        await openBackup();
+        await act(async () => button('媒体与美化素材').click());
+        const text = host.textContent! + document.body.textContent!;
+        expect(text).toContain('不含 API 密钥和聊天文字，但包含用户名、角色名、头像、相册与聊天图片');
+        expect(text).not.toContain('可以用于分享');
+    });
+
     it.each(['downloaded', 'shared'] as const)('records the backup once the file is handed over (%s)', async outcome => {
         share.mockResolvedValue(outcome);
+        const { getBackupReminderState, setBackupReminderIntervalDays, shouldShowBackupReminder } = await import('./backupReminder');
+        const tenDaysAgo = Date.now() - 10 * 86400000;
+        setBackupReminderIntervalDays(1, tenDaysAgo);
+        markBackupDone(tenDaysAgo);
+        vi.mocked(markBackupDone).mockClear();
+        expect(shouldShowBackupReminder()).toBe(true);
         await exportFull();
+        expect(share).toHaveBeenCalledWith(expect.objectContaining({ systemBackup: true }));
         expect(markBackupDone).toHaveBeenCalledOnce();
+        expect(host.textContent).toContain('上次备份是在 0 天前');
+        const completedAt = getBackupReminderState().lastBackupAt;
+        expect(shouldShowBackupReminder(completedAt + 86400000 - 1)).toBe(false);
+        expect(shouldShowBackupReminder(completedAt + 86400000)).toBe(true);
+    });
+
+    const readError = () => new Error('导出失败', { cause: new DOMException('Failed to read large IndexedDB value', 'UnknownError') });
+    const button = (name: string) => [...host.querySelectorAll('button')].find(node => node.textContent === name)!;
+
+    it.each([
+        ['整合导出 (文字+媒体)', 'full', 'current', true, true],
+        ['纯文字备份', 'text_only', 'all', false, false],
+        ['媒体与美化素材', 'media_only', 'current', true, false],
+    ] as const)('offers a separate, scoped rescue after %s fails, never marking a partial package as a completed backup', async (label, mode, scope, preference, includeApiKeys) => {
+        const analytics = await import('./analytics');
+        const track = vi.spyOn(analytics, 'trackEvent');
+        const { saveUserSpaces } = await import('./userSpaces');
+        const { updateBackupPreferences, readBackupPreferences } = await import('./backupPreferences');
+        saveUserSpaces([{ id: 'default', name: '默认用户' }, { id: 'u_2', name: 'private-name' }]);
+        const prefs = updateBackupPreferences({ includeApiKeys: preference, includeBackendConnection: true });
+        context.exportSystem.mockRejectedValueOnce(readError());
+        const blob = new Blob(['rescue']);
+        rescue.mockResolvedValueOnce({ blob, fileName: 'private-file.zip', summaryText: '跳过 1 条记录' });
+        await openBackup();
+        if (scope === 'all') await act(async () => button('所有用户').click());
+        await act(async () => (mode === 'full' ? exportButton() : button(label)).click());
+        await confirmExport();
+        expect(track.mock.calls.filter(call => call[0] === '导出备份失败')).toEqual([['导出备份失败', { mode }]]);
+        const dialog = button('生成抢救备份包').closest('[role=dialog]')!;
+        expect(dialog.textContent).toContain(scope === 'all' ? '所有用户' : '当前用户');
+        expect(dialog.textContent).toContain(includeApiKeys ? '含明文 API 密钥' : '不含 API 密钥');
+        expect(dialog.textContent).toContain('不含主动消息 2.0 的后端连接');
+        expect(dialog.textContent).toContain('迁入独立用户');
+        expect(rescue).not.toHaveBeenCalled();
+        await act(async () => button('生成抢救备份包').click());
+        expect(rescue).toHaveBeenCalledWith(expect.any(Function), { scope, includeApiKeys });
+        expect(dialog.textContent).toContain('跳过 1 条记录');
+        expect(share).not.toHaveBeenCalled();
+        share.mockResolvedValueOnce('cancelled').mockResolvedValueOnce('downloaded');
+        await act(async () => button('保存抢救备份 (.zip)').click());
+        expect(dialog.textContent).toContain('已取消保存');
+        await act(async () => button('保存抢救备份 (.zip)').click());
+        expect(share).toHaveBeenCalledWith({ blob, fileName: 'private-file.zip', nativeChunked: true, shareTitle: 'SullyOS 紧急抢救备份' });
+        expect(track.mock.calls.filter(call => call[0].endsWith('数据库抢救备份'))).toEqual([
+            ['导出数据库抢救备份', { 结果: '成功' }],
+            ['保存数据库抢救备份', { 结果: '取消' }],
+            ['保存数据库抢救备份', { 结果: '已下载' }],
+        ]);
+        expect(JSON.stringify(track.mock.calls)).not.toMatch(/private-|IndexedDB/);
+        expect(markBackupDone).not.toHaveBeenCalled();
+        expect(readBackupPreferences()).toEqual(prefs);
+        await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
+        expect(host.contains(dialog)).toBe(false);
+    });
+
+    it('does not offer rescue for other failures or for a failed handover after a successful export', async () => {
+        context.exportSystem.mockRejectedValueOnce(new Error('临时文件写满'));
+        await exportFull();
+        expect(context.addToast).toHaveBeenCalledWith('临时文件写满', 'error');
+        expect(button('生成抢救备份包')).toBeUndefined();
+        share.mockRejectedValueOnce(readError());
+        await act(async () => exportButton().click());
+        await confirmExport();
+        expect(button('生成抢救备份包')).toBeUndefined();
+        expect(rescue).not.toHaveBeenCalled();
     });
 
     it('does not record a cancelled save or a failed save', async () => {
         share.mockResolvedValue('cancelled');
         await exportFull();
+        // 取消后导出弹窗不能还显示成功的样子；同一次中断只在弹窗里说一次，不再另弹提示条
+        expect(document.body.textContent).toContain('备份保存中断');
+        expect(document.body.textContent).not.toContain('备份文件已生成');
+        expect(Array.from(document.querySelectorAll('a')).some(node => node.textContent?.includes('点击手动下载'))).toBe(true);
+        expect(context.addToast).not.toHaveBeenCalledWith('备份保存中断', 'info');
         share.mockRejectedValue(new Error('无法拉起系统文件分享'));
         await act(async () => exportButton().click());
         await confirmExport();
@@ -326,6 +387,9 @@ describe('local export', () => {
         await act(async () => exportButton().click());
         await confirmExport();
         expect(markBackupDone).toHaveBeenCalledTimes(2);
+        // 上一次取消留下的未保存样子不能带到这次成功的弹窗上
+        expect(document.body.textContent).toContain('备份文件已生成');
+        expect(document.body.textContent).not.toContain('备份保存中断');
         await clickManualDownload();
         expect(markBackupDone).toHaveBeenCalledTimes(2);
     });
@@ -368,5 +432,13 @@ describe('GitHub 备份连接时的中转询问', () => {
         expect(decline).toContain('保持关闭');
         // 连接和保存都用传进来的线路，不读可能还没更新的勾选状态
         expect(handler.match(/githubUseProxy: useProxy,/g)).toHaveLength(2);
+    });
+});
+
+describe('standalone model backup', () => {
+    it('does not toast success after the share sheet was cancelled', () => {
+        const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
+        const handler = settings.slice(settings.indexOf('const handleAvatarModelExport'), settings.indexOf('const handleAvatarModelExport') + 1200);
+        expect(handler).toMatch(/if \(await deliverStandaloneBackup\([^)]*\) !== 'cancelled'\) \{\s*addToast\(`模型备份已生成/);
     });
 });

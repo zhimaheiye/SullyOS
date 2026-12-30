@@ -6,6 +6,7 @@
  * 然后存入 memory_nodes 和 memory_vectors。
  */
 
+import { throwIfAborted } from '../abortSignal';
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './types';
 import { MemoryNodeDB, MemoryVectorDB, ensureFloat32 } from './db';
 import { cosineSimilarity } from './embedding';
@@ -13,6 +14,17 @@ import { getMemoryEmbeddings } from './memoryEmbeddings';
 import { upsertVector as remoteUpsert } from './supabaseVector';
 
 const DEDUP_THRESHOLD = 0.9;
+
+export type VectorBatchCommit = (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
+
+export interface VectorizeAndStoreResult {
+    stored: number;
+    skipped: number;
+    /** 实际写进库的节点 id，顺序同入参 */
+    storedIds: string[];
+    /** 和已有记忆（或同批更早一条）太像、没写进库的节点 id */
+    skippedIds: string[];
+}
 
 /**
  * 向量化并存储记忆节点
@@ -34,23 +46,31 @@ export async function vectorizeAndStore(
     options: {
         skipDedup?: boolean;
         /** Commit related state in the same local transaction; remote publish still follows success only. */
-        commit?: (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
+        commit?: VectorBatchCommit;
+        /**
+         * 给库里已有的记忆补向量（后台整理用）。传入的 nodes 就是开始时读到的那份：
+         * 写回时重读，期间被删或正文被改过的不写、保持 embedded:false 等下一轮，
+         * 其余只改 embedded，不拿旧对象整份写回。
+         */
+        existingOnly?: boolean;
+        /** 成批搬进来的旧记忆：不记进库时刻（见 db.ts 的 putMemoryNode） */
+        imported?: boolean;
     } = {},
-): Promise<{ stored: number; skipped: number }> {
-    if (nodes.length === 0) return { stored: 0, skipped: 0 };
+): Promise<VectorizeAndStoreResult> {
+    if (nodes.length === 0) return { stored: 0, skipped: 0, storedIds: [], skippedIds: [] };
 
     // 1. 批量向量化
     const vectors = await getMemoryEmbeddings(nodes, embeddingConfig);
+    throwIfAborted(embeddingConfig.signal); // 停止后不写库
     if (vectors.length !== nodes.length || vectors.some(vector => !vector.length || !Array.from(vector).every(Number.isFinite))) {
-        throw new Error('Embedding 返回的向量不完整或无效，本次没有写入记忆');
+        throw new Error('Embedding 返回的向量不完整或无效，本次未写入记忆');
     }
 
     // 2. 加载已有向量用于去重（EventBox summary / 迁移等场景跳过）
     const charId = nodes[0].charId;
     const existingVectors = options.skipDedup ? [] : await MemoryVectorDB.getAllByCharId(charId);
 
-    let stored = 0;
-    let skipped = 0;
+    const skippedIds: string[] = [];
     const entries: { node: MemoryNode; vector: MemoryVector }[] = [];
 
     for (let i = 0; i < nodes.length; i++) {
@@ -65,8 +85,8 @@ export async function vectorizeAndStore(
         );
 
         if (isDuplicate) {
-            console.log(`♻️ [VectorStore] Skipping duplicate memory: "${node.content.slice(0, 30)}..."`);
-            skipped++;
+            console.log(`♻️ [VectorStore] Skipping duplicate memory: ${node.id}`);
+            skippedIds.push(node.id);
             continue;
         }
 
@@ -82,23 +102,31 @@ export async function vectorizeAndStore(
 
         // 将新向量也加入已有列表，后续去重时可以检测同批次内的重复
         existingVectors.push(memoryVector);
-
-        stored++;
     }
 
+    let committed = entries;
     if (options.commit) await options.commit(entries);
-    else await MemoryNodeDB.saveVectorizedMany(entries);
-    const committedIds = new Set(entries.map(entry => entry.node.id));
+    else if (options.existingOnly) {
+        const byId = new Map(nodes.map(node => [node.id, node]));
+        const { written } = await MemoryNodeDB.commitGuarded(entries.map(entry => ({
+            snapshot: byId.get(entry.node.id)!, check: 'content', patch: { embedded: true }, vector: entry.vector,
+        })));
+        const writtenById = new Map(written.map(node => [node.id, node]));
+        committed = entries.filter(entry => writtenById.has(entry.node.id))
+            .map(entry => ({ ...entry, node: writtenById.get(entry.node.id)! }));
+    } else await MemoryNodeDB.saveVectorizedMany(entries, { imported: options.imported });
+    const committedIds = new Set(committed.map(entry => entry.node.id));
     for (const node of nodes) if (committedIds.has(node.id)) node.embedded = true;
     // Only publish remote state after the local batch committed successfully.
     if (remoteVectorConfig?.enabled && remoteVectorConfig.initialized) {
-        for (const { node, vector } of entries) {
+        for (const { node, vector } of committed) {
             remoteUpsert(remoteVectorConfig, node.id, node.charId, ensureFloat32(vector.vector), node, embeddingConfig.dimensions, embeddingConfig.model).catch(() => {});
         }
     }
 
-    console.log(`✅ [VectorStore] Stored ${stored}, skipped ${skipped} duplicates`);
-    return { stored, skipped };
+    const storedIds = committed.map(entry => entry.node.id);
+    console.log(`✅ [VectorStore] Stored ${storedIds.length}, skipped ${skippedIds.length} duplicates`);
+    return { stored: storedIds.length, skipped: skippedIds.length, storedIds, skippedIds };
 }
 
 export interface UpdateStoredMemoryNodeResult {
@@ -120,7 +148,7 @@ export async function updateStoredMemoryNode(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<UpdateStoredMemoryNodeResult> {
     const existing = await MemoryNodeDB.getById(nodeId);
-    if (!existing) throw new Error('这条记忆已经不存在了');
+    if (!existing) throw new Error('该记忆已不存在');
 
     const updated: MemoryNode = { ...existing, ...updates, id: existing.id, charId: existing.charId };
     if (!updated.content.trim()) throw new Error('记忆内容不能为空');
@@ -144,13 +172,26 @@ export async function updateStoredMemoryNode(
     }
 
     updated.embedded = false;
+    let saved: MemoryNode | undefined;
     await vectorizeAndStore(
         [updated],
         embeddingConfig,
         remoteVectorConfig,
-        { skipDedup: true },
+        {
+            skipDedup: true,
+            // 等向量期间后台整理可能写过别的字段（消化标记、归档），只盖用户这次改的；
+            // 期间被删了就不写回来。用户这次的保存以它为准，所以不比对内容。
+            commit: async entries => {
+                const { written } = await MemoryNodeDB.commitGuarded([{
+                    snapshot: existing, check: 'exists', vector: entries[0].vector,
+                    patch: { ...updates, id: existing.id, charId: existing.charId, embedded: true },
+                }]);
+                saved = written[0];
+                if (!saved) throw new Error('该记忆已不存在');
+            },
+        },
     );
-    return { node: { ...updated, embedded: true }, reembedded: true };
+    return { node: saved!, reembedded: true };
 }
 
 /**
@@ -213,23 +254,20 @@ export async function rebuildAllVectors(
     // 批量 embedding
     const vectors = await getMemoryEmbeddings(embeddedNodes, embeddingConfig);
 
-    // 逐条替换
-    for (let i = 0; i < embeddedNodes.length; i++) {
-        const mv: MemoryVector = {
-            memoryId: embeddedNodes[i].id,
-            charId,
-            vector: vectors[i],
-            dimensions: embeddingConfig.dimensions,
-            model: embeddingConfig.model,
-        };
-        await MemoryVectorDB.save(mv);
+    // 一次替换：等 embedding 期间被删的不留孤儿向量，正文被改过的（编辑时已重算过新向量）不拿旧正文的向量盖回去。
+    const { intactIds } = await MemoryNodeDB.commitGuarded(embeddedNodes.map((node, i) => ({
+        snapshot: node,
+        check: 'content',
+        vector: { memoryId: node.id, charId, vector: vectors[i], dimensions: embeddingConfig.dimensions, model: embeddingConfig.model },
+    })));
 
-        // 同步到远程
-        if (remoteVectorConfig?.enabled && remoteVectorConfig.initialized) {
-            remoteUpsert(remoteVectorConfig, embeddedNodes[i].id, charId, vectors[i], embeddedNodes[i], embeddingConfig.dimensions, embeddingConfig.model).catch(() => {});
-        }
+    // 同步到远程
+    if (remoteVectorConfig?.enabled && remoteVectorConfig.initialized) {
+        embeddedNodes.forEach((node, i) => {
+            if (intactIds.has(node.id)) remoteUpsert(remoteVectorConfig, node.id, charId, vectors[i], node, embeddingConfig.dimensions, embeddingConfig.model).catch(() => {});
+        });
     }
 
-    console.log(`✅ [VectorStore] 重建完成：${embeddedNodes.length} 条向量已更新为 ${embeddingConfig.model}`);
-    return { rebuilt: embeddedNodes.length };
+    console.log(`✅ [VectorStore] 重建完成：${intactIds.size} 条向量已更新为 ${embeddingConfig.model}`);
+    return { rebuilt: intactIds.size };
 }

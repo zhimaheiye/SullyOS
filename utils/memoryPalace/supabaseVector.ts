@@ -11,6 +11,7 @@ import type { RemoteVectorConfig, MemoryNode, MemoryVector } from './types';
 
 import { MEMORY_NODES_CHANGED } from './nodeChanges';
 import INIT_SQL from '../../docs/supabase-memory-vectors.sql?raw';
+import { HOST } from '../platformWording';
 export { INIT_SQL };
 
 // ─── Supabase REST helpers ───────────────────────────
@@ -77,7 +78,8 @@ async function detectLayout(config: RemoteVectorConfig): Promise<Layout> {
     for (const layout of ['native', 'legacy'] as const) {
         const columns = layout === 'native' ? NODE_COLUMNS : LEGACY_NODE_COLUMNS;
         const res = await fetch(restUrl(config, `/memory_vectors?select=${columns},dimensions,model,vector&limit=0`), {
-            headers: headers(config), signal: AbortSignal.timeout(15000),
+            headers: headers(config),
+            signal: AbortSignal.timeout(15000),
         });
         if (res.ok) return layout;
         if (layout === 'legacy' || !await missingColumn(res)) throw new Error(await failureMessage(res));
@@ -119,7 +121,7 @@ async function failureMessage(res: Response): Promise<string> {
 
 function networkFailure(error: unknown): string {
     return error instanceof Error && /Timeout|Abort/.test(error.name)
-        ? '请求超时，未收到云端确认' : '连接失败或响应被浏览器拦截，请检查网络后重试';
+        ? '请求超时，未收到云端确认' : `连接失败或响应被${HOST}拦截，请检查网络后重试`;
 }
 
 export async function testConnection(config: RemoteVectorConfig) {
@@ -268,7 +270,7 @@ export async function searchVectors(
     });
 
     if (!res.ok) {
-        throw new Error(`match_vectors HTTP ${res.status}`);
+        throw new Error(`match_vectors ${await failureMessage(res)}`);
     }
 
     const data = await res.json();

@@ -1,25 +1,25 @@
 import {describe,it,expect} from 'vitest';
 import {BUILTIN_WHITEBOX_PRESETS} from './builtinWhitebox';
-import {decorationPatches,resolveDecorationTheme} from './chatDecoration';
-import {prepareDecorationApplication} from './decorationApplication';
-import {LEGACY_BUILTIN_WHITEBOX_PRESETS} from './legacyBuiltinWhitebox';
+import {decorationPatches, exportDecoration, readDecorationFile, type DecorationPart} from './chatDecoration';
 import {portableCssImages} from './cssImageAssets';
+import {WHITEBOX_SELECTOR_GROUPS, WHITEBOX_SCOPE_REGEX, WHITEBOX_SCOPE_HINT} from './chatWhitebox';
+import {validateScopedCss} from './scopedCss';
+import {cssRuleSelectors} from './cssRuleSelectors';
+import {createWardrobeUsageReader} from './wardrobeUsage';
+import {withdrawWhiteboxParts} from './whiteboxParts';
 
 // Export may use base64 instead of percent-encoded SVG; compare decoded assets and CSS.
 const normalizeImages=(css:string)=>css.replace(/data:image\/svg\+xml(;base64)?,([^"\n]*)/g,(_,base64,body)=>
  'svg:'+JSON.stringify(base64?Buffer.from(body,'base64').toString('utf8'):decodeURIComponent(body)));
 
 describe('bundled whitebox outfits',()=>{
- it('keeps the seven original CSS styles beside the two star outfits',()=>{
-  expect(BUILTIN_WHITEBOX_PRESETS).toHaveLength(9);
-  expect(BUILTIN_WHITEBOX_PRESETS.map(item=>item.name)).toEqual(['星轨 · 深空','星轨 · 雾紫','奶油少女','霓虹夜','薄荷奶绿','暮光紫','极简白','淡紫毛绒','和风温泉']);
-  expect(new Set(BUILTIN_WHITEBOX_PRESETS.map(item=>item.id)).size).toBe(9);
-  for(const classic of LEGACY_BUILTIN_WHITEBOX_PRESETS){
-   const preset=BUILTIN_WHITEBOX_PRESETS.find(item=>item.id===classic.id)!.read();
-   expect(preset.parts).toEqual({css:classic.code});
-  }
+ it('lists 黑猫织雪 immediately after 银晕',()=>{
+  const ids=BUILTIN_WHITEBOX_PRESETS.map(item=>item.id);
+  const silver=ids.indexOf('builtin-silver-halo');
+  expect(silver).toBeGreaterThanOrEqual(0);
+  expect(ids[silver+1]).toBe('builtin-snow-knit');
  });
- it.each(BUILTIN_WHITEBOX_PRESETS.slice(0,2))('$name is portable and applies a complete outfit without changing sounds',async item=>{
+ it.each(BUILTIN_WHITEBOX_PRESETS)('$name is portable and applies a complete outfit without changing sounds',async item=>{
   const preset=item.read();
   const avatarSize=item.id==='builtin-silver-halo'?'small':'medium';
   expect(preset.parts.layout?.chatAvatarSize).toBe(avatarSize);
@@ -34,31 +34,66 @@ describe('bundled whitebox outfits',()=>{
   const item=BUILTIN_WHITEBOX_PRESETS[0];const p=item.read();p.parts.css='changed';
   expect(item.read().parts.css).not.toBe('changed');
  });
- it.each(['薄荷奶绿','淡紫毛绒','极简白'])('$name replaces only the selected character CSS and survives a readback',async name=>{
-  const preset=BUILTIN_WHITEBOX_PRESETS.find(item=>item.name===name)!.read();
-  const theme={chatChromeCustomCss:'.sully-chat-header{background:red!important}',chatSound:{src:'global'}} as any;
-  const original={id:'selected',chromeCustomCss:'.sully-chat-header{background:black!important}',chatDecorationCssIsolated:false,chatAppearance:{chatHeaderStyle:'minimal'},chatFineTune:{enabled:true},bubbleStyle:'saved-bubble',chatBackground:'saved-background',thinkingChainStyle:'echo',thinkingChainCustomCss:'.thought{}',chatSound:{src:'ding'},chatSoundBound:false,systemPrompt:'keep'} as any;
-  const other={...original,id:'other',chromeCustomCss:'.other{}'};
-  const {prepared,bubbles}=await prepareDecorationApplication(preset,['css'],[original],theme,[],{kind:'builtin'},async()=>({kind:'builtin'}));
-  expect(bubbles).toEqual([]);expect(prepared).toHaveLength(1);
-  expect(prepared[0].changes.character).toEqual({chromeCustomCss:preset.parts.css,chatDecorationCssIsolated:true,chatSoundBound:false,chatSound:{src:'ding'}});
-  const stored=JSON.parse(JSON.stringify({...original,...prepared[0].changes.character}));
-  expect(stored.chromeCustomCss).toBe(preset.parts.css);
-  expect(resolveDecorationTheme(theme,stored).chatChromeCustomCss).toBeUndefined();
-  expect(stored).toMatchObject({chatAppearance:original.chatAppearance,chatFineTune:original.chatFineTune,bubbleStyle:'saved-bubble',chatBackground:'saved-background',thinkingChainStyle:'echo',thinkingChainCustomCss:'.thought{}',chatSound:{src:'ding'},systemPrompt:'keep'});
-  expect(other.chromeCustomCss).toBe('.other{}');expect(theme.chatChromeCustomCss).toContain('background:red');
+ it('applies 银晕 with a timestamp below every visible avatar',async()=>{
+  const preset=BUILTIN_WHITEBOX_PRESETS.find(item=>item.id==='builtin-silver-halo')!.read();
+  const patch=await decorationPatches(preset,['layout'],'character',{id:'sample'} as any,{} as any);
+  expect(patch.character.chatAppearance).toMatchObject({chatAvatarMode:'every_message',chatTimestampPosition:'below_avatar',chatShowTimestamp:'always',chatHeaderDensity:'compact',chatBubbleFontSize:0,chatBubbleLineHeight:0});
  });
- it('can switch star CSS to mint and lavender and back without keeping old CSS',async()=>{
-  const star=BUILTIN_WHITEBOX_PRESETS[0].read();
-  const mint=BUILTIN_WHITEBOX_PRESETS.find(item=>item.name==='薄荷奶绿')!.read();
-  const lavender=BUILTIN_WHITEBOX_PRESETS.find(item=>item.name==='淡紫毛绒')!.read();
-  let character={id:'selected',chatSound:{src:'ding'}} as any;
-  for(const preset of [star,mint,lavender,star]){
-   const patch=await decorationPatches(preset,['css'],'character',character,{} as any);
-   character={...character,...patch.character};
-   expect(normalizeImages(await portableCssImages(character.chromeCustomCss))).toBe(normalizeImages(preset.parts.css!));
-   expect(character.chatDecorationCssIsolated).toBe(true);
-   expect(character.chatSound).toEqual({src:'ding'});
+});
+
+describe('黑猫织雪', () => {
+ const read = () => BUILTIN_WHITEBOX_PRESETS.find(item => item.id === 'builtin-snow-knit')!.read();
+
+ it('keeps the two hand-drawn silhouettes on visible tails and readable colors in the fallback', () => {
+  const {bubbles, css} = read().parts;
+  expect(bubbles?.user).toMatchObject({backgroundColor: '#fff2f7', textColor: '#706f7d', tailMode: 'every'});
+  expect(bubbles?.ai).toMatchObject({backgroundColor: '#ffffff', textColor: '#70707e', tailMode: 'every'});
+  for (const side of ['ai', 'user']) {
+   expect(css).toMatch(new RegExp('\\.sully-bubble-' + side + '\\.sully-bubble-tail-visible\\s*\\{\\s*border-image: url\\("data:image/svg\\+xml'));
   }
+  expect(withdrawWhiteboxParts(css!, ['bubbles'])).not.toContain('border-image:');
+ });
+
+ it('covers the whitebox selector catalog with scoped, static artwork', () => {
+  const css = read().parts.css!;
+  expect(validateScopedCss(css, WHITEBOX_SCOPE_REGEX, WHITEBOX_SCOPE_HINT).errors).toEqual([]);
+  const rules = cssRuleSelectors(css).rules.map(rule => css.slice(rule.start, rule.end)).join('\n');
+  const hooks = WHITEBOX_SELECTOR_GROUPS.flatMap(group => [...group.selectors]);
+  expect(hooks.filter(hook => !new RegExp(hook.replace(/[.\[\]]/g, '\\$&') + '(?![\\w-])').test(rules))).toEqual([]);
+  // Chromium does not expose individual background URLs in shorthands containing var().
+  // Keep these images addressable when BlobRefStyle swaps local references after installation.
+  for (const [declaration] of css.matchAll(/\bbackground\s*:[^{}]+?(?=;\s*(?:\n|\})|\})/g)) {
+   if (declaration.includes('var(')) expect(declaration).not.toContain('url(');
+  }
+  expect(css).not.toMatch(/(?:blur|drop-shadow)\(|\binfinite\b|will-change\s*:|url\(["']?\.\//i);
+ });
+
+ it('keeps the sweater and controls when replacing the background, avatars and bubbles', () => {
+  const original = read().parts.css!;
+  const wallpaper = /\.sully-chat-root\s*\{[^}]*\bbackground\s*:/;
+  expect(original).toMatch(wallpaper);
+  const css = withdrawWhiteboxParts(original, ['background','avatar:user','avatar:ai','bubbles']);
+  expect(css).not.toMatch(wallpaper);
+  expect(css).not.toMatch(/\.sully-bubble-|\.sully-chat-avatar-wrap::after|\.sully-chat-root::before/);
+  expect(css).toContain('.sully-chat-inputbar::before');
+  expect(css).toContain('--knit-cloth:');
+ });
+
+ it('recognizes the installed outfit and restores its illustrations from an exported file', async () => {
+  const preset = read();
+  const parts = Object.keys(preset.parts) as DecorationPart[];
+  const theme = {} as any;
+  const apply = (value: typeof preset, id: string) => decorationPatches(value, parts, 'character', {id} as any, theme);
+  const {character, bubble} = await apply(preset, 'first');
+  const char = {id:'first', ...character} as any;
+  expect(await createWardrobeUsageReader(theme, char, bubble!, {})(preset)).toBe('使用中');
+  const exported = await exportDecoration(preset.name, theme, char, bubble!);
+  expect(exported.parts.css).not.toContain('blobref:');
+  const imported = await readDecorationFile(new File([JSON.stringify(exported)], 'snow-knit.json'));
+  if (imported.kind !== 'preset') throw Error('Expected a decoration preset');
+  const restored = await apply(imported.preset, 'second');
+  expect(await portableCssImages(restored.character.chromeCustomCss!)).toBe(preset.parts.css);
+  expect(restored.bubble?.ai).toEqual(bubble?.ai);
+  expect(restored.bubble?.user).toEqual(bubble?.user);
  });
 });

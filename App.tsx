@@ -2,6 +2,7 @@ import RemoteVectorUpgradeNotice from './components/RemoteVectorUpgradeNotice';
 import UserSpaceNotice from './components/user/UserSpaceNotice';
 
 import React from 'react';
+import { ContractActivityProvider } from './components/schedule/ContractActivityFooter';
 import { OSProvider } from './context/OSContext';
 import { MusicProvider } from './context/MusicContext';
 import PhoneShell from './components/PhoneShell';
@@ -46,13 +47,17 @@ const App: React.FC = () => {
           style={{ transform: 'translateZ(0)' }}
         >
           <OSProvider>
-            <MusicProvider>
-              <PhoneShell />
-            </MusicProvider>
+            <ContractActivityProvider>
+              <MusicProvider>
+                <PhoneShell />
+              </MusicProvider>
+            </ContractActivityProvider>
             {/* 挂在 Provider 里面才能直接读 characters（省掉轮询 IndexedDB），
                 面板自身用 portal 渲染到 body，绕开上面那层 transform 对 fixed 定位的影响。 */}
             <Amsg2DebugPanel />
             <PersonalSpaceLifeScheduler />
+            {/* 挂在 Provider 里是为了假模型区能走 updateApiConfig；面板自己 portal 到 body。 */}
+            <DevDebugPanel />
             <WebUpdateNotice />
             <AmsgOwnerConflictNotice />
             <UserSpaceNotice />
@@ -62,7 +67,6 @@ const App: React.FC = () => {
       </div>
       <BuildBadge />
       <CanaryDot />
-      <DevDebugPanel />
       <ManualModelRelayPanel />
       <VRBroadcast />
       <WorldBroadcast />

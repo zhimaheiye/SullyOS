@@ -18,7 +18,6 @@ import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatCon
 import { trackEvent } from '../../utils/analytics';
 import { isWithdrawnMessage } from '../../utils/messageWithdrawal';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS } from '../../utils/voiceLanguage';
-import { chatMessageFuzzyMatchesKeyword } from '../../utils/chatMessageSearch';
 import { loadGlobalStickerVisionEnabled, resolveStickerVisionEnabled, type StickerVisionMode } from '../../utils/stickerVision';
 
 interface ChatModalsProps {
@@ -706,32 +705,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 </div>
                             )}
                         </div>
-
-                        {/* 表情包视觉理解（三态：跟随全局 / 强制开启 / 强制关闭） */}
-                        <div className="pt-2 border-t border-slate-100">
-                            <label className="text-xs font-bold text-slate-400 uppercase">表情包视觉理解</label>
-                            <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
-                                开启后，角色可以结合表情包真实图片理解其中的文字、动作和 meme 含义。只对开启之后新发送的表情生效，旧表情不会补识别；已获得的视觉语义不会因关闭而消失。
-                            </p>
-                            <div className="flex flex-wrap gap-1.5 mt-2.5">
-                                {([['inherit', '跟随全局'], ['on', '强制开启'], ['off', '强制关闭']] as const).map(([value, label]) => (
-                                    <button key={value} type="button" onClick={() => onSetStickerVisionMode?.(value as StickerVisionMode)}
-                                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${(stickerVisionMode || 'inherit') === value ? 'bg-fuchsia-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                            {(() => {
-                                const mode = stickerVisionMode || 'inherit';
-                                const effective = resolveStickerVisionEnabled(loadGlobalStickerVisionEnabled(), mode);
-                                return (
-                                    <p className="text-[10px] text-fuchsia-600/80 mt-1.5">
-                                        当前实际：{effective ? '开启' : '关闭'}{mode === 'inherit' ? '（全局默认）' : '（本角色强制）'}
-                                    </p>
-                                );
-                            })()}
-                        </div>
-                    </ChatSettingsSection>
+</ChatSettingsSection>
                     <ChatSettingsSection title="聊天记录" summary="按范围清理或保留最近消息">
                         {onOpenHistoryCleanup && <div>
                             <button type="button" onClick={onOpenHistoryCleanup} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>

@@ -1,7 +1,10 @@
 import {renderCollaborationBeautySample} from '../../features/collaboration/CollaborationBeautySample';
+import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 import {avatarFrameLayer,readAvatarFrameSlots} from '../../utils/avatarFrameTarget';
 import JournalThemeArtwork from '../journal/JournalThemeArtwork';
-import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss} from '../../utils/meetingAppearance';
+import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, storyComposerAppearance, STORY_TEXT_SIZE_CSS} from '../../utils/meetingAppearance';
+import {StoryComposer} from '../date/story/StoryComposer';
+import composerCss from '../date/story/storyComposer.css?raw';
 import {resolveJournalAppearanceCss,JOURNAL_APPEARANCE_SAFETY_CSS} from '../../utils/journalAppearance';
 import {ScheduleCardView} from '../schedule/ScheduleCard';
 import React from 'react';
@@ -23,9 +26,15 @@ import {BEAUTY_PREVIEW_AVATAR} from '../../utils/beautyPreviewAssets';
 import type {CharacterBuff,CharacterProfile} from '../../types';
 import baseCss from './chatPreview.generated.css?inline';
 import noticeCompatCss from './ChatNoticeCompat.css?inline';
+import inputIconCss from './chatInputIcon.css?inline';
 import cardCss from './ChatCardSurface.css?inline';
+import friendNoteCss from './friendFeedNote.css?inline';
+import friendShareCss from './friendFeedShareCard.css?inline';
+import contractCardCss from './ContractCardMessage.css?inline';
 import qixiCss from './QixiEventCard.css?inline';
+import christmasCss from './ChristmasEventCard.css?inline';
 import sarCss from '../sar/sar-speech.css?inline';
+import {formatAmsgToolTrace} from '../../utils/amsgToolTrace';
 
 const noop=()=>{};
 // Fictional fixture states only; never read or update a real character's emotions.
@@ -48,14 +57,26 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
  if(p.collaboration)return renderCollaborationBeautySample(p.collaboration,!!thumbnailPart);
  if(p.date||p.story){
   const style=meetingAppearance(p.date||p.story);
-  const markup=renderToStaticMarkup(<main className="meeting-reading" data-reading-preset={style.id}>
+  const composer=p.story?storyComposerAppearance(p.story):null;
+  const markup=renderToStaticMarkup(p.story ? <main className="meeting-reading flex flex-col" data-reading-preset={style.id} style={{height:thumbnailPart?360:600}}>
+    <header className="meeting-story-header border-b"><div className="meeting-story-summary flex flex-col px-5 py-3">
+      <strong className="meeting-story-label">你 · 角色：林遥</strong>
+      <span className="meeting-story-meta">虚构剧场 · 共 1 层 · 1 层未归档</span>
+    </div></header>
+    <div className="meeting-reading-page flex-1 min-h-0 overflow-hidden px-5 py-4"><div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p></div></div>
+    <footer className={composer?.game ? 'meeting-story-footer meeting-story-v2 px-3 py-3' + (style.id==='night'?' story-theme-dark':'') : 'meeting-story-footer border-t px-4 py-3'}>
+      <div className="mx-auto max-w-2xl">
+        {!composer?.game && <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">这轮关系备注 · 可选</strong><span className="meeting-story-meta">先选择角色，再分别填写你对 TA 的变化</span></div>}
+        <StoryComposer game={!!composer?.game} speaker="你" value="" canStart onChange={noop} onSubmit={noop} onPreset={noop} note={{open:false,count:0,toggle:noop}} />
+      </div>
+    </footer>
+  </main> : <main className="meeting-reading" data-reading-preset={style.id}>
     <div className="meeting-reading-page" style={{height:thumbnailPart?360:600,padding:'28px 24px',overflow:'hidden'}}>
-      <header style={{fontSize:11,opacity:.55,letterSpacing:3,marginBottom:32}}>{p.date?'见面':'剧情放映厅'} · {style.name}</header>
+      <header style={{fontSize:11,opacity:.55,letterSpacing:3,marginBottom:32}}>见面 · {style.name}</header>
       <div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，往旁边挪了挪杯子。窗外的雨渐渐停了，只有屋檐还偶尔落下一滴水。</p><p>“刚好到这里。你呢？”</p></div>
-      {p.story&&<small style={{opacity:.5}}>▸ 场景与补充</small>}
     </div>
   </main>);
-  return {markup,css:baseCss+'\n'+MEETING_READING_CSS+'\n'+meetingCustomCss(p.date||p.story)};
+  return {markup,css:baseCss+STORY_TEXT_SIZE_CSS+'\n'+(composer?.game?composerCss:'')+MEETING_READING_CSS+'\n'+(composer?.customCss??meetingCustomCss(p.date))};
  }
  if(thumbnailPart==='journal'||sceneId==='journal-app'){
   const preset=p.journal?.preset||'original';
@@ -86,13 +107,16 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
   <ChatHeaderShell selectionMode={false} selectedCount={0} onCancelSelection={noop} activeCharacter={{id:'whitebox-preview',name:'示例角色',avatar:BEAUTY_PREVIEW_AVATAR,activeBuffs:previewBuffs}} isTyping={false} isSummarizing={false} lastTokenUsage={1200} statusText="在线" onClose={noop} onTriggerAI={noop} onShowCharsPanel={noop} hideBuffs={l.chatHideHeaderBuffs??false} headerStyle={l.chatHeaderStyle} avatarShape={l.chatAvatarShape} headerAlign={l.chatHeaderAlign} headerDensity={l.chatHeaderDensity} statusStyle={l.chatStatusStyle} chromeStyle={l.chatChromeStyle}/>
   <div className="sully-chat-messages sample-messages">
    {(scene.id==='schedule'||scene.id==='all') && <ScheduleChangeNotice onDone={noop} detail={{eventId:'preview',charId:'whitebox-preview',date:'2026-09-26',schedule:{} as any,changes:[{startTime:'18:00',before:'整理房间',after:'一起散步'},{startTime:'20:00',before:'看书',after:'一起看电影'}]}}/>}
-   {messages.map((message,index)=><div key={message.id} data-preview-message={message.id} style={{display:"contents"}}><MessageItem msg={message} isFirstInGroup={index===0||messages[index-1].role!==message.role} isLastInGroup={index===messages.length-1||messages[index+1].role!==message.role} activeTheme={p.bubbles||defaultBubble} charAvatar={BEAUTY_PREVIEW_AVATAR} userAvatar={BEAUTY_PREVIEW_AVATAR} charName="示例角色" onLongPress={noop} onReply={noop} selectionMode={false} isSelected={false} onToggleSelect={noop} avatarShape={l.chatAvatarShape} avatarSize={l.chatAvatarSize} avatarMode={l.chatAvatarMode} bubbleVariant={l.chatBubbleStyle} messageSpacing={l.chatMessageSpacing} showTimestamp={l.chatShowTimestamp} timestampPosition={l.chatTimestampPosition} avatarPlacement={l.chatAvatarPlacement} startsTimeSegment={timeSegmentStarts[index]} timestampNow={previewTimestampNow} moduleAlign={l.chatModuleAlign} suppressEntranceAnimation thinkingChainOptions={p.psyche} previewExpanded={state.psyche?.[message.id]??scene.expanded} previewTransferOpen={state.transferOpen===String(message.id)} onResolveTransfer={noop} voiceData={scene.voicePlaying?{url:'data:audio/wav;base64,',originalText:'晚安，明天见。',spokenText:'晚安，明天见。'}:undefined} voiceLoading={scene.voiceLoading} isVoicePlaying={scene.voicePlaying} translationEnabled translationExpanded/></div>) }
+   {messages.map((message,index)=><div key={message.id} data-preview-message={message.id} style={{display:"contents"}}><MessageItem msg={message} isFirstInGroup={index===0||messages[index-1].role!==message.role} isLastInGroup={index===messages.length-1||messages[index+1].role!==message.role} activeTheme={p.bubbles||defaultBubble} charAvatar={BEAUTY_PREVIEW_AVATAR} userAvatar={BEAUTY_PREVIEW_AVATAR} charName="示例角色" onLongPress={noop} onReply={noop} selectionMode={false} isSelected={false} onToggleSelect={noop} avatarShape={l.chatAvatarShape} avatarSize={l.chatAvatarSize} avatarMode={l.chatAvatarMode} bubbleVariant={l.chatBubbleStyle} messageSpacing={l.chatMessageSpacing} showTimestamp={l.chatShowTimestamp} timestampPosition={l.chatTimestampPosition} avatarPlacement={l.chatAvatarPlacement} startsTimeSegment={timeSegmentStarts[index]} timestampNow={previewTimestampNow} toolTrace={l.chatHideToolTrace?undefined:formatAmsgToolTrace(message.metadata?.amsgToolTrace)||undefined} moduleAlign={l.chatModuleAlign} suppressEntranceAnimation thinkingChainOptions={p.psyche} previewExpanded={state.psyche?.[message.id]??scene.expanded} previewTransferOpen={state.transferOpen===String(message.id)} onResolveTransfer={noop} voiceData={scene.voicePlaying?{url:'data:audio/wav;base64,',originalText:'晚安，明天见。',spokenText:'晚安，明天见。'}:undefined} voiceLoading={scene.voiceLoading} isVoicePlaying={scene.voicePlaying} translationEnabled translationExpanded/></div>) }
   </div>
-  <ChatInputArea input="" setInput={noop} isTyping={false} selectionMode={false} showPanel={state.panel?"actions":"none"} previewActionsPage={state.actionsPage} setShowPanel={noop} onSend={noop} onDeleteSelected={noop} selectedCount={0} emojis={[]} onPanelAction={noop} onImageSelect={noop} isSummarizing={false} onReroll={noop} canReroll={false} inputStyle={l.chatInputStyle} sendButtonStyle={l.chatSendButtonStyle} chromeStyle={l.chatChromeStyle}/>
+  <ChatInputArea onToggleVoice={noop} input="" setInput={noop} isTyping={false} selectionMode={false} showPanel={state.panel?"actions":"none"} previewActionsPage={state.actionsPage} setShowPanel={noop} onSend={noop} onDeleteSelected={noop} selectedCount={0} emojis={[]} onPanelAction={noop} onImageSelect={noop} isSummarizing={false} onReroll={noop} canReroll={false} inputStyle={l.chatInputStyle} sendButtonStyle={l.chatSendButtonStyle} chromeStyle={l.chatChromeStyle}/>
  </main>);
  const background=p.background?.image?`url(${JSON.stringify(p.background.image)}) center/cover`:'#f4f2f5';
- return {markup,css:`${baseCss}\n${cardCss}\n${qixiCss}\n${sarCss}\n${noticeCompatCss}
- .beauty-preview-body{width:360px;height:600px;font:14px/1.6 system-ui;--app-font:system-ui;--safe-top:0px;--safe-bottom:0px;--primary-hue:265;--primary-sat:30%;--primary-lightness:60%;}
+ return {markup,css:`${baseCss}\n${cardCss}\n${contractCardCss}\n${qixiCss}\n${christmasCss}\n${sarCss}\n${noticeCompatCss}
+ ${messages.some(m=>m.type==='friend_feed_card') ? friendNoteCss : ''}
+ ${messages.some(m=>m.type==='friend_feed_share_card') ? friendShareCss : ''}
+ ${inputIconCss}
+ .beauty-preview-body{width:360px;height:600px;font:14px/1.6 system-ui;--app-font:system-ui;--safe-top:0px;--chrome-top:0px;--safe-bottom:0px;--primary-hue:265;--primary-sat:30%;--primary-lightness:60%;--primary-fill:#8467ad;--primary-fill-focus:#6f5298;--on-primary:#ffffff;--primary-text:#7757a2;}
  .sample-chat{height:600px;display:flex;flex-direction:column;background:${background};overflow:hidden;position:relative;color:#38323e}
  .sample-messages{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 0 28px}
  .sample-chat .sully-schedule-change{transform:translateX(-50%)}
@@ -100,8 +124,8 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
  ${buildChatFineTuneCss(l)}
  .sample-chat{--sully-emoji-size:${{small:96,medium:128,large:160}[l.chatEmojiSize||'small']}px}
  ${p.psyche?.customCss||''}
- ${p.css||''}
- ${p.bubbles?.customCss||''}
+ ${resolveChatInputCss(p.css||'')}
+ ${resolveChatInputCss(p.bubbles?.customCss||'')}
  ${avatarFrameLayer(p.css||'')}
  .sample-chat .sample-messages,.sample-chat .no-scrollbar{scrollbar-width:none!important;-ms-overflow-style:none}
  .sample-chat .sample-messages::-webkit-scrollbar,.sample-chat .no-scrollbar::-webkit-scrollbar{display:none!important;width:0;height:0}

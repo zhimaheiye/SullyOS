@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -53,7 +54,7 @@ beforeEach(async () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
-const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+const settle = () => settleTurns(30);
 async function render() {
     await act(async () => { root.render(createElement(CollaborationWindow, props)); });
     await act(async () => { await settle(); });
@@ -88,15 +89,15 @@ async function send() {
     return JSON.parse(vi.mocked(safeFetchJson).mock.calls.at(-1)![1]!.body as string);
 }
 
-it('中度窗口打开对应模式，修改模型后保存、发送及重新打开都保持 Gemini', async () => {
+it('中度窗口打开对应模式，修改模型后自动保存、发送及重新打开都保持 Gemini', async () => {
     await chooseFocused();
     await click('[aria-label="协同设置"]');
-    const model = host.querySelector<HTMLSelectElement>('[aria-label="中度协同模型"]');
-    expect(model).not.toBeNull();
-    await act(async () => {
-        model!.value = 'gemini-model'; model!.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await button('保存');
+    await button('复制主 API 参数微调');
+    await click('button[title="claude-model"]');
+    const geminiOption = [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('title') === 'gemini-model');
+    expect(geminiOption).toBeDefined();
+    await act(async () => { geminiOption!.click(); await settle(); });
+    await click('[aria-label="返回"]');
     const saved = await CollaborationStore.loadSettings();
     expect(saved.focused).toMatchObject({ model: 'gemini-model', source: 'custom' });
     expect(saved.immersive.model).toBe('claude-model');
@@ -104,7 +105,7 @@ it('中度窗口打开对应模式，修改模型后保存、发送及重新打�
     await render();
     expect((await send()).model).toBe('gemini-model');
     await click('[aria-label="协同设置"]');
-    expect(host.querySelector<HTMLSelectElement>('[aria-label="中度协同模型"]')?.value).toBe('gemini-model');
+    expect(host.querySelector('button[title="gemini-model"]')).not.toBeNull();
 });
 
 it('中度窗口下一轮按新模式发送心象提示词', async () => {

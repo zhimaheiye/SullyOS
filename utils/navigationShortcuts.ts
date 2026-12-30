@@ -1,4 +1,6 @@
 import { INSTALLED_APPS } from '../constants';
+import { SETTINGS_SHORTCUTS, settingsParent, type SettingsShortcutId } from './floatingSettings';
+export { SETTINGS_SHORTCUTS, settingsShortcutSection, isSettingsShortcut, type SettingsShortcutId } from './floatingSettings';
 import { AppID } from '../types';
 
 export const NAVIGATION_SLOT_APPS = INSTALLED_APPS.filter(app => app.id !== AppID.CharCreatorDev);

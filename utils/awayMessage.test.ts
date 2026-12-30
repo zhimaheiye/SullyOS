@@ -8,6 +8,7 @@ import { runLocalAwayMessages, runLocalProactiveTurn, syncCloudAwayTaskFromRecen
 import { safeFetchJson } from './safeApi';
 import { applyAssistantPostProcessing } from './applyAssistantPostProcessing';
 import * as devDebug from './devDebug';
+import { holdCompanionPresence } from './companion/presence';
 import { evaluateEmotionBackground } from '../hooks/useChatAI';
 import * as mcpClient from './mcpClient';
 import * as mcpToolBridge from './mcpToolBridge';
@@ -103,6 +104,18 @@ it.each(['adaptive', 'full-window', 'breakpoint', 'fully-archived', 'merged-syst
     }
     expect(saved.some(m => String(m.content).includes('【本次任务】'))).toBe(false);
     expect(applyAssistantPostProcessing).toHaveBeenCalledTimes(3);
+    // 只取一次角色上下文。50/200 条的离开判定和时间锚点仍各自查询，不算进原文窗口。
+    expect(DB.ensureHomeContextMessages).toHaveBeenCalledOnce();
+    if (mode === 'adaptive' || mode === 'fully-archived') {
+      expect(DB.getMessagesFromId).toHaveBeenCalledOnce();
+    } else {
+      expect(vi.mocked(DB.getRecentMessagesByCharId).mock.calls.filter(([, limit]) => limit === char.contextLimit)).toHaveLength(1);
+    }
+    const expected = rows.filter(row => row.id >= firstVisible);
+    for (const [, ctx] of vi.mocked(applyAssistantPostProcessing).mock.calls) {
+      expect(ctx.contextMsgs).toEqual(expected);
+      expect(ctx.historyMsgCount).toBe(expected.length);
+    }
     expect(vi.mocked(applyAssistantPostProcessing).mock.calls.map(([text]) => text)).toEqual(['刚看到一朵花', '又想起件事', '晚点聊']);
   },
 );
@@ -115,6 +128,64 @@ it('skips away generation while character is busy (active or suspended meeting/c
     isBusyWith: id => id === char.id,
   });
   expect(safeFetchJson).not.toHaveBeenCalled();
+});
+
+const localDeps = () => ({
+  getCharacters: () => [char],
+  getApiConfig: () => ({ baseUrl: 'https://fixture.invalid/v1', apiKey: '', model: 'fixture' }),
+  getUserProfile: () => ({ name: '小明' } as any), getGroups: () => [], getRealtimeConfig: () => ({} as any),
+  isBusyWith: () => false,
+});
+
+it('does not start a local away request for a character currently in companion', async () => {
+  const release = holdCompanionPresence(char.id);
+  try {
+    await runLocalAwayMessages(localDeps());
+    expect(safeFetchJson).not.toHaveBeenCalled();
+  } finally { release(); }
+  // Leaving does not silently disable the setting or install a failure cooldown.
+  await runLocalAwayMessages(localDeps());
+  expect(safeFetchJson).toHaveBeenCalledOnce();
+});
+
+it('准备表情时进入同行会中止，不再读长上下文或发请求', async () => {
+  vi.mocked(DB.getEmojis).mockImplementationOnce(async () => {
+    const release = holdCompanionPresence(char.id);
+    release();
+    return [];
+  });
+  await runLocalAwayMessages(localDeps());
+  expect(DB.ensureHomeContextMessages).not.toHaveBeenCalled();
+  expect(safeFetchJson).not.toHaveBeenCalled();
+  expect(applyAssistantPostProcessing).not.toHaveBeenCalled();
+});
+
+it('aborts a pending away request on companion entry and ignores a late response after leaving', async () => {
+  let complete!: (value: any) => void, started!: () => void;
+  let signal!: AbortSignal;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  vi.mocked(safeFetchJson).mockImplementationOnce(async (_url, init) => {
+    signal = init.signal!; started();
+    return new Promise(resolve => { complete = resolve; });
+  });
+  const task = runLocalAwayMessages(localDeps());
+  await ready;
+  const release = holdCompanionPresence(char.id);
+  try {
+    expect(signal.aborted).toBe(true);
+    expect(signal.reason.message).toContain('已进入同行');
+  } finally { release(); }
+  complete({ choices: [{ message: { content: '迟到的离开后消息' } }] });
+  await task;
+  expect(applyAssistantPostProcessing).not.toHaveBeenCalled();
+  await runLocalAwayMessages(localDeps());
+  expect(safeFetchJson).toHaveBeenCalledTimes(2);
+});
+
+it('does not suppress away requests for another character in the same page', async () => {
+  const release = holdCompanionPresence('different-character');
+  try { await runLocalAwayMessages(localDeps()); expect(safeFetchJson).toHaveBeenCalledOnce(); }
+  finally { release(); }
 });
 
 it('does not trigger away generation when recent meeting prose exists without user turns', async () => {
@@ -166,7 +237,7 @@ it('schedules or renews 2.0 cloud away task from recent meeting/call records eve
   expect(ActiveMsgClient.scheduleCharacterTask).toHaveBeenCalledWith(expect.objectContaining({
     task: expect.objectContaining({
       firstSendTime: new Date(dateAt + 90 * 60_000).toISOString(),
-      away: { delayMinutes: 90 },
+      away: { delayMinutes: 90, quietHours: null },
     }),
   }));
   expect(updateCharacter).toHaveBeenCalledOnce();
@@ -202,6 +273,20 @@ it('每段照常跑后处理的二轮工具，思考链只挂第一段', async (
   expect(calls.map(([, ctx]) => ctx.skipSecondPassLLM)).toEqual([undefined, undefined, undefined]);
   expect(calls.map(([, ctx]) => ctx.initialData === null)).toEqual([false, true, true]);
   expect(calls[0][1].fullMessages).toEqual(JSON.parse(String(vi.mocked(safeFetchJson).mock.calls[0][1]?.body)).messages);
+});
+
+it('回复被输出上限截断：只在整轮最后一段上要求标记', async () => {
+  vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ finish_reason: 'length', message: { content: '刚看到一朵花\n[[NEXT]]\n又想起件事\n[[NEXT]]\n晚点再说说那' } }] });
+  await generate();
+  const calls = vi.mocked(applyAssistantPostProcessing).mock.calls;
+  expect(calls.map(([, ctx]) => ctx.outputLimitTruncated === true)).toEqual([false, false, true]);
+  expect(calls.map(([, ctx]) => ctx.markOutputLimitTruncation === true)).toEqual([false, false, true]);
+});
+
+it('正常结束的回复不要求标记为截断', async () => {
+  await generate();
+  const calls = vi.mocked(applyAssistantPostProcessing).mock.calls;
+  expect(calls.some(([, ctx]) => ctx.outputLimitTruncated === true)).toBe(false);
 });
 
 it('用到要回连模型的标签时合成一次发，二轮请求按只发一次的指令', async () => {

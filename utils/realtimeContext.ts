@@ -19,6 +19,8 @@ import {
     type FeishuDiaryPreview,
 } from './realtimeFetchCore';
 import { formatFeishuWriteFailure } from './feishuDiagnostics';
+import { formatUnknownError } from './errorSelfCheck';
+import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import {
     fetchWeatherWithFallback,
     normalizeFreeWeatherSource,
@@ -57,6 +59,7 @@ export interface RealtimeConfig {
     // 天气配置
     weatherEnabled: boolean;
     weatherApiKey: string;  // OpenWeatherMap API Key（可选；留空走所选免费源）
+    weatherFreeSourceMigration?: 1;
     weatherFreeSource?: import('./weatherSources').FreeWeatherSource;
     weatherCities?: Record<string, string>; // Per-character override; missing/blank inherits weatherCity.
     weatherCity: string;    // 城市名 (如 "北京"、"Beijing"，Open-Meteo 支持中文)
@@ -523,12 +526,10 @@ export const NotionManager = {
             const text = await response.text();
 
             if (!response.ok) {
-                try {
-                    const errJson = JSON.parse(text);
-                    return { success: false, message: `连接失败: ${errJson.error || errJson.message || response.status}` };
-                } catch {
-                    return { success: false, message: `连接失败: ${response.status}` };
-                }
+                const detail = /^\s*<(?:!doctype|html|head|body)\b/i.test(text)
+                    ? summarizeHtmlErrorBody(text).headline
+                    : (() => { try { return formatUnknownError(JSON.parse(text), ''); } catch { return text.trim().slice(0, 120); } })();
+                return { success: false, message: `连接失败: ${detail || `HTTP ${response.status}`}` };
             }
 
             try {
@@ -542,7 +543,7 @@ export const NotionManager = {
             // fetch 在请求根本没到达服务器时抛 TypeError（Safari 报 "Load failed"、
             // Chrome 报 "Failed to fetch"），说明是代理 Worker 不可达，不是 Notion 拒绝了 Key
             if (/load failed|failed to fetch|networkerror/i.test(msg)) {
-                return { success: false, message: `无法连接到代理服务器 ${NotionManager.WORKER_URL}：请先在浏览器里试试能否直接打开该地址。打不开说明当前网络访问不了它（换网络/开代理后重试），或在「设置 → 网络代理 (Worker)」填入自部署的 Worker 地址` };
+                return { success: false, message: `无法连接到代理服务器 ${NotionManager.WORKER_URL}：请先确认浏览器能否直接打开该地址。如无法打开，说明当前网络无法访问该地址，请更换网络或开启代理后重试，或在「设置 → 网络代理 (Worker)」填写自部署的 Worker 地址` };
             }
             return { success: false, message: `网络错误: ${msg}` };
         }
@@ -593,12 +594,10 @@ export const NotionManager = {
             const text = await response.text();
 
             if (!response.ok) {
-                try {
-                    const errJson = JSON.parse(text);
-                    return { success: false, message: `写入失败: ${errJson.error || errJson.message || response.status}` };
-                } catch {
-                    return { success: false, message: `写入失败: ${response.status}` };
-                }
+                const detail = /^\s*<(?:!doctype|html|head|body)\b/i.test(text)
+                    ? summarizeHtmlErrorBody(text).headline
+                    : (() => { try { return formatUnknownError(JSON.parse(text), ''); } catch { return text.trim().slice(0, 120); } })();
+                return { success: false, message: `写入失败: ${detail || `HTTP ${response.status}`}` };
             }
 
             try {
@@ -613,7 +612,7 @@ export const NotionManager = {
                 return { success: false, message: '返回格式错误' };
             }
         } catch (e: any) {
-            return { success: false, message: `网络错误: ${e.message}` };
+            return { success: false, message: `网络错误: ${formatUnknownError(e, '请求异常')}` };
         }
     },
 
@@ -649,8 +648,11 @@ export const NotionManager = {
             const text = await response.text();
 
             if (!response.ok) {
-                console.error('Query diaries failed:', response.status, text);
-                return { success: false, entries: [], message: `查询失败: ${response.status}` };
+                const detail = /^\s*<(?:!doctype|html|head|body)\b/i.test(text)
+                    ? summarizeHtmlErrorBody(text).headline
+                    : (() => { try { return formatUnknownError(JSON.parse(text), ''); } catch { return text.trim().slice(0, 120); } })();
+                console.error('[Notion] Query diaries failed:', response.status, detail);
+                return { success: false, entries: [], message: `查询失败: ${detail || response.status}` };
             }
 
             const data = JSON.parse(text);
@@ -728,8 +730,11 @@ export const NotionManager = {
             const text = await response.text();
 
             if (!response.ok) {
-                console.error('Query user notes failed:', response.status, text);
-                return { success: false, entries: [], message: `查询失败: ${response.status}` };
+                const detail = /^\s*<(?:!doctype|html|head|body)\b/i.test(text)
+                    ? summarizeHtmlErrorBody(text).headline
+                    : (() => { try { return formatUnknownError(JSON.parse(text), ''); } catch { return text.trim().slice(0, 120); } })();
+                console.error('[Notion] Query user notes failed:', response.status, detail);
+                return { success: false, entries: [], message: `查询失败: ${detail || response.status}` };
             }
 
             const data = JSON.parse(text);
@@ -1381,12 +1386,10 @@ export const FeishuManager = {
 
             const text = await response.text();
             if (!response.ok) {
-                try {
-                    const errJson = JSON.parse(text);
-                    return { success: false, message: `连接失败: ${errJson.msg || errJson.error || response.status}` };
-                } catch {
-                    return { success: false, message: `连接失败: ${response.status}` };
-                }
+                const detail = /^\s*<(?:!doctype|html|head|body)\b/i.test(text)
+                    ? summarizeHtmlErrorBody(text).headline
+                    : (() => { try { return formatUnknownError(JSON.parse(text), ''); } catch { return text.trim().slice(0, 120); } })();
+                return { success: false, message: `连接失败: ${detail || response.status}` };
             }
 
             const data = JSON.parse(text);
@@ -1397,7 +1400,7 @@ export const FeishuManager = {
             const tables = data.data?.items || [];
             const targetTable = tables.find((t: any) => t.table_id === tableId);
             if (targetTable) {
-                return { success: true, message: `读取连接成功！数据表: ${targetTable.name}。注意：这里不创建测试记录，新增记录权限会在角色首次写日记时验证。` };
+                return { success: true, message: `读取连接成功！数据表: ${targetTable.name}。注意：此处不创建测试记录，新增记录权限将在角色首次写日记时验证。` };
             } else {
                 const tableNames = tables.map((t: any) => `${t.name}(${t.table_id})`).join(', ');
                 return { success: false, message: `多维表格中未找到表 ${tableId}。可用表: ${tableNames || '无'}` };

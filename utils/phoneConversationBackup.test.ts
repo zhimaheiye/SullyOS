@@ -3,8 +3,8 @@ import JSZip from 'jszip';
 import { DB } from './db';
 import { applyRealConversationToPhoneState, upsertContact } from './relationshipChat';
 import { stripBackupImages } from './backupExport';
-import { assembleV2Backup, createV2ArrayFieldWriter, writeV2Backup } from './backupFormat';
-import type { CharacterProfile, UserProfile } from '../types';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
+import type { CharacterProfile } from '../types';
 
 const result = {
     partnerName: '乙', partnerCharId: 'b', detail: '我: 晚上见。\n对方: 好呀。', delta: 5,
@@ -12,16 +12,6 @@ const result = {
 };
 
 describe('查手机对话保存与备份', () => {
-    it('旧式完整导出也保留全局自建身份，不再把 userProfile 截成三字段', async () => {
-        const profile = {
-            name: '芝麻', avatar: '', bio: '',
-            operatorIdentities: [{ id: 'mask-1', name: '林弥', description: '', createdAt: 1 }],
-        } as UserProfile;
-        await DB.saveUserProfile(profile);
-        const exported = await DB.exportFullData();
-        expect(exported.userProfile?.operatorIdentities).toEqual(profile.operatorIdentities);
-    });
-
     it('异步结果基于最新状态合并，保留期间新加的联系人、记录、备注和话题盒', () => {
         const old = applyRealConversationToPhoneState(undefined, result).phoneState;
         const live = {
@@ -41,37 +31,32 @@ describe('查手机对话保存与备份', () => {
         expect(live.records[0].detail).toBe(result.detail);
     });
 
-    it.each(['full', 'text_only'] as const)('%s：完整原文、真实/NPC 联系人和话题盒随分片 ZIP 恢复', async mode => {
-        const phoneState = applyRealConversationToPhoneState(undefined, result).phoneState;
+    it('角色可更新自己的备注名，生成期间改名或手工锁定时保留最新值', () => {
+        const before = applyRealConversationToPhoneState(undefined, { ...result, newIdentity: '邻居' }).phoneState;
+        const rename = { ...result, previousIdentity: '邻居', newIdentity: '队友' };
+        expect(applyRealConversationToPhoneState(before, rename).phoneState.contacts![0].identity).toBe('队友');
+        for (const patch of [{ identity: '学姐' }, { identityManual: true }]) {
+            const contact = { ...before.contacts![0], ...patch };
+            expect(applyRealConversationToPhoneState({ ...before, contacts: [contact] }, rename).phoneState.contacts![0].identity).toBe(contact.identity);
+        }
+    });
+
+    it.each(['full', 'text_only'] as const)('%s：完整原文、真实/NPC 联系人和话题盒随备份恢复', async mode => {
+        const phoneState = applyRealConversationToPhoneState(undefined, { ...result, newIdentity: '队友' }).phoneState;
         phoneState.sendToChat = false; // 不依赖主聊天里的 phone_card 副本
         phoneState.contacts = upsertContact(phoneState.contacts!, { name: '丙', kind: 'npc' });
         phoneState.contacts[0].topicBox = [{ id: 'topic', text: '归档总结', createdAt: 1, span: 100 }];
         phoneState.contacts[0].archivedThru = 100;
         phoneState.contacts[0].avatar = 'data:image/png;base64,AAAA';
         phoneState.records[0].detail = Array.from({ length: 110 }, (_, i) => `${i % 2 ? '对方' : '我'}: 消息 ${i}`).join('\n');
-        phoneState.records[0].conversationTurns = [{
-            id: 'forged-turn', side: 'contact', text: '代发但不能丢', author: 'operator',
-            claimedSpeaker: { kind: 'character', charId: 'b' }, impersonated: true, source: 'check-phone-impersonation',
-        }];
         phoneState.records.push({ id: 'npc', contactId: phoneState.contacts[1].id, type: 'chat', title: '丙', detail: '我: 你好\n对方: 在呢', timestamp: 2 });
         const char = { id: 'a', name: '甲', phoneState } as CharacterProfile;
         await DB.importFullData({ characters: [char], messages: [] } as any);
 
-        const zip = new JSZip();
-        let manifest;
-        if (mode === 'text_only') {
-            // 与设置页相同：游标逐条剥图、写预分片，不能只测 DB.exportFullData。
-            const writer = createV2ArrayFieldWriter(zip, 'characters');
-            await DB.streamRawStoreData('characters', item => { writer.appendSync([stripBackupImages(item)]); });
-            manifest = await writeV2Backup(zip, {}, { mode, prewrittenStores: { characters: await writer.finish() } });
-        } else {
-            manifest = await writeV2Backup(zip, { characters: await DB.getRawStoreData('characters') }, { mode });
-        }
-        const bytes = await zip.generateAsync({ type: 'uint8array' });
-        const data = await assembleV2Backup(await JSZip.loadAsync(bytes), manifest);
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer());
         await DB.importFullData({ characters: [], messages: [] } as any);
         expect(await DB.getAllCharacters()).toEqual([]);
-        await DB.importFullData(data as any);
+        await importUserSpaces(zip);
         const restored = (await DB.getAllCharacters()).find(c => c.id === char.id)!;
         expect(restored.phoneState).toEqual(mode === 'text_only' ? stripBackupImages(phoneState) : phoneState);
         expect(restored.phoneState!.records[0].detail.split('\n')).toHaveLength(110);

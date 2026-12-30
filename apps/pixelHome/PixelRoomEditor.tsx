@@ -15,6 +15,8 @@ import { ROOM_SLOTS, ROOM_META, ROOM_SIZES } from './roomTemplates';
 import { PixelLayoutDB } from './pixelHomeDb';
 import { MemoryNodeDB } from '../../utils/memoryPalace/db';
 import { processImage } from '../../utils/file';
+import { useOS } from '../../context/OSContext';
+import { imageFailure } from '../../hooks/useImagePicker';
 import { pixelizeImage, removeBackground } from '../../utils/pixelizer';
 import { trackEvent } from '../../utils/analytics';
 import TokenImg from '../../components/os/TokenImg';
@@ -83,6 +85,7 @@ function isRugAsset(f: PlacedFurniture, assets: PixelAsset[]): boolean {
 
 const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userName, roomId, layout, assets, onUpdate, onOpenLibrary }) => {
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+  const { addToast } = useOS();
   const [furniture, setFurniture] = useState<PlacedFurniture[]>(layout.furniture);
   const [wallColor, setWallColor] = useState(layout.wallColor);
   const [floorColor, setFloorColor] = useState(layout.floorColor);
@@ -486,8 +489,8 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
     const target = furniture.find(f => f.slotId === slotId);
     const assetName = target?.assetId ? assets.find(a => a.id === target.assetId)?.name : '';
     const ok = await requestConfirm({
-      title: assetName ? `删除「${assetName}」？` : '删除这件家具？',
-      message: '将从当前房间移除这件自由放置的家具（仓库里的原素材会保留）。',
+      title: assetName ? `删除「${assetName}」？` : '删除此家具？',
+      message: '将从当前房间移除此自由放置的家具（仓库中的原素材会保留）。',
       confirmText: '确认删除',
       variant: 'danger',
     });
@@ -577,9 +580,9 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
       });
       setTextureUseOriginal(false);
     } catch (err) {
-      console.error('Texture upload failed:', err);
+      addToast(imageFailure('像素墙纸或地砖', err, file), 'error');
     }
-  }, []);
+  }, [addToast]);
 
   // 确认应用纹理
   const applyTexture = useCallback(() => {
@@ -879,16 +882,16 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
 
       {/* 底部工具栏 */}
       <div
-        className="shrink-0 bg-slate-800/95 backdrop-blur-sm border-t border-slate-700/50 px-3 pt-2 max-h-[50%] overflow-y-auto no-scrollbar"
+        className="shrink-0 bg-slate-800/95 backdrop-blur-sm border-t border-slate-700/50 pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] pt-2 max-h-[50%] overflow-y-auto no-scrollbar"
         style={{ paddingBottom: 'calc(0.5rem + var(--safe-bottom, 0px))' }}
       >
         <div className="flex items-center justify-between mb-2">
-          <div className="flex gap-1">
+          <div className="flex gap-1 shrink-0">
             <ModeBtn label="浏览" active={mode === 'view'} onClick={() => { setMode('view'); setSelectedSlot(null); trackEvent('切换像素房间装修模式', { mode: 'view' }); }} />
             <ModeBtn label="编辑" active={mode === 'edit'} onClick={() => { setMode('edit'); trackEvent('切换像素房间装修模式', { mode: 'edit' }); }} />
             <ModeBtn label="记忆" active={showMemory} onClick={() => setShowMemory(!showMemory)} />
           </div>
-          <div className="flex gap-1 flex-wrap justify-end items-center">
+          <div className="flex gap-x-1 gap-y-3 flex-wrap justify-end items-center">
             <ToolBtn label="放家具" color="bg-green-700" onClick={() => onOpenLibrary('__add__')} />
             <ToolBtn label="墙纸" color="bg-violet-700" onClick={() => wallInputRef.current?.click()} />
             {/* 纯色墙：label 包 input[type=color] 做成按钮 */}
@@ -896,7 +899,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               const d = decodeColorField(wallColor);
               const curColor = d.kind === 'color' ? d.value : floorStyle.wallFace;
               return (
-                <label className="px-2 py-1.5 rounded-lg text-[10px] font-bold text-white bg-violet-800 active:scale-95 transition-transform cursor-pointer flex items-center gap-1">
+                <label className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] px-2 py-1.5 rounded-lg text-xs font-bold text-white bg-violet-800 active:scale-95 transition-transform cursor-pointer flex items-center gap-1">
                   <span>墙色</span>
                   <span className="w-3 h-3 rounded-sm border border-white/30" style={{ backgroundColor: curColor }} />
                   <input type="color" className="sr-only" value={curColor}
@@ -915,7 +918,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               const d = decodeColorField(floorColor);
               const curColor = d.kind === 'color' ? d.value : floorStyle.base;
               return (
-                <label className="px-2 py-1.5 rounded-lg text-[10px] font-bold text-white bg-amber-900 active:scale-95 transition-transform cursor-pointer flex items-center gap-1">
+                <label className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] px-2 py-1.5 rounded-lg text-xs font-bold text-white bg-amber-900 active:scale-95 transition-transform cursor-pointer flex items-center gap-1">
                   <span>地色</span>
                   <span className="w-3 h-3 rounded-sm border border-white/30" style={{ backgroundColor: curColor }} />
                   <input type="color" className="sr-only" value={curColor}
@@ -947,7 +950,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                 {texturePreview.target === 'wall' ? '墙纸预览' : '地砖预览'}
               </span>
               <button onClick={() => setTexturePreview(null)}
-                className="text-[10px] text-slate-400 hover:text-red-400">取消</button>
+                className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-xs text-slate-400 hover:text-red-400">取消</button>
             </div>
             <div className="flex gap-2">
               <div className="flex-1 text-center">
@@ -964,7 +967,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                   backgroundSize: `${texturePreview.tileSize}px ${texturePreview.tileSize}px`, backgroundRepeat: 'repeat',
                   imageRendering: 'pixelated' as any,
                 }} />
-                <span className="text-[9px] text-slate-400">原图直接用</span>
+                <span className="text-[11px] text-slate-400">使用原图</span>
               </div>
             </div>
             <div className="flex gap-1">
@@ -974,7 +977,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               </button>
               <button onClick={() => setTextureUseOriginal(true)}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${textureUseOriginal ? 'bg-emerald-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
-                直接用原图
+                使用原图
               </button>
             </div>
             {/* 平铺 vs 拉伸 */}
@@ -1042,7 +1045,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                 className="flex-1 py-1.5 bg-amber-600 text-white text-xs font-bold rounded-lg active:scale-95">替换素材</button>
               {selectedFurniture.isDefault === false && (
                 <button onClick={() => void deleteFurniture(selectedSlot!)}
-                  className="px-3 py-1.5 bg-red-600 text-white text-[10px] font-bold rounded-lg active:scale-95">删除</button>
+                  className="relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] px-3 py-1.5 bg-red-600 text-white text-xs font-bold rounded-lg active:scale-95">删除</button>
               )}
               {selectedFurniture.assetId && selectedFurniture.isDefault !== false && (
                 <button onClick={() => void resetFurnitureSlot(selectedSlot!)}
@@ -1059,12 +1062,12 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               <span className="text-[11px] font-bold text-slate-300 uppercase tracking-widest">
                 {roomDisplayName}的记忆 ({memories.length})
               </span>
-              <button onClick={loadMemories} className="text-[9px] text-slate-400 hover:text-slate-200">刷新</button>
+              <button onClick={loadMemories} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs text-slate-400 hover:text-slate-200">刷新</button>
             </div>
             {memoryLoading ? (
-              <div className="text-center py-4 text-slate-500 text-xs">加载中...</div>
+              <div className="text-center py-4 text-slate-400 text-xs">加载中...</div>
             ) : memories.length === 0 ? (
-              <div className="text-center py-4 text-slate-500 text-xs">暂无记忆</div>
+              <div className="text-center py-4 text-slate-400 text-xs">暂无记忆</div>
             ) : (
               <div className="space-y-1 max-h-[200px] overflow-y-auto no-scrollbar">
                 {memories.map(mem => {
@@ -1079,16 +1082,16 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                             <div key={i} className="w-1.5 h-1.5" style={{ backgroundColor: moodColor, imageRendering: 'pixelated' as any }} />
                           ))}
                         </div>
-                        <span className="text-[10px] text-slate-500">{mem.importance}</span>
+                        <span className="text-[10px] text-slate-400">{mem.importance}</span>
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-slate-300 leading-tight line-clamp-2">{mem.content}</p>
                         <div className="flex items-center gap-1 mt-0.5">
                           <span className="text-[10px] px-1 rounded" style={{ backgroundColor: moodColor + '30', color: moodColor }}>{mem.mood}</span>
                           {mem.tags.slice(0, 2).map(t => (
-                            <span key={t} className="text-[10px] text-slate-500">#{t}</span>
+                            <span key={t} className="text-[10px] text-slate-400">#{t}</span>
                           ))}
-                          <span className="text-[10px] text-slate-600 ml-auto">{age}天前</span>
+                          <span className="text-[10px] text-slate-400 ml-auto">{age}天前</span>
                         </div>
                       </div>
                     </div>
@@ -1120,11 +1123,11 @@ const FloorTexture: React.FC<{ type: string; alt: string }> = ({ type, alt }) =>
 };
 
 const ModeBtn: React.FC<{ label: string; active: boolean; onClick: () => void }> = ({ label, active, onClick }) => (
-  <button onClick={onClick} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all ${active ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>{label}</button>
+  <button onClick={onClick} className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap font-bold transition-all ${active ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>{label}</button>
 );
 
 const ToolBtn: React.FC<{ label: string; color: string; onClick: () => void }> = ({ label, color, onClick }) => (
-  <button onClick={onClick} className={`px-2 py-1.5 rounded-lg text-[10px] font-bold text-white active:scale-95 transition-transform ${color}`}>{label}</button>
+  <button onClick={onClick} className={`relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] px-2 py-1.5 rounded-lg text-xs font-bold text-white active:scale-95 transition-transform ${color}`}>{label}</button>
 );
 
 const ZOrderBtn: React.FC<{ label: string; active: boolean; onClick: () => void }> = ({ label, active, onClick }) => (
@@ -1138,12 +1141,12 @@ const SliderRow: React.FC<{ label: string; min: number; max: number; step: numbe
   <div className="flex items-center gap-2">
     <span className="text-xs text-slate-400 w-8">{label}</span>
     <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(parseFloat(e.target.value))} className="flex-1 h-1 accent-amber-500" />
-    <span className="text-[10px] text-slate-400 w-8 text-right">{display}</span>
+    <span className="text-[11px] text-slate-400 w-9 text-right">{display}</span>
   </div>
 );
 
 function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; });
+  return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('像素房间图片加载失败')); img.src = src; });
 }
 
 export default PixelRoomEditor;

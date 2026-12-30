@@ -3,6 +3,7 @@ import type { RecallTrace } from './trace';
 import { isChatConversationEntry, readRecallRuntimeSnapshot, RECALL_PIPELINE_VERSION } from './trace';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
 import { renderLocalContextGuidance } from './recallRouter';
+import { isSmartContextDecisionReady } from './contextDecisions';
 import { renderInteractionAdaptationGuidance } from './interactionAdaptation';
 import { renderDeepEngagementGuidance, type DeepEngagementAnalysis } from './deepEngagement';
 import {
@@ -28,6 +29,8 @@ export function palaceRecallInputKey(
         char.id, char.name, userName || '', queryHint || '', char.memoryPalaceEnabled,
         char.personalityStyle, char.ruminationTendency, char.activeBuffs?.[0]?.name,
         char.interactionAccommodation, shouldUseLegacyDeepEngagement(),
+        // 决策模型配好与否会改变分析结果，开关或换配置后不能复用之前的分析。
+        isSmartContextDecisionReady(),
         // 图片/表情虽不进检索文本，仍会改变用户轮次边界，不能从指纹里一起丢掉。
         messages.map(m => [m.id, m.role, m.type, m.timestamp, !!m.metadata?.proactiveHint]),
         sanitizeQuerySourceMessages(messages, char.name, userName)
@@ -61,15 +64,15 @@ export function canReusePalaceRecall(
 }
 
 /** 普通消息、即时对话和主动消息使用同一套智能语境提示词。 */
-export function renderSmartContextGuidance(trace: RecallTrace | undefined, proactive = false): string {
+export function renderSmartContextGuidance(trace: RecallTrace | undefined, proactive = false, charName = '你'): string {
     if (!trace) return '';
     let text = renderLocalContextGuidance(trace.contextAnalyzer);
-    text += renderInteractionAdaptationGuidance(trace.interactionAdaptation?.analysis);
+    text += renderInteractionAdaptationGuidance(trace.interactionAdaptation?.analysis, charName);
     const engagement = trace.deepEngagement;
     if (engagement?.engine === 'legacy_depth') {
         text += renderDeepEngagementGuidance(engagement.analysis as DeepEngagementAnalysis | undefined);
     } else if (engagement?.engine === 'conversation_v2') {
-        text += renderConversationEngagementGuidance(engagement.analysis as ConversationEngagementAnalysis | undefined);
+        text += renderConversationEngagementGuidance(engagement.analysis as ConversationEngagementAnalysis | undefined, charName);
     }
     if (!text || !proactive) return text;
     return [
