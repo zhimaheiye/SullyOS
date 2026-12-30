@@ -128,10 +128,11 @@
 | 自习室 | 角色学生、费曼课堂、Markdown 知识卡与知识图谱 | [费曼课堂](components/study/CharacterStudyRoom.tsx) · [知识图谱](utils/studyKnowledge.ts) |
 | 交换日记与笔友会 | 同日用户页同步、自我观察、默认模板，以及小说共创、章节讨论和写作人格 | [日记](apps/JournalApp.tsx) · [小说共创](components/novel/NovelWriter.tsx) · [写作逻辑](utils/novelUtils.ts) |
 | 神经链接与世界书 | 当日／历史记忆导入、按角色暂停世界书分组 | [记忆导入](utils/batchMemoryImporter.ts) · [世界书](utils/worldbook.ts) |
-| API 与本机工具 | API 预设悬浮切换、按功能设置及批量切换副 API、本机开发模式 stdio MCP | [预设切换](components/os/ApiPresetFloatingSwitcher.tsx) · [副 API](components/settings/FeatureApiManager.tsx) · [本机 MCP](server/mcp-stdio-middleware.ts) |
+| API 与本机工具 | 按功能设置及批量切换副 API、主副 API 分组轮询与请求间隔、本机开发模式 stdio MCP（独立悬浮切换窗已移除） | [副 API](components/settings/FeatureApiManager.tsx) · [轮询](utils/apiChannelRotation.ts) · [本机 MCP](server/mcp-stdio-middleware.ts) |
+| 委托 Agent（只读委托） | **芝麻的个人二改功能**：普通私聊拟定只读小任务、模板与方向、审阅复制给外部 Agent、粘贴结果 JSON 预览确认、原角色理解与外部观察卡（不含私有角色工作区） | [委托入口](components/chat/LocalAgentBridgeModal.tsx) · [任务与回填](utils/localAgentBridge.ts) · [观察卡片](components/chat/LocalAgentReport.tsx) |
 | 桌面 | 普通和动森桌面的收纳文件夹与空位、启动器日历联动手动提醒 | [文件夹布局](utils/launcherFolder.ts) · [提醒](utils/lifeReminder.ts) |
 | 哔哔／微博 | 角色读取帖子、评论、引用和分享时保留原始发表时间 | [材料时间](utils/friendFeedMaterial.ts) |
-| 公开版维护 | 历史功能介绍免连弹、个人与原版更新分区、网页资源缓存调整、独立体验站及发行方代理配置 | [更新日志](apps/FAQApp.tsx) · [资源缓存](worker/sw-keep-alive.ts) · [公共代理配置](utils/proxyWorker.ts) |
+| 公开版维护 | 历史功能介绍免连弹、个人与原版更新分区、网页资源缓存调整、独立体验站及发行方代理配置；同步上游 v3.25（含 2026 年度报告），移除打赏入口；修复分片 ZIP 备份恢复时资源字段尚未读入的问题并补齐分页读取链路 | [更新日志](apps/FAQApp.tsx) · [资源缓存](worker/sw-keep-alive.ts) · [公共代理配置](utils/proxyWorker.ts) · [备份恢复入口](context/OSContext.tsx) |
 
 哔哔与微博同步、彼方与 3D 小屋的万圣节活动、Anthropic 原生接口、语音识别、Android 图标切换和阅读美化均为原版贡献。原版已有的 HTML 卡片源码查看与复制沿用上游收编的实现，最初的社区创意来自芝麻。原版更新见小手机「更新日志 → 原版更新」。[上游仓库](https://github.com/qegj567-cloud/SullyOS) · [公开版范围](docs/public-release.md)
 

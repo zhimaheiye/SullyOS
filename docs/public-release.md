@@ -4,6 +4,14 @@
 
 ## 2026-12-30 公开版 v3.26
 
+同步上游 v3.25（`978d8a12b`，含 2026 年度报告等更新），公开版版本号保持为 `v3.26 (Public Edition)`。按公开版范围移除上游打赏入口及独立 API 预设悬浮窗，保留现有设置页 API 管理与轮询能力。
+
+修复分片 ZIP 的恢复入口：资源字段只在既有读字段钩子中检查与还原语音附件，不再把尚未加载的占位当成数组遍历；同步补齐上游 v3.25 `utils/backupFormat.ts`、`utils/userSpaceBackup.ts` 及配套的分片分页读取链路，保留公开版自有表兼容。无需重新导出原备份。
+
+新增**芝麻的个人二改功能「委托 Agent → 只读委托」**（依据 2026-12-30 确认的公开范围单独迁入）：普通私聊内拟定只读小任务、可选方向与内置/自定义模板、审阅编辑并复制给外部 Agent、粘贴结果 JSON 预览确认、原角色理解结果、外部观察卡及历史与备份恢复（备份键仅保留 `local-agent:templates` 与 `local-agent:task:*`，排除 `local-agent:epoch`）。外部 Agent 报告不是用户原话，不触发自动执行或越权工具调用。私有「角色工作区」（`CharacterWorkspacePanel`、`local-agent:workspace:*`、完整记忆启动包、个人经历回填、私用 Meta 接线、私人模板内容与本机配置）继续严格 `PRIVATE_ONLY`，未迁入公开版。
+
+补迁辩论赛「再选 8 人」、私聊附注气泡、笔友会旁批删除、时间胶囊部分失败与放弃流程、人生重映、番外与 HTML 卡片、API 轮询与 OpenAI 官方接口适配、表情原图补全以及公开版适用的稳定性修复，并清理合并遗留的符号/语法残留。
+
 在角色日程提示词和 Gemini 原生接口更新上补齐[首页搜索](features/launcher-folder.md)，常用页面字号参考上游 `c738be2d7`，首页按内容排列。特别时光更新为[来我家过年](features/new-year-dumpling-courtyard.md)，保留旧版活动记录，暂不分发配乐。
 
 恢复[居委会](features/community-committee.md)桌面入口。同步辩论赛、番外、聊天多选、角色卡工坊、批量创作、周边工坊和个人空间的修复。回神小站和愿望寄存处仍在开发，继续隐藏。详见[个人日志](../public/changelogs/personal-2026-12-30.html)。
