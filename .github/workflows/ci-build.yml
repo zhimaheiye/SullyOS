@@ -49,6 +49,7 @@ jobs:
         with:
           name: public-root-dist-${{ github.sha }}
           path: dist/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
